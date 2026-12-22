@@ -69,9 +69,7 @@ func drive(app, cwd string, patterns []string, in io.Reader, out io.Writer) erro
 	}
 	d := &driver{app: app, cwd: cwd, overlay: map[string][]byte{}, real: map[string]string{}, dirs: map[string]string{}}
 	for _, base := range []string{"app", "src/app"} {
-		if err := d.addRoutes(filepath.Join(app, base)); err != nil {
-			return err
-		}
+		d.addRoutes(filepath.Join(app, base))
 	}
 	// Files that are not saved yet.
 	for path, data := range req.Overlay {
@@ -139,8 +137,8 @@ func (d *driver) add(path string, data []byte) {
 }
 
 // addRoutes adds the Go files below folder that go list cannot find, and a stub for each route.
-func (d *driver) addRoutes(folder string) error {
-	return filepath.WalkDir(folder, func(path string, entry fs.DirEntry, err error) error {
+func (d *driver) addRoutes(folder string) {
+	_ = filepath.WalkDir(folder, func(path string, entry fs.DirEntry, err error) error {
 		if err != nil || entry.IsDir() || !strings.HasSuffix(path, ".go") {
 			return nil // for example if there is no src/app
 		}
@@ -150,41 +148,38 @@ func (d *driver) addRoutes(folder string) error {
 		}
 		if d.virtual(path) != path {
 			data, err := os.ReadFile(path)
-			if errors.Is(err, fs.ErrNotExist) {
-				return nil
-			}
 			if err != nil {
-				return err
+				return nil // the other packages must still work
 			}
 			d.add(path, data)
 		}
 		if entry.Name() == "route.go" {
-			return d.addStub(path)
+			d.addStub(path)
 		}
 		return nil
 	})
 }
 
-func (d *driver) addStub(route string) error {
+// addStub does nothing if it fails, because then only ParamValues is missing.
+func (d *driver) addStub(route string) {
 	file, err := parser.ParseFile(token.NewFileSet(), route, nil, parser.PackageClauseOnly)
 	if err != nil {
-		return nil // gopls reports the syntax error
+		return // gopls reports the syntax error
 	}
 	data := fmt.Appendf(nil, stub, file.Name.Name)
 	virtual := filepath.Join(filepath.Dir(d.virtual(route)), stubName)
 	rel, err := filepath.Rel(d.app, virtual)
 	if err != nil {
-		return err
+		return
 	}
 	// gopls reads the file after the driver has finished, so it has to exist.
 	path := filepath.Join(d.app, ".next-bridge/cache/editor", rel)
 	if old, err := os.ReadFile(path); err != nil || string(old) != string(data) {
 		if err := writeFile(path, data); err != nil {
-			return err
+			return
 		}
 	}
 	d.overlay[virtual], d.real[virtual] = data, path
-	return nil
 }
 
 // writeFile never leaves a half-written file for another driver or gopls.

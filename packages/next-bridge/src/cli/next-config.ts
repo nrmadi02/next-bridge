@@ -32,7 +32,7 @@ function edit(source: string, { typescript, goRoutes }: NextConfigOptions): stri
   const { body } = file.program;
   const exported = findExport(body);
   if (!exported) return undefined;
-  const { value, esm } = exported;
+  const { value } = exported;
   const name = findWrapper(body);
   const target = resolve(file, value);
 
@@ -42,7 +42,7 @@ function edit(source: string, { typescript, goRoutes }: NextConfigOptions): stri
     const option = goRoutes ? enableGoRoutes(source, target) : [];
     if (!option) return undefined;
     return applyEdits(source, [
-      importWrapper(source, body, esm),
+      importWrapper(source, body, exported),
       ...option,
       { at: value.start!, text: `${wrapper}(` },
       { at: value.end!, text: ")" },
@@ -62,8 +62,10 @@ function edit(source: string, { typescript, goRoutes }: NextConfigOptions): stri
   return option && applyEdits(source, option);
 }
 
+type Export = { value: t.Expression; esm: boolean };
+
 /** The value of `export default` or `module.exports`. */
-function findExport(body: t.Statement[]): { value: t.Expression; esm: boolean } | undefined {
+function findExport(body: t.Statement[]): Export | undefined {
   const values = body.flatMap((statement) => {
     if (statement.type === "ExportDefaultDeclaration") {
       return t.isExpression(statement.declaration) ? [{ value: statement.declaration, esm: true }] : [];
@@ -103,6 +105,9 @@ function findWrapper(body: t.Statement[]): string | undefined {
   return undefined;
 }
 
+const isObjectMethod = (node: t.Node): boolean =>
+  node.type === "MemberExpression" && t.isIdentifier(node.object, { name: "Object" });
+
 const isRequire = (node: t.Node | null | undefined): node is t.CallExpression =>
   t.isCallExpression(node) && t.isIdentifier(node.callee, { name: "require" });
 
@@ -117,6 +122,10 @@ function resolve(file: t.File, expression: t.Expression): t.Expression | undefin
 
   let changed = false;
   t.traverseFast(file, (node) => {
+    // For example Object.assign(config, ...).
+    if (node.type === "CallExpression" && isObjectMethod(node.callee) && t.isIdentifier(node.arguments[0], { name: value.name })) {
+      changed = true;
+    }
     if (node.type !== "AssignmentExpression") return;
     let { left }: { left: t.Node } = node;
     while (left.type === "MemberExpression") left = left.object;
@@ -148,12 +157,12 @@ function enableGoRoutes(source: string, config: t.ObjectExpression): Edit[] | un
 }
 
 /** Adds the import after the other ones, in the style of the file. */
-function importWrapper(source: string, body: t.Statement[], esm: boolean): Edit {
+function importWrapper(source: string, body: t.Statement[], { value, esm }: Export): Edit {
   const eol = eolOf(source);
   const existing = body.filter((statement) =>
     esm
       ? statement.type === "ImportDeclaration"
-      : statement.type === "VariableDeclaration" && statement.declarations.every(({ init }) => isRequire(init)),
+      : statement.end! < value.start! && statement.type === "VariableDeclaration" && statement.declarations.every(({ init }) => isRequire(init)),
   );
   const last = existing.at(-1);
   const quote = /["']/.exec(last ? source.slice(last.start!, last.end!) : source)?.[0] ?? '"';

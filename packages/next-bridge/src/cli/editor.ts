@@ -30,7 +30,7 @@ export type EditorResult = {
   changed: string[];
   /** What the user has to know or do. */
   notes: string[];
-  /** Whether Git ignores the launcher, but not the settings that need it. */
+  /** Whether Git ignores the launcher, but not all settings that need it. */
   launcherIgnored: boolean;
 };
 
@@ -71,7 +71,8 @@ export async function setUpEditor(root: string, parents: string[]): Promise<Edit
         `  "go.toolsEnvVars": { "${variable}": "${driverPath(top, root)}" }`,
     );
   }
-  result.launcherIgnored = (await isIgnored(root, launcherFile)) && !(await isIgnored(root, settingsFile));
+  const settings = [root, ...withSettings].map((folder) => isIgnored(folder, settingsFile));
+  result.launcherIgnored = (await isIgnored(root, launcherFile)) && (await Promise.all(settings)).includes(false);
   return result;
 }
 
@@ -114,7 +115,8 @@ async function addSetting(folder: string, root: string, { changed, notes }: Edit
   changed.push(file);
 }
 
-async function isIgnored(root: string, file: string): Promise<boolean> {
+/** False for a file that is already in Git. */
+export async function isIgnored(root: string, file: string): Promise<boolean> {
   try {
     await promisify(execFile)("git", ["check-ignore", "-q", file], { cwd: root });
     return true;

@@ -1,11 +1,11 @@
 import { existsSync } from "node:fs";
-import { mkdir, stat, writeFile } from "node:fs/promises";
+import { mkdir, rm, stat, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, join, relative, resolve } from "node:path";
 import { generate, prepareScanner } from "../codegen/index";
 import { setUpGoModule } from "../codegen/gomod";
 import { append, applyEdits, eolOf, findProperty, parseJsonc } from "./edit";
-import { launcherFile, read, setUpEditor } from "./editor";
+import { isIgnored, launcherFile, read, setUpEditor } from "./editor";
 import { loadNextConfig, printResult } from "./gen";
 import { editNextConfig } from "./next-config";
 
@@ -78,10 +78,10 @@ export async function init(root: string): Promise<boolean> {
   await setUpTsconfig(resolve(root, config.typescript.tsconfigPath ?? "tsconfig.json"), changed, notes);
 
   const patterns = [".next-bridge/", "/.next-bridge/", ".next-bridge", "/.next-bridge"];
-  const isIgnored = [root, ...parents].map(async (folder) =>
+  const ignored = [root, ...parents].map(async (folder) =>
     (await linesOf(join(folder, ".gitignore"))).some((line) => patterns.includes(line) && (folder === root || !line.startsWith("/"))),
   );
-  if (!(await Promise.all(isIgnored)).includes(true)) {
+  if (!(await Promise.all(ignored)).includes(true)) {
     await addIgnored(root, ["# next-bridge", ".next-bridge/"], changed);
   }
 
@@ -91,24 +91,28 @@ export async function init(root: string): Promise<boolean> {
     ["server", "createServerClient", "next-bridge/client/server"],
   ] as const) {
     const path = `${source}lib/api.${name}`;
-    if (["ts", "tsx", "js", "jsx", "mjs"].some((extension) => existsSync(join(root, `${path}.${extension}`)))) continue;
-    const file = join(root, `${path}.ts`);
-    await mkdir(dirname(file), { recursive: true });
-    await writeFile(
-      file,
-      `import { ${factory} } from "${module}";
+    const content = `import { ${factory} } from "${module}";
 import { manifest } from "${up}.next-bridge/generated/manifest.${name}";
 
 export const api = ${factory}(manifest);
-`,
-    );
+`;
+    const existing = ["ts", "tsx", "js", "jsx", "mjs"].map((extension) => `${path}.${extension}`).find((file) => existsSync(join(root, file)));
+    if (existing) {
+      if (!(await read(join(root, existing)))!.includes(module)) {
+        notes.push(`${existing} already exists and does something else, so it was not changed. Add this to another file:\n\n${content.trimEnd().replace(/^(?=.)/gm, "  ")}`);
+      }
+      continue;
+    }
+    const file = join(root, `${path}.ts`);
+    await mkdir(dirname(file), { recursive: true });
+    await writeFile(file, content);
     changed.push(file);
   }
 
   let editorChanged = false;
   if (go) {
     const editor = await setUpEditor(root, parents);
-    if (editor.launcherIgnored) await addIgnored(root, [`!/${launcherFile}`], changed);
+    if (editor.launcherIgnored) await includeLauncher(root, changed, notes);
     editorChanged = editor.changed.length > 0;
     changed.push(...editor.changed);
     notes.push(...editor.notes);
@@ -121,7 +125,12 @@ export const api = ${factory}(manifest);
   const generated = await attempt(async () => printResult(await generate({ root, basePath, trailingSlash })));
 
   const files = [...new Set(changed)].map((file) => `  ${relative(root, file)}`).sort();
-  console.log(files.length > 0 ? `\nChanged:\n${files.join("\n")}` : "\nEverything was already set up. No files were changed.");
+  const complete = notes.length + problems.length === 0;
+  console.log(
+    files.length > 0
+      ? `\nChanged:\n${files.join("\n")}`
+      : `\n${complete ? "Everything was already set up. " : ""}No files were changed.`,
+  );
   for (const note of new Set(notes)) console.log(`\nNote: ${note}`);
   for (const problem of new Set(problems)) console.error(`\n${problem}`);
   if (problems.length > 0) {
@@ -219,6 +228,24 @@ async function setUpTsconfig(file: string, changed: string[], notes: string[]): 
   }
   await writeFile(file, applyEdits(source, edits));
   changed.push(file);
+}
+
+/** The settings are committed, so the launcher has to be too. */
+async function includeLauncher(root: string, changed: string[], notes: string[]): Promise<void> {
+  const file = join(root, ".gitignore");
+  const before = await read(file);
+  await addIgnored(root, [`!/${launcherFile}`], []);
+  if (!(await isIgnored(root, launcherFile))) {
+    changed.push(file);
+    return;
+  }
+  // Git does not look into an ignored folder, so an exception for a file in it has no effect.
+  if (before === undefined) await rm(file);
+  else await writeFile(file, before);
+  notes.push(
+    `Git ignores ${launcherFile}, but not the editor settings that need it. Without it, the Go language server ` +
+      `does not work for your team. Add it with:\n  git add -f ${launcherFile}`,
+  );
 }
 
 const linesOf = async (file: string): Promise<string[]> => ((await read(file)) ?? "").split(/\r?\n/).map((line) => line.trim());

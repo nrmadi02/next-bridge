@@ -73,6 +73,17 @@ export default withNextBridge(nextConfig);
     expect(edit(after, { typescript })).toBe(after);
   });
 
+  it("puts the require before the export, also if others come after it", () => {
+    const after = `const path = require("path");\n`;
+    expect(edit(`module.exports = { basePath: "/a" };\n${after}`, { typescript: false, goRoutes: false })).toBe(
+      `const { withNextBridge } = require("next-bridge/config");\n\nmodule.exports = withNextBridge({ basePath: "/a" });\n${after}`,
+    );
+  });
+
+  it("does not touch a config that is changed later", () => {
+    expect(edit(`const config = {};\nObject.assign(config, { experimental: {} });\nexport default config;\n`)).toBeUndefined();
+  });
+
   it("only wraps the config if there is no Go", () => {
     expect(edit("export default { ...base };\n", { goRoutes: false })).toBe(`${esm}\nexport default withNextBridge({ ...base });\n`);
     const wrapped = `${esm}export default async () => withNextBridge(other())();\n`;

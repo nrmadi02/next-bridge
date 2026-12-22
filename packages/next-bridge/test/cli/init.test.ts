@@ -294,6 +294,33 @@ describe("editor", { timeout: 120_000, concurrent: true }, () => {
     expect((await init(root)).output).toContain("No files were changed.");
   });
 
+  it("explains how to commit the launcher if Git ignores its folder", async () => {
+    const root = await createTsApp({ ...files, ".gitignore": "/node_modules\n.vscode/\n", ".vscode/settings.json": "{}\n" });
+    await git(root, "init", "-q");
+    await git(root, "add", "-f", ".vscode/settings.json");
+    await commit(root);
+    const { code, output } = await init(root);
+    expect(code, output).toBe(0);
+    expect(output).toContain("git add -f .vscode/next-bridge-driver");
+    expect(await text(root, ".gitignore")).not.toContain("!/.vscode");
+    await git(root, "add", "-f", ".vscode/next-bridge-driver");
+    await commit(root);
+    const second = await init(root);
+    expect(second.output).not.toContain("git add -f");
+    expect(second.output).toContain("Everything was already set up.");
+    expect(await git(root, "status", "--porcelain")).toBe("");
+  });
+
+  it("does not change a lib/api.client.ts of the user, and says so", async () => {
+    const root = await createTsApp({ ...files, "lib/api.client.ts": "export const api = 1;\n" });
+    const { output } = await init(root);
+    expect(await text(root, "lib/api.client.ts")).toBe("export const api = 1;\n");
+    expect(output).toContain("lib/api.client.ts already exists and does something else");
+    const second = await init(root);
+    expect(second.output).toContain("\nNo files were changed.");
+    expect(second.output).not.toContain("Everything was already set up");
+  });
+
   it("answers in a new clone, before and after the first codegen", async () => {
     const root = await createTsApp({ ...files, [route]: goRoute });
     // A real folder, as npm installs it.
