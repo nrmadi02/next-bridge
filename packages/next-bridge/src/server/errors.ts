@@ -172,7 +172,11 @@ function serialize(status: number, body: ErrorBody): SerializedError {
 }
 
 function messageOf(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
+  try {
+    return error instanceof Error ? error.message : String(error);
+  } catch {
+    return "The handler threw a value that cannot be converted to text"; // e.g. Object.create(null)
+  }
 }
 
 function digestOf(error: unknown): string {

@@ -167,7 +167,8 @@ async function streamResponse(
       { highWaterMark: 0 },
     );
     const response = toStreamResponse(events);
-    void send(first, sink!);
+    // Without a last event, the client would wait forever. Aborting closes the connection.
+    send(first, sink!).catch((error: unknown) => disconnect.abort(error));
     return response;
   } catch (error) {
     void release();

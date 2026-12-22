@@ -226,6 +226,13 @@ describe("errors", () => {
     expect(await (await call(failing(1, redirect))).text()).toContain('"code":"INTERNAL_SERVER_ERROR"');
   });
 
+  test("a thrown value without a text form still ends the response", async () => {
+    const thrown = () => Object.create(null);
+    const body = { code: "INTERNAL_SERVER_ERROR", message: "Internal server error" };
+    expect(await (await call(failing(0, thrown))).json()).toEqual(body);
+    expect(await (await call(failing(1, thrown))).text()).toContain(`event: error\ndata: ${JSON.stringify(body)}\n\n`);
+  });
+
   test("notFound() and ErrNotFound are the same error", async () => {
     const notFound = () => Object.assign(new Error("x"), { digest: "NEXT_HTTP_ERROR_FALLBACK;404" });
     expect((await call(failing(0, notFound))).status).toBe(404);
