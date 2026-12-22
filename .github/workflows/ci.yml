@@ -58,6 +58,33 @@ jobs:
       - run: pnpm --filter demo exec playwright install --with-deps chromium
       - run: pnpm --filter demo test
 
+  fresh-app:
+    name: New app with ${{ matrix.package-manager }}, Go ${{ matrix.go }} (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+        package-manager: [npm, pnpm]
+        go: ["1.26.x"]
+        include:
+          - { os: ubuntu-latest, package-manager: npm, go: "1.27.x" }
+          - { os: ubuntu-latest, package-manager: pnpm, go: "1.27.x" }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: pnpm
+      # For the build cache. The test itself starts with empty module caches.
+      - uses: actions/setup-go@v7
+        with:
+          go-version: ${{ matrix.go }}
+          cache-dependency-path: packages/next-bridge/*/go.sum
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm test:fresh-app ${{ matrix.package-manager }}
+
   go:
     name: Go ${{ matrix.go }} (${{ matrix.os }})
     runs-on: ${{ matrix.os }}

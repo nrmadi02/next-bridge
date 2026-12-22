@@ -11,6 +11,7 @@
     "build": "pnpm --filter next-bridge build",
     "test": "pnpm --filter next-bridge test",
     "typecheck": "pnpm --filter next-bridge typecheck",
+    "test:fresh-app": "node scripts/fresh-app/run.mjs",
     "test:go": "pnpm --filter next-bridge test:go",
     "vuln:go": "pnpm --filter next-bridge vuln:go"
   }
