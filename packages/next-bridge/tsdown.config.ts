@@ -6,7 +6,9 @@ export default defineConfig({
     "client/index": "src/client/index.ts",
     "client/server": "src/client/server.ts",
     "config/index": "src/config/index.ts",
-    // Internal: used by the CLI and the demo, not part of the public exports.
+    // The `next-bridge` command.
+    "cli/index": "src/cli/index.ts",
+    // Internal: used by the demo, not part of the public exports.
     "codegen/index": "src/codegen/index.ts",
   },
   format: "esm",
