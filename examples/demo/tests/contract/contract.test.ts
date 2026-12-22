@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import { type Case, type Expected, groups, type Mode } from "./cases";
-import { type Request, type Response, send } from "./http";
+import { parseEvents, type Request, type Response, send } from "./http";
 import { servers } from "./servers";
 
 describe.each(servers)("$mode", ({ mode, url }) => {
@@ -25,13 +25,13 @@ async function call(url: string, runtime: "go" | "ts", item: Case): Promise<Expe
       if (!item.mayBreak || !["EPIPE", "ECONNRESET"].includes(code) || attempt === 10) throw error;
     }
   }
-  const { status, text, cookies } = response;
+  const { status, headers, text, cookies } = response;
   // Only the headers that the case names. Next.js adds others, which differ between the modes.
   const names = Object.keys(resolve(item.expected, "prod").headers ?? {});
   return {
     status,
-    body: text === "" ? undefined : parse(text),
-    headers: Object.fromEntries(names.map((name) => [name, response.headers[name]])),
+    body: headers["content-type"] === "text/event-stream" ? parseEvents(text) : text === "" ? undefined : parse(text),
+    headers: Object.fromEntries(names.map((name) => [name, headers[name]])),
     cookies,
   };
 }

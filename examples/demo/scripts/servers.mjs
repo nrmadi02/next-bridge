@@ -37,22 +37,27 @@ const freePort = () =>
 
 const children = [];
 
-/** `mode` is "dev" or "prod". Returns the URL. The output goes to .next/test-logs. */
+/**
+ * `mode` is "dev", "prod", or "cached", which is "prod" with `cacheComponents`. Returns the URL.
+ * The output goes to .next/test-logs.
+ */
 export async function startServer(mode) {
   // Folders of their own, so a `pnpm dev` that is already running is not disturbed.
   const env = {
     DEMO_DIST_DIR: `.next/test-${mode}`,
     DEMO_DATA_DIR: `.data/test-${mode}`,
     DEMO_TSCONFIG: `.next/tsconfig.test-${mode}.json`,
+    DEMO_CACHE_COMPONENTS: mode === "cached" ? "1" : "",
   };
   rmSync(join(root, env.DEMO_DATA_DIR), { recursive: true, force: true });
   mkdirSync(logs, { recursive: true });
   const include = ["../next-env.d.ts", "../*.ts", "../app", "../lib", "../.next-bridge/generated"];
   writeFileSync(join(root, env.DEMO_TSCONFIG), JSON.stringify({ extends: "../tsconfig.json", include }));
-  if (mode === "prod") {
-    const file = openSync(join(logs, "build.log"), "w");
-    await run("next build", "next", ["build"], env, ["ignore", file, file]).catch((error) => {
-      console.error(readFileSync(join(logs, "build.log"), "utf8"));
+  if (mode !== "dev") {
+    const buildLog = join(logs, `${mode}-build.log`);
+    const file = openSync(buildLog, "w");
+    await run(`next build, ${mode}`, "next", ["build"], env, ["ignore", file, file]).catch((error) => {
+      console.error(readFileSync(buildLog, "utf8"));
       throw error;
     });
   }

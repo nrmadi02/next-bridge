@@ -1,10 +1,10 @@
 import { expect } from "vitest";
-import type { Cookie, Request } from "./http";
+import type { Cookie, Request, StreamEvent } from "./http";
 
 /** What a caller can see of a response. */
 export type Expected = {
   status: number;
-  /** The whole JSON body. `undefined` means that there is no body. */
+  /** The whole JSON body, or the events of a stream. `undefined` means that there is no body. */
   body?: unknown;
   /** Only the listed headers are compared. `undefined` means that the header must be absent. */
   headers?: Record<string, string | undefined>;
@@ -89,6 +89,26 @@ const wrongType = error(415, "UNSUPPORTED_MEDIA_TYPE");
 /** Details only in development. */
 const internal = (mode: Mode): Expected =>
   error(500, "INTERNAL_SERVER_ERROR", mode === "dev" ? expect.stringContaining("secret detail") : "Internal server error");
+
+const stream = (events: StreamEvent[], status = 200): Expected => ({
+  status,
+  body: events,
+  headers: { "content-type": "text/event-stream", "cache-control": "no-cache, no-transform", "x-accel-buffering": "no" },
+});
+const played = (count: number): StreamEvent[] =>
+  Array.from({ length: count }, (_, index) => ["data", { index, text: '<b> & "✓😀"\r\n\ndata: x\u2028', note: null }]);
+/** The same error twice: instead of the first chunk, and after two chunks. */
+const failsBothWays = (kind: string, expected: Expected | ((mode: Mode) => Expected)): Case[] => {
+  const inMode = (mode: Mode) => (typeof expected === "function" ? expected(mode) : expected);
+  return [
+    { name: `${kind}, before the first chunk`, request: get(`/lab/events/${kind}`), expected },
+    {
+      name: `${kind}, after two chunks`,
+      request: get(`/lab/events/${kind}?after=2`),
+      expected: (mode) => stream([...played(2), ["error", inMode(mode).body]]),
+    },
+  ];
+};
 
 const echo = { text: "hello", count: 1, items: [] };
 const echoed = { text: "hello", count: 1, ratio: null, flag: false, items: [], labels: {}, extra: null };
@@ -516,6 +536,45 @@ export const groups: Record<string, Case[]> = {
     { name: "GET from another site", request: get("/docs", { "sec-fetch-site": "cross-site", origin: "https://evil.example" }), expected: ok({ slug: [] }) },
     { name: "DELETE without a body", request: { method: "DELETE", path: "/lab/reply", headers: { "sec-fetch-site": "cross-site" } }, expected: crossOrigin },
     { name: "the origin before the size", request: limit(limited(65), { "sec-fetch-site": "cross-site" }), expected: crossOrigin },
+  ],
+
+  streams: [
+    { name: "chunks", request: get("/lab/events/done?after=3"), expected: stream([...played(3), ["done", {}]]) },
+    { name: "no chunks", request: get("/lab/events/done"), expected: stream([["done", {}]]) },
+    {
+      name: "with a body",
+      request: json("POST", "/chat", { prompt: "one  two" }),
+      expected: stream([["data", { index: 0, text: "one" }], ["data", { index: 1, text: "two" }], ["done", {}]]),
+    },
+    ...[0, 1].map((after): Case => {
+      const { status, body, headers } = stream([...played(after), ["done", {}]], 202);
+      return {
+        name: `status, headers, and cookies, ${after} chunks`,
+        request: get(`/lab/events/headers?after=${after}`),
+        expected: {
+          status: after ? status : 201,
+          body,
+          headers: { ...headers, "x-demo": after ? "yes" : "late" },
+          cookies: [
+            { name: "first", value: "abc123", path: "/", "max-age": "60", httponly: true },
+            { name: "second", value: "2", path: "/api" },
+            // Without a chunk, the response only starts when the handler has returned.
+            ...(after ? [] : [{ name: "late", value: "1", path: "/" }]),
+          ],
+        },
+      };
+    }),
+    ...failsBothWays("not-found", error(404, "NOT_FOUND", "not found")),
+    ...failsBothWays("domain-with-data", error(409, "OUT_OF_STOCK", "Only 2 left", { available: 2, warehouses: [] })),
+    ...failsBothWays("domain-without-data", error(418, "TEAPOT", "I am a teapot")),
+    ...failsBothWays("unregistered", internal),
+    ...failsBothWays("ordinary", internal),
+    ...failsBothWays("panic", internal),
+    { name: "invalid query", request: get("/lab/events/done?after=11"), expected: invalid("after") },
+    { name: "invalid body", request: json("POST", "/chat", { prompt: "" }), expected: invalid("body.prompt") },
+    { name: "broken JSON", request: json("POST", "/chat", "{"), expected: badRequest },
+    { name: "wrong content type", request: json("POST", "/chat", {}, { "content-type": "text/plain" }), expected: wrongType },
+    { name: "cross-site", request: json("POST", "/chat", {}, { "sec-fetch-site": "cross-site" }), expected: crossOrigin },
   ],
 
   queries: [

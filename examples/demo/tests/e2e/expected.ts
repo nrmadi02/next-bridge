@@ -29,4 +29,14 @@ export const expected: Outcome[] = [
   },
   { call: "error without data", result: { code: "TEAPOT", status: 418 } },
   { call: "query", result: { q: "a&b=c +", page: 2, strict: false, tags: [], labels: ["x", "y"] } },
+  { call: "stream", result: ["a", "stream", "of", "words"] },
+  { call: "stream, left early", result: { index: 1, text: "mind" } },
+  {
+    call: "stream with an error",
+    result: { received: [], status: 422, message: "The answer was stopped by a filter", word: "secret" },
+  },
+  {
+    call: "stream with an error",
+    result: { received: ["this", "is"], status: 200, message: "The answer was stopped by a filter", word: "secret" },
+  },
 ];

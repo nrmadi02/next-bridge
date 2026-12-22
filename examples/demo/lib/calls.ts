@@ -60,6 +60,28 @@ export async function runCalls(api: Operations): Promise<Outcome[]> {
   add("error with data", summary(await api.lab.errors.fail.safe("domain-with-data")));
   add("error without data", summary(await api.lab.errors.fail.safe("domain-without-data")));
   add("query", await api.lab.query.search({ q: "a&b=c +", page: 2, strict: false, tags: [], labels: ["x", "y"] }));
+
+  const words: string[] = [];
+  for await (const { text } of api.chat.send.stream({ body: { prompt: "a stream of words" } })) words.push(text);
+  add("stream", words);
+
+  for await (const { index, text } of api.chat.send.stream({ body: { prompt: "never mind the rest" } })) {
+    if (index < 1) continue;
+    add("stream, left early", { index, text });
+    break;
+  }
+
+  // The first one fails before the response has started, the second one in the middle of it.
+  for (const prompt of ["secret", "this is secret stuff"]) {
+    const received: string[] = [];
+    try {
+      for await (const { text } of api.chat.send.stream({ body: { prompt } })) received.push(text);
+      add("stream with an error", "no error");
+    } catch (error) {
+      if (!api.chat.send.isError(error, "CONTENT_FILTERED")) throw error;
+      add("stream with an error", { received, status: error.status, message: error.message, word: error.data.word });
+    }
+  }
   return outcomes;
 }
 

@@ -18,8 +18,8 @@ try {
   // that command if the package was built before the installation.
   await run("gen", "node", ["node_modules/next-bridge/dist/cli/index.js", "gen"]);
   const typecheck = step(run("tsc", "tsc", ["--noEmit"]));
-  const [dev, prod] = await Promise.all([startServer("dev"), startServer("prod")]);
-  const env = { DEMO_DEV_URL: dev, DEMO_PROD_URL: prod };
+  const [dev, prod, cached] = await Promise.all([startServer("dev"), startServer("prod"), startServer("cached")]);
+  const env = { DEMO_DEV_URL: dev, DEMO_PROD_URL: prod, DEMO_CACHED_URL: cached };
   await Promise.all([
     typecheck,
     step(run("vitest", "vitest", ["run"], env)),

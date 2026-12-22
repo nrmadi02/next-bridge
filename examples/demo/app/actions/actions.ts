@@ -2,6 +2,7 @@
 
 import { api } from "@/lib/api.server";
 import { type Outcome, type Runtime, runCalls } from "@/lib/calls";
+import { readTicks, type TicksOptions, type TicksRead } from "@/lib/ticks";
 
 // Arguments of a Server Action come from the client, so they can be anything.
 const operations = (runtime: Runtime) => (runtime === "go" ? api.go : api.ts);
@@ -20,6 +21,11 @@ export async function loginAndRead(runtime: Runtime, user: string): Promise<stri
 
 export async function setProbeCookie(runtime: Runtime, value: string): Promise<void> {
   await operations(runtime).lab.cookies.set({ body: { value } });
+}
+
+/** Leaves a stream that would never end. */
+export async function readTicksInAction(runtime: Runtime, options: TicksOptions): Promise<TicksRead> {
+  return readTicks(operations(runtime), options);
 }
 
 /** What each runtime reads if the cookie is forwarded by the server client. */

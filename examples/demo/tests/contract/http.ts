@@ -1,4 +1,4 @@
-import { Agent, request as httpRequest } from "node:http";
+import { Agent, type IncomingMessage, request as httpRequest } from "node:http";
 
 export type Request = {
   method?: string;
@@ -52,6 +52,44 @@ export function send(base: string, request: Request, agent: Agent | false = fals
     if (chunked && body !== undefined) outgoing.write(body);
     outgoing.end(chunked ? undefined : body);
   });
+}
+
+/** One event as `[name, data]`, or a comment as `[":", text]`. */
+export type StreamEvent = [name: string, data: unknown];
+
+/** Stricter than the client: Go and TypeScript send exactly this format. */
+export function parseEvents(text: string): StreamEvent[] {
+  if (!text.endsWith("\n\n")) throw new Error(`Not a whole event at the end: ${JSON.stringify(text)}`);
+  return text.slice(0, -2).split("\n\n").map((block) => {
+    if (block === ": ping") return [":", "ping"];
+    const match = /^event: (\w+)\ndata: ([^\n]*)$/.exec(block);
+    if (!match) throw new Error(`Not an event: ${JSON.stringify(block)}`);
+    return [match[1]!, JSON.parse(match[2]!)];
+  });
+}
+
+/** `at` is the time of the arrival. */
+export type ReceivedEvent = { name: string; data: any; at: number };
+
+/** Gives each event as soon as it is there. Leaving the loop closes the connection. */
+export function openStream(url: string, signal?: AbortSignal): Promise<AsyncIterable<ReceivedEvent>> {
+  return new Promise((resolve, reject) => {
+    const outgoing = httpRequest(url, { agent: false, signal }, (incoming) => resolve(readEvents(incoming)));
+    outgoing.on("error", reject);
+    outgoing.end();
+  });
+}
+
+async function* readEvents(incoming: IncomingMessage): AsyncGenerator<ReceivedEvent> {
+  let text = "";
+  for await (const chunk of incoming.setEncoding("utf8")) {
+    text += chunk;
+    const end = text.lastIndexOf("\n\n") + 2;
+    if (end < 2) continue;
+    const at = Date.now();
+    for (const [name, data] of parseEvents(text.slice(0, end))) yield { name, data, at };
+    text = text.slice(end);
+  }
 }
 
 function parseCookie(header: string): Cookie {

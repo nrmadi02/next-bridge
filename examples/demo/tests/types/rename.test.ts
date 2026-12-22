@@ -25,6 +25,7 @@ test.each([
   { what: "a response field", file: "internal/posts/posts.go", from: '`json:"title"`', to: '`json:"headline"`', field: "title" },
   { what: "a request field", file: "app/api/go/posts/[id]/route.go", from: '`json:"version"`', to: '`json:"revision"`', field: "version" },
   { what: "a field of an error", file: "internal/posts/posts.go", from: '`json:"current"`', to: '`json:"latest"`', field: "current" },
+  { what: "a field of a chunk", file: "app/api/go/chat/route.go", from: '`json:"text"`', to: '`json:"token"`', field: "text" },
 ])("renaming $what in a Go struct is an error at the caller", async ({ file, from, to, field }) => {
   expect(await check()).toEqual([]);
 

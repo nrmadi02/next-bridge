@@ -8,6 +8,7 @@ export default withNextBridge({
   typescript: { tsconfigPath: process.env.DEMO_TSCONFIG || "tsconfig.json" },
   experimental: { goRoutes: true, agentUpgrade: false },
   agentRules: false,
+  cacheComponents: process.env.DEMO_CACHE_COMPONENTS === "1",
   // The workspace root, because `next-bridge` is linked from packages/.
   turbopack: { root: join(import.meta.dirname, "../..") },
 });

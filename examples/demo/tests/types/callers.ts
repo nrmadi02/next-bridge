@@ -26,6 +26,13 @@ assert<Equal<Output<typeof browser.go.posts.getById>["editedAt"], string | undef
 assert<Equal<Output<typeof browser.ts.posts.remove>, undefined>>();
 assert<Equal<Output<typeof browser.go.posts.remove>, undefined>>();
 
+type Chunk<T extends { stream: (...args: any) => AsyncIterable<unknown> }> =
+  ReturnType<T["stream"]> extends AsyncIterable<infer C> ? C : never;
+assert<Equal<Chunk<typeof browser.ts.chat.send>, { index: number; text: string }>>();
+assert<Equal<Chunk<typeof browser.go.chat.send>, { index: number; text: string }>>();
+assert<Equal<Chunk<typeof server.ts.lab.events.play>["note"], string | null>>();
+assert<Equal<Chunk<typeof server.go.lab.events.play>["note"], string | null>>();
+
 export function mistakes(error: unknown) {
   for (const api of [browser.go, browser.ts]) {
     // @ts-expect-error a number, not a string
@@ -38,7 +45,13 @@ export function mistakes(error: unknown) {
     api.files.read({ path: "a" });
     // @ts-expect-error an error of another operation
     api.posts.getById.isError(error, "VERSION_CONFLICT");
+    // @ts-expect-error a stream has no other way to be called
+    api.chat.send({ body: { prompt: "a" } });
+    // @ts-expect-error `prompt` is required
+    api.chat.send.stream({ body: {} });
   }
   if (browser.go.posts.update.isError(error, "VERSION_CONFLICT")) assert<Equal<typeof error.data, { current: number }>>();
+  if (browser.go.chat.send.isError(error, "CONTENT_FILTERED")) assert<Equal<typeof error.data, { word: string }>>();
+  if (browser.ts.chat.send.isError(error, "CONTENT_FILTERED")) assert<Equal<typeof error.data, { word: string }>>();
   if (browser.ts.posts.update.isError(error, "VERSION_CONFLICT")) assert<Equal<typeof error.data, { current: number }>>();
 }

@@ -1,6 +1,9 @@
 import type { Mode } from "./cases";
 
-const { DEMO_DEV_URL, DEMO_PROD_URL } = process.env;
+const { DEMO_DEV_URL, DEMO_PROD_URL, DEMO_CACHED_URL } = process.env;
+
+/** Production with `cacheComponents`, which prerenders every GET handler that it can. */
+export const cachedUrl = DEMO_CACHED_URL;
 
 /** Started by scripts/test.mjs. */
 export const servers: { mode: Mode; url: string }[] = [];
