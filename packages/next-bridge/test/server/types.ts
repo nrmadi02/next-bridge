@@ -1,8 +1,8 @@
-// Checked by `pnpm typecheck`. Every @ts-expect-error is a mistake that defineHandler must reject.
+// Checked by `pnpm typecheck`. Every @ts-expect-error is a mistake that defineHandler or defineStream must reject.
 import * as v from "valibot";
 import { z } from "zod";
 import type { TypesOf } from "../../src/codegen/ir";
-import { defineError, defineHandler, ErrNotFound, type Jsonify } from "../../src/server/index";
+import { defineError, defineHandler, defineStream, ErrNotFound, type Jsonify } from "../../src/server/index";
 
 type Equal<A, B> = (<T>() => T extends A ? 1 : 2) extends <T>() => T extends B ? 1 : 2 ? true : false;
 const assert = <T extends true>(_value?: T) => {};
@@ -162,6 +162,74 @@ defineHandler({
 });
 
 // ---------------------------------------------------------------------------
+// defineStream
+// ---------------------------------------------------------------------------
+
+const stream = defineStream({
+  params: z.object({ id: z.string() }),
+  query: z.object({ tags: z.array(z.string()) }),
+  body: z.object({ at: z.string().transform((value) => new Date(value)) }),
+  arrays: ["tags"],
+  errors: [ErrLocked, ErrStock],
+  handler: async function* chat({ params, query, body, request, res, signal }) {
+    assert<Equal<typeof params, { id: string }>>();
+    assert<Equal<typeof query, { tags: string[] }>>();
+    assert<Equal<typeof body, { at: Date }>>();
+    assert<Equal<typeof signal, AbortSignal>>();
+    assert<Equal<typeof request.cookies extends { get: any } ? true : false, true>>();
+    res.status(201);
+    yield { text: "a", at: body.at, note: undefined as string | undefined };
+  },
+});
+// The output is one chunk.
+assert<
+  Equal<
+    TypesOf<typeof stream>,
+    {
+      params: { id: string };
+      query: { tags: string[] };
+      form: {};
+      body: { at: string };
+      output: { text: string; at: string; note?: string };
+      errors: { LOCKED: undefined; INSUFFICIENT_STOCK: { available: number } };
+    }
+  >
+>();
+
+type Token = { type: "text"; text: string } | { type: "end"; at: Date };
+const union = defineStream({
+  handler: async function* tokens(): AsyncGenerator<Token> {
+    yield { type: "text", text: "a" };
+  },
+});
+assert<Equal<TypesOf<typeof union>["output"], { type: "text"; text: string } | { type: "end"; at: string }>>();
+
+const mixed = defineStream({
+  handler: async function* mixed() {
+    yield { text: "a" };
+    if (Math.random() > 1) return;
+    yield null;
+    yield Promise.resolve(1 as number);
+  },
+});
+assert<Equal<TypesOf<typeof mixed>["output"], { text: string } | null | number>>();
+
+const anything = defineStream({
+  handler: async function* anything({ request }) {
+    yield await request.json();
+  },
+});
+assert<Equal<TypesOf<typeof anything>["output"], any>>();
+const something = defineStream({
+  handler: async function* something() {
+    yield JSON.parse("1") as unknown;
+  },
+});
+assert<Equal<TypesOf<typeof something>["output"], unknown>>();
+const nothing = defineStream({ handler: async function* nothing() {} });
+assert<Equal<TypesOf<typeof nothing>["output"], never>>();
+
+// ---------------------------------------------------------------------------
 // Rejected
 // ---------------------------------------------------------------------------
 
@@ -223,6 +291,53 @@ defineHandler({
   // @ts-expect-error "query" does not exist without a query schema
   handler: async function noSchema({ query }) {
     return query;
+  },
+});
+
+// @ts-expect-error a chunk cannot be undefined
+defineStream({
+  handler: async function* chat() {
+    yield undefined;
+  },
+});
+// @ts-expect-error a chunk may be undefined
+defineStream({
+  handler: async function* chat() {
+    yield Math.random() > 1 ? { text: "a" } : undefined;
+  },
+});
+// @ts-expect-error a chunk cannot be a function
+defineStream({
+  handler: async function* chat() {
+    yield () => 1;
+  },
+});
+// @ts-expect-error not a generator
+defineStream({ handler: async function chat() {} });
+// @ts-expect-error not async
+defineStream({ handler: function* chat() {} });
+defineStream({
+  // @ts-expect-error the returned value would be lost
+  handler: async function* chat() {
+    yield 1;
+    return 2;
+  },
+});
+// @ts-expect-error "id" is in both params and query
+defineStream({
+  params: z.object({ id: z.string() }),
+  query: z.object({ id: z.string() }),
+  handler: async function* collision() {},
+});
+// @ts-expect-error "tags" is an array, so it must be in arrays
+defineStream({
+  query: z.object({ tags: z.array(z.string()) }),
+  handler: async function* missingArrays() {},
+});
+defineHandler({
+  // @ts-expect-error only defineStream has a signal
+  handler: async function read({ signal }) {
+    return signal;
   },
 });
 

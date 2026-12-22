@@ -114,7 +114,8 @@ export type HandlerInput<P, Q, B> = {
   (Q extends Schema ? { query: OutputOf<Q> } : unknown) &
   (B extends Schema ? { body: OutputOf<B> } : unknown);
 
-export type HandlerOptions<P, Q, B, A extends readonly string[], E extends readonly ErrorDefinition[], R> = {
+/** The options that `defineHandler` and `defineStream` have in common. */
+export type RequestOptions<P, Q, B, A extends readonly string[], E extends readonly ErrorDefinition[]> = {
   /** Schema of the dynamic route segments. A catch-all segment is a `string[]`. */
   params?: P;
   /** Schema of the query string. Every value arrives as a string, or as a `string[]` if listed in `arrays`. */
@@ -129,9 +130,45 @@ export type HandlerOptions<P, Q, B, A extends readonly string[], E extends reado
   maxBodySize?: number;
   /** Other origins that may send POST, PUT, PATCH, and DELETE, e.g. "https://admin.example.com". */
   trustedOrigins?: readonly string[];
+};
+
+export type HandlerOptions<
+  P,
+  Q,
+  B,
+  A extends readonly string[],
+  E extends readonly ErrorDefinition[],
+  R,
+> = RequestOptions<P, Q, B, A, E> & {
   /** Must be a named function: its name is the name of the operation. */
   handler: (input: HandlerInput<P, Q, B>) => R;
 };
+
+/** What the generator function of `defineStream` receives. */
+export type StreamInput<P, Q, B> = HandlerInput<P, Q, B> & {
+  /** Fires when the client disconnects. Pass it to slow operations, so that the generator can stop early. */
+  signal: AbortSignal;
+};
+
+export type StreamOptions<
+  P,
+  Q,
+  B,
+  A extends readonly string[],
+  E extends readonly ErrorDefinition[],
+  C,
+> = RequestOptions<P, Q, B, A, E> & {
+  /** Must be a named `async function*`: its name is the name of the operation. */
+  handler: (input: StreamInput<P, Q, B>) => AsyncGenerator<C, void, undefined>;
+};
+
+/** JSON cannot represent these values, so a chunk must not be one. */
+export type ChunkCheck<C> =
+  IsAny<C> extends true
+    ? unknown
+    : [Extract<C, Omitted>] extends [never]
+      ? unknown
+      : { "Error: a chunk cannot be undefined, a function, or a symbol": Extract<C, Omitted> };
 
 type NameCollision<P, Q, B> =
   | Extract<Names<NamedInput<P>>, Names<NamedInput<Q>>>

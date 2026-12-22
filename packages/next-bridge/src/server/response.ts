@@ -21,7 +21,11 @@ export type HandlerResponse = {
   setCookie(name: string, value: string, options?: CookieOptions): void;
 };
 
-export type ResponseState = { res: HandlerResponse; toResponse(result: unknown): Response };
+export type ResponseState = {
+  res: HandlerResponse;
+  toResponse(result: unknown): Response;
+  toStreamResponse(events: ReadableStream<Uint8Array>): Response;
+};
 
 export function createResponse(): ResponseState {
   const headers = new Headers();
@@ -56,6 +60,18 @@ export function createResponse(): ResponseState {
       }
       headers.set("content-type", "application/json");
       return new Response(json, { status: status ?? 200, headers });
+    },
+
+    toStreamResponse(events) {
+      if (status === 204 || status === 205) {
+        throw new TypeError(`A response with status ${status} has no body, so it cannot be a stream.`);
+      }
+      headers.delete("content-length");
+      headers.set("content-type", "text/event-stream");
+      // "no-transform" also stops Next.js from compressing, which would hold events back.
+      headers.set("cache-control", "no-cache, no-transform");
+      headers.set("x-accel-buffering", "no");
+      return new Response(events, { status: status ?? 200, headers });
     },
   };
 }

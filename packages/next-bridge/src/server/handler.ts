@@ -3,7 +3,15 @@ import type { NextRequest } from "next/server";
 import { type ErrorDefinition, ErrValidation, errorResponse, type Issue } from "./errors";
 import { assertOrigin, checkOrigin, readJson } from "./guard";
 import { createResponse } from "./response";
-import type { HandlerChecks, HandlerInput, HandlerOptions, RouteHandler, Schema, TypesOfHandler } from "./types";
+import type {
+  HandlerChecks,
+  HandlerInput,
+  HandlerOptions,
+  RequestOptions,
+  RouteHandler,
+  Schema,
+  TypesOfHandler,
+} from "./types";
 
 const DEFAULT_MAX_BODY_SIZE = 1024 * 1024;
 /** Keeps the response small if a large array is wrong in every element. Same as the Go SDK. */
@@ -35,34 +43,54 @@ export function defineHandler<
 >(
   options: HandlerOptions<P, Q, B, A, E, R> & HandlerChecks<P, Q, B, A>,
 ): RouteHandler<TypesOfHandler<P, Q, B, E, R>> {
-  const { params, query, body, handler } = options as HandlerOptions<P, Q, B, A, E, R>;
-  const { arrays = [], errors = [], maxBodySize = DEFAULT_MAX_BODY_SIZE, trustedOrigins = [] } = options;
+  const { handler, errors = [] } = options as HandlerOptions<P, Q, B, A, E, R>;
+  const readInput = inputReader(options);
+
+  return async (request: NextRequest, context: { params: Promise<any> }) => {
+    try {
+      const input = await readInput(request, context);
+      const { res, toResponse } = createResponse();
+      return toResponse(await handler({ request, res, ...input } as unknown as HandlerInput<P, Q, B>));
+    } catch (error) {
+      return errorResponse(error, errors);
+    }
+  };
+}
+
+type AnyRequestOptions = RequestOptions<
+  Schema | undefined,
+  Schema | undefined,
+  Schema | undefined,
+  readonly string[],
+  readonly ErrorDefinition[]
+>;
+type Input = { params: unknown; query: unknown; body: unknown };
+
+/** Checks the options now, and returns the function that checks a request and reads its input. */
+export function inputReader(
+  options: AnyRequestOptions,
+): (request: NextRequest, context: { params: Promise<any> }) => Promise<Input> {
+  const { params, query, body } = options;
+  const { arrays = [], maxBodySize = DEFAULT_MAX_BODY_SIZE, trustedOrigins = [] } = options;
   trustedOrigins.forEach(assertOrigin);
   // NaN, for example from a missing environment variable, would turn the limit off.
   if (!Number.isFinite(maxBodySize) || maxBodySize <= 0) {
     throw new RangeError(`maxBodySize must be a positive number of bytes, not ${maxBodySize}`);
   }
 
-  return async (request: NextRequest, context: { params: Promise<any> }) => {
-    try {
-      checkOrigin(request, trustedOrigins);
-      // Read before anything is validated: a body that cannot be used at all is reported on its own.
-      const rawBody = body && (await readJson(request, maxBodySize));
+  return async (request, context) => {
+    checkOrigin(request, trustedOrigins);
+    // Read before anything is validated: a body that cannot be used at all is reported on its own.
+    const rawBody = body && (await readJson(request, maxBodySize));
 
-      const results = await Promise.all([
-        params && validate(params, await context.params, ""),
-        query && validateQuery(query, new URL(request.url).searchParams, arrays),
-        body && validate(body, rawBody, "body"),
-      ]);
-      const issues = results.flatMap((result) => result?.issues ?? []);
-      if (issues.length > 0) throw ErrValidation.new({ issues: issues.slice(0, MAX_ISSUES) }, "The request is not valid");
-
-      const { res, toResponse } = createResponse();
-      const input = { request, res, params: results[0]?.value, query: results[1]?.value, body: results[2]?.value };
-      return toResponse(await handler(input as unknown as HandlerInput<P, Q, B>));
-    } catch (error) {
-      return errorResponse(error, errors);
-    }
+    const results = await Promise.all([
+      params && validate(params, await context.params, ""),
+      query && validateQuery(query, new URL(request.url).searchParams, arrays),
+      body && validate(body, rawBody, "body"),
+    ]);
+    const issues = results.flatMap((result) => result?.issues ?? []);
+    if (issues.length > 0) throw ErrValidation.new({ issues: issues.slice(0, MAX_ISSUES) }, "The request is not valid");
+    return { params: results[0]?.value, query: results[1]?.value, body: results[2]?.value };
   };
 }
 

@@ -124,6 +124,20 @@ const builtIn: readonly ErrorDefinition[] = [
  * Rethrows the errors that Next.js uses for control flow, see `isNextControlFlow`.
  */
 export function errorResponse(thrown: unknown, registered: readonly ErrorDefinition[]): Response {
+  if (!(thrown instanceof DomainError) && !fromNextAccessError(thrown) && isNextControlFlow(thrown)) throw thrown;
+
+  const { status, json } = serializeError(thrown, registered);
+  const headers = new Headers({ "content-type": "application/json" });
+  // The rest of the body was not read, so the connection ends here. Without this header, the client
+  // sends its next request on it, and that one fails. Go's http.MaxBytesReader does the same.
+  if (status === ErrPayloadTooLarge.status) headers.set("connection", "close");
+  return new Response(json, { status, headers });
+}
+
+type SerializedError = { status: number; json: string };
+
+/** The status and body of `errorResponse`, also for the control flow errors of Next.js. */
+export function serializeError(thrown: unknown, registered: readonly ErrorDefinition[]): SerializedError {
   const error = fromNextAccessError(thrown) ?? thrown;
   let detail: string;
   if (error instanceof DomainError) {
@@ -134,7 +148,7 @@ export function errorResponse(thrown: unknown, registered: readonly ErrorDefinit
     ) {
       try {
         // JSON.stringify leaves out `data` if it is undefined.
-        return send(error.status, { code: error.code, message: error.message, data: error.data });
+        return serialize(error.status, { code: error.code, message: error.message, data: error.data });
       } catch (cause) {
         // The data cannot be represented in JSON, e.g. it contains a bigint.
         return internalError(cause, `The data of error "${error.code}" could not be sent: ${messageOf(cause)}`);
@@ -142,24 +156,19 @@ export function errorResponse(thrown: unknown, registered: readonly ErrorDefinit
     }
     detail = `Error "${error.code}" is not listed in the "errors" option of this handler: ${error.message}`;
   } else {
-    if (isNextControlFlow(error)) throw error;
     detail = messageOf(error);
   }
   return internalError(error, detail);
 }
 
-function internalError(error: unknown, detail: string): Response {
+function internalError(error: unknown, detail: string): SerializedError {
   console.error(`[next-bridge] ${detail}`, error);
   const message = process.env.NODE_ENV === "development" ? detail : "Internal server error";
-  return send(500, { code: "INTERNAL_SERVER_ERROR", message });
+  return serialize(500, { code: "INTERNAL_SERVER_ERROR", message });
 }
 
-function send(status: number, body: ErrorBody): Response {
-  const headers = new Headers({ "content-type": "application/json" });
-  // The rest of the body was not read, so the connection ends here. Without this header, the client
-  // sends its next request on it, and that one fails. Go's http.MaxBytesReader does the same.
-  if (status === ErrPayloadTooLarge.status) headers.set("connection", "close");
-  return new Response(JSON.stringify(body), { status, headers });
+function serialize(status: number, body: ErrorBody): SerializedError {
+  return { status, json: JSON.stringify(body) };
 }
 
 function messageOf(error: unknown): string {
