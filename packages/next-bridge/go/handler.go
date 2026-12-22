@@ -49,7 +49,7 @@ func Handle[Req, Res any](fn func(context.Context, Req) (Res, error), opts ...Op
 				return nil, err
 			}
 			var req Req
-			if err := bind(reflect.ValueOf(&req).Elem(), w, r, &cfg); err != nil {
+			if err := bind(reflect.ValueOf(&req).Elem(), r, &cfg); err != nil {
 				return nil, err
 			}
 			if err := validateRequest(&req); err != nil {
@@ -66,6 +66,7 @@ func Handle[Req, Res any](fn func(context.Context, Req) (Res, error), opts ...Op
 		if err != nil {
 			result = errorReply(r, &cfg, err)
 		}
+		discardBody(r)
 		result.write(w)
 	}
 }

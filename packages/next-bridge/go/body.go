@@ -17,8 +17,8 @@ import (
 
 // readJSON reads the body and checks its size, content type, and syntax, in that order. It returns
 // nil if there is no body. Then the content type does not matter either.
-func readJSON(w http.ResponseWriter, r *http.Request, limit int64) ([]byte, error) {
-	data, err := readBody(w, r, limit)
+func readJSON(r *http.Request, limit int64) ([]byte, error) {
+	data, err := readBody(r, limit)
 	if err != nil || len(data) == 0 {
 		return nil, err
 	}
@@ -33,7 +33,7 @@ func readJSON(w http.ResponseWriter, r *http.Request, limit int64) ([]byte, erro
 	return data, nil
 }
 
-func readBody(w http.ResponseWriter, r *http.Request, limit int64) ([]byte, error) {
+func readBody(r *http.Request, limit int64) ([]byte, error) {
 	if r.Body == nil {
 		return nil, nil
 	}
@@ -42,7 +42,8 @@ func readBody(w http.ResponseWriter, r *http.Request, limit int64) ([]byte, erro
 	if r.ContentLength > limit {
 		return nil, tooLarge
 	}
-	data, err := io.ReadAll(http.MaxBytesReader(w, r.Body, limit))
+	// Without a ResponseWriter, it does not close the connection. See discardBody.
+	data, err := io.ReadAll(http.MaxBytesReader(nil, r.Body, limit))
 	if tooBig := (*http.MaxBytesError)(nil); errors.As(err, &tooBig) {
 		return nil, tooLarge
 	}
@@ -50,6 +51,18 @@ func readBody(w http.ResponseWriter, r *http.Request, limit int64) ([]byte, erro
 		return nil, BadRequest("The body could not be read")
 	}
 	return data, nil
+}
+
+// maxDiscard limits how much of an unwanted body is read. It only costs time, not memory.
+const maxDiscard = 64 << 20
+
+// discardBody reads what is left of the body. The proxy of Next drops the header "Connection: close"
+// and keeps the connection to the client open, so the next request on it would wait forever behind
+// the unread rest.
+func discardBody(r *http.Request) {
+	if r.Body != nil {
+		_, _ = io.CopyN(io.Discard, r.Body, maxDiscard) // an error means that there is nothing left
+	}
 }
 
 func bindBody(v reflect.Value, data []byte, in *input, issues *issueList) {

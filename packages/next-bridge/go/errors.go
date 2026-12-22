@@ -140,12 +140,7 @@ func (e *bridgeError) reply() (*reply, error) {
 		}{body{e.code, e.message}, e.data}
 	}
 	data, err := encodeJSON(reflect.ValueOf(value))
-	result := &reply{status: e.status, body: data}
-	if e.status == http.StatusRequestEntityTooLarge {
-		// The rest of the body is not read, so the connection cannot be used again.
-		result.header = http.Header{"Connection": {"close"}}
-	}
-	return result, err
+	return &reply{status: e.status, body: data}, err
 }
 
 // internalError logs the details. The client only gets them if NODE_ENV is "development".

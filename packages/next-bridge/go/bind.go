@@ -103,12 +103,12 @@ func deref(t reflect.Type) reflect.Type {
 }
 
 // bind fills the request struct v. It reports all missing and mistyped fields at once.
-func bind(v reflect.Value, w http.ResponseWriter, r *http.Request, cfg *config) error {
+func bind(v reflect.Value, r *http.Request, cfg *config) error {
 	plan := requestPlanOf(v.Type())
 	var body []byte
 	if plan.body != nil {
 		var err error
-		if body, err = readJSON(w, r, cfg.maxBodySize); err != nil {
+		if body, err = readJSON(r, cfg.maxBodySize); err != nil {
 			return err
 		}
 	}

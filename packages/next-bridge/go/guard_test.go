@@ -145,7 +145,37 @@ func TestOrder(t *testing.T) {
 	capture[ordered](t, request("/?id=1", `{"name":"ok"}`, "application/json", "same-origin"), limit)
 }
 
-// Over a real connection, the response arrives although the server does not read the whole body.
+// A proxy such as Next keeps the connection open, so an unread rest of the body would block the next
+// request on it.
+func TestBodyIsReadToTheEnd(t *testing.T) {
+	t.Parallel()
+	const size = 3 << 20
+	noBody := Handle(func(context.Context, Empty) (Empty, error) { return Empty{}, nil })
+	withText := Handle(func(context.Context, withBody[string]) (Empty, error) { return Empty{}, nil })
+	for name, test := range map[string]struct {
+		handler http.HandlerFunc
+		site    string
+		length  int64
+		want    int
+	}{
+		"too large":                 {withText, "same-origin", size, 413},
+		"too large, unknown length": {withText, "same-origin", -1, 413},
+		"cross-origin":              {withText, "cross-site", size, 403},
+		"no field Body":             {noBody, "same-origin", size, 204},
+	} {
+		body := strings.NewReader(strings.Repeat("a", size))
+		r := jsonRequest("POST", "/", "")
+		r.Body, r.ContentLength = io.NopCloser(body), test.length
+		r.Header.Set("Sec-Fetch-Site", test.site)
+		w := httptest.NewRecorder()
+		test.handler(w, r)
+		if w.Code != test.want || body.Len() != 0 {
+			t.Errorf("%s: status %d with %d bytes left, want %d with 0", name, w.Code, body.Len(), test.want)
+		}
+	}
+}
+
+// Over a real connection, the response arrives and the connection stays usable.
 func TestLargeBodyOverHTTP(t *testing.T) {
 	t.Parallel()
 	server := httptest.NewServer(Handle(func(_ context.Context, req withBody[string]) (int, error) { return len(req.Body), nil }))
@@ -159,7 +189,7 @@ func TestLargeBodyOverHTTP(t *testing.T) {
 			}
 			_ = res.Body.Close()
 			equal(t, res.StatusCode, want)
-			equal(t, res.Close, want == 413)
+			equal(t, res.Close, false)
 		}
 	}
 }
