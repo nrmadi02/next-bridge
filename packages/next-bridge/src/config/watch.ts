@@ -19,6 +19,8 @@ const INTERVAL = 2_000;
 const RETRY_AFTER = 10_000;
 /** An editor changes several files, or one file in several steps. */
 const DEBOUNCE = 20;
+/** On Linux, Node does not reliably report changes in subfolders, so every folder is watched separately. */
+const watchesSubfolders = () => process.platform === "darwin" || process.platform === "win32";
 
 /**
  * For `next dev`. Generates the code, and again after every change, until the process ends. Resolves
@@ -144,7 +146,7 @@ export class Watcher {
     const removed = [...this.inputs.keys()].filter((file) => !all.includes(file));
     for (const file of [...changed, ...removed]) this.scans.delete(file);
     for (const file of removed) this.inputs.delete(file);
-    this.watch(files.go);
+    this.watch(files);
     // Without any route, the first round still has to generate the empty client.
     const deleted = this.written && !existsSync(join(root, ".next-bridge/generated/types.d.ts"));
     if (changed.length === 0 && removed.length === 0 && this.started && !deleted && Date.now() < this.retryAt) return;
@@ -180,7 +182,7 @@ export class Watcher {
         if (incomplete) this.outdated = true;
         this.inputs.set(file, { folders, state: incomplete ? "" : await disk.stateOf(join(root, file), folders) });
       }
-      this.watch(files.go);
+      this.watch(files);
     }
   }
 
@@ -196,22 +198,26 @@ export class Watcher {
   }
 
   /** Watches the folders that matter now. */
-  private watch(goFiles: string[]): void {
+  private watch(files: { go: string[]; folders: string[] }): void {
     if (this.closed) return;
     const { root } = this.options;
     const app = existsSync(join(root, "app")) ? join(root, "app") : join(root, "src/app");
     const api = join(app, "api");
     // The parents, to notice a new app/api.
     const folders = new Set([root, dirname(app), app]);
-    for (const file of goFiles) {
+    for (const file of files.go) {
       for (const folder of this.inputs.get(file)?.folders ?? []) {
         folders.add(folder);
         const module = findModule(folder);
         if (module) folders.add(module);
       }
     }
-    const wanted = new Map([...folders].filter((folder) => !isBelow(folder, api)).map((folder) => [folder, false]));
-    wanted.set(api, true);
+    const recursive = watchesSubfolders();
+    if (!recursive) for (const folder of files.folders) folders.add(join(root, folder));
+    const wanted = new Map(
+      [...folders].filter((folder) => !recursive || !isBelow(folder, api)).map((folder) => [folder, false]),
+    );
+    wanted.set(api, recursive);
 
     for (const [folder, { watcher, inode }] of this.watchers) {
       // A deleted folder that exists again is another folder.

@@ -10,10 +10,11 @@ import { mapRoutePath } from "./validate";
  * Finds the route files that Next serves below `app/api` or `src/app/api`. Paths are sorted, POSIX,
  * and relative to `root`, the folder with next.config.
  */
-export async function findRouteFiles(root: string): Promise<{ ts: string[]; go: string[] }> {
-  const found: { ts: string[]; go: string[] } = { ts: [], go: [] };
+export async function findRouteFiles(root: string): Promise<{ ts: string[]; go: string[]; folders: string[] }> {
+  const found: { ts: string[]; go: string[]; folders: string[] } = { ts: [], go: [], folders: [] };
 
   async function visit(folder: string): Promise<void> {
+    found.folders.push(folder);
     const entries = await readdir(join(root, folder), { withFileTypes: true });
     await Promise.all(
       entries.map(async (entry) => {

@@ -1,5 +1,6 @@
-import { readFile, rename, rm, stat, writeFile } from "node:fs/promises";
+import { cp, mkdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { type GenerateOptions, generate } from "../../src/codegen/index";
 import { Watcher } from "../../src/config/watch";
@@ -50,10 +51,11 @@ afterEach(() => {
 
 afterAll(() => Promise.all([removePackage(), removeTemporaryFolders()]));
 
-async function watchApp(root: string): Promise<Watcher> {
+async function watchApp(root: string, interval = true): Promise<Watcher> {
   const watcher = new Watcher({ root, goRoutes: true });
   watchers.push(watcher);
   await watcher.update();
+  if (!interval) return watcher;
   // Like `startWatcher`, for changes that the system does not report.
   const timer = setInterval(() => void watcher.update(), 2_000);
   onTestFinished(() => clearInterval(timer));
@@ -77,6 +79,37 @@ const goPost = "app/api/go/posts/[id]/route.go";
 const blog = "internal/blog/blog.go";
 
 describe("changes", { timeout: 300_000 }, () => {
+  it("gets every kind of change from the file system, without looking again after a while", async () => {
+    const root = await createGoApp();
+    await watchApp(root, false);
+    // Until the system reports changes in the folders that were just added.
+    await sleep(500);
+
+    await edit(root, goPost, "package route", "package route // changed");
+    await until(() => scanned.get(root)!.length > 1);
+    await edit(root, blog, 'json:"title"', 'json:"headline"');
+    await until(async () => (await generated(root)).includes("headline: string"));
+
+    // Many editors save a file like this.
+    const file = join(root, blog);
+    await writeFile(`${file}~`, (await readFile(file, "utf8")).replace('json:"headline"', 'json:"heading"'));
+    await rename(`${file}~`, file);
+    await until(async () => (await generated(root)).includes("heading: string"));
+
+    await edit(root, "app/api/ts/relay/route.ts", "function send(", "function forward(");
+    await until(async () => (await generated(root)).includes("forward: Operation"));
+
+    // New folders, with a pause in which only the outer one exists.
+    await mkdir(join(root, "app/api/ts/fresh"));
+    await sleep(500);
+    await mkdir(join(root, "app/api/ts/fresh/inner"));
+    await cp(join(root, "app/api/ts/relay/route.ts"), join(root, "app/api/ts/fresh/inner/route.ts"));
+    await until(async () => (await generated(root)).includes("fresh: {"));
+    await rm(join(root, "app/api/ts/fresh"), { recursive: true });
+    await until(async () => !(await generated(root)).includes("fresh: {"));
+    expect(messages).toEqual([]);
+  });
+
   it("scans only the routes that a change affects", async () => {
     // The other two Go routes import both packages in internal.
     const plain = "app/api/go/plain/route.go";

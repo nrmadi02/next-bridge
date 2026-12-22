@@ -402,7 +402,7 @@ describe("findRouteFiles", () => {
       "app/other/route.ts",
       "lib/api/route.ts",
     );
-    expect(await findRouteFiles(root)).toEqual({
+    expect(await findRouteFiles(root)).toMatchObject({
       ts: ["app/api/post/[id]/route.tsx", "app/api/post/route.ts", "app/api/route.ts"],
       go: ["app/api/a/route.go", "app/api/z/route.go"],
     });
@@ -428,9 +428,9 @@ describe("findRouteFiles", () => {
 
   it("uses src/app only without app", async () => {
     app("src/app/api/a/route.ts", "src/app/api/b/route.go");
-    expect(await findRouteFiles(root)).toEqual({ ts: ["src/app/api/a/route.ts"], go: ["src/app/api/b/route.go"] });
+    expect(await findRouteFiles(root)).toMatchObject({ ts: ["src/app/api/a/route.ts"], go: ["src/app/api/b/route.go"] });
     mkdirSync(join(root, "app"));
-    expect(await findRouteFiles(root)).toEqual({ ts: [], go: [] });
+    expect(await findRouteFiles(root)).toMatchObject({ ts: [], go: [] });
   });
 
   it("follows symlinks and ignores broken ones", async () => {
@@ -441,7 +441,7 @@ describe("findRouteFiles", () => {
   });
 
   it("returns nothing without an api folder", async () => {
-    expect(await findRouteFiles(app("app/page.tsx"))).toEqual({ ts: [], go: [] });
-    expect(await findRouteFiles(app("package.json"))).toEqual({ ts: [], go: [] });
+    expect(await findRouteFiles(app("app/page.tsx"))).toMatchObject({ ts: [], go: [] });
+    expect(await findRouteFiles(app("package.json"))).toMatchObject({ ts: [], go: [] });
   });
 });

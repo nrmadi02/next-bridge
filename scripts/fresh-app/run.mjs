@@ -24,11 +24,8 @@ const PACKAGE_MANAGERS = {
 const COMMAND_TIMEOUT = 5 * 60_000;
 /** How often to change the Go struct. */
 const CHANGES = 10;
-/**
- * The goal is one second. A CI machine is slow and shared, so there the limit only finds changes that
- * never arrive, and the times are printed.
- */
-const TYPES_LIMIT = process.env.CI ? 30_000 : 1_000;
+/** The goal in milliseconds. A CI machine is slow and shared, so there it only applies to the median. */
+const TYPES_LIMIT = 1_000;
 
 const args = process.argv.slice(2);
 const keep = args.includes("--keep");
@@ -280,7 +277,8 @@ async function testApp(name, tarball) {
     const median = (times[(CHANGES >> 1) - 1] + times[CHANGES >> 1]) / 2;
     const worst = times.at(-1);
     say(`Go struct to TypeScript type, ${CHANGES} changes: median ${Math.round(median)} ms, worst ${Math.round(worst)} ms`);
-    assert.ok(worst < TYPES_LIMIT, `a change of the Go struct took ${Math.round(worst)} ms to reach types.d.ts, more than ${TYPES_LIMIT} ms`);
+    const measured = process.env.CI ? median : worst;
+    assert.ok(measured < TYPES_LIMIT, `a change of the Go struct took ${Math.round(measured)} ms to reach types.d.ts, more than ${TYPES_LIMIT} ms`);
   }
 
   try {
