@@ -1,0 +1,68 @@
+{
+  "scan": {
+    "version": 1,
+    "routes": [
+      {
+        "runtime": "ts",
+        "kind": "stream",
+        "method": "POST",
+        "path": "/api/chat/[room]",
+        "namespace": [
+          "chat"
+        ],
+        "name": "chat",
+        "params": [
+          {
+            "name": "room",
+            "catchAll": false
+          }
+        ],
+        "input": "none",
+        "body": true,
+        "source": {
+          "file": "app/api/chat/[room]/route.ts",
+          "line": 6
+        },
+        "ts": {
+          "schemas": {
+            "params": {
+              "from": "inline",
+              "line": 7
+            },
+            "body": {
+              "from": "import",
+              "specifier": "@/lib/schemas",
+              "export": "chatBody",
+              "members": [],
+              "line": 8
+            }
+          }
+        }
+      }
+    ],
+    "types": {},
+    "diagnostics": [],
+    "watch": []
+  },
+  "manifest": {
+    "version": 1,
+    "basePath": "",
+    "trailingSlash": false,
+    "operations": {
+      "chat.chat": {
+        "kind": "stream",
+        "method": "POST",
+        "segments": [
+          "api",
+          "chat",
+          {
+            "name": "room",
+            "catchAll": false
+          }
+        ],
+        "input": "none",
+        "body": true
+      }
+    }
+  }
+}

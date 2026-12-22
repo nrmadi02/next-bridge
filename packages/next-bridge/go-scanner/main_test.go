@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"maps"
 	"os"
+	"path"
 	"path/filepath"
 	"reflect"
 	"regexp"
@@ -394,6 +395,58 @@ func TestResponses(t *testing.T) {
 		if got := ts(operation(t, name).Go.Response, true); got != want {
 			t.Errorf("%s: got %s, want %s", name, got, want)
 		}
+	}
+}
+
+func TestStreams(t *testing.T) {
+	t.Parallel()
+	var got []string
+	for _, route := range scanApp(t).Routes {
+		if route.Path != "/api/streams/chunks" {
+			if route.Kind != "json" {
+				t.Errorf("%s %s has the kind %s", route.Method, route.Path, route.Kind)
+			}
+			continue
+		}
+		got = append(got, fmt.Sprintf("%s %s %s %s %d", route.Kind, route.Method, route.Name, ts(route.Go.Response, true), len(route.Go.Errors)))
+	}
+	slices.Sort(got)
+	want := []string{
+		"stream GET numbers int64 0",
+		"stream PATCH generic (boolean|null) 1",
+		"stream POST nothing empty 0",
+		"stream PUT colors app/api/streams/chunks.Chunk 0",
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("got %q, want %q", got, want)
+	}
+}
+
+// TestSDKNames checks that a diagnostic names the function that the code uses.
+func TestSDKNames(t *testing.T) {
+	t.Parallel()
+	const both = "bridge.Handle or bridge.Stream"
+	names := regexp.MustCompile(both + `|bridge\.(Handle|Stream)\b`)
+	seen := 0
+	for _, d := range scanApp(t).Diagnostics {
+		var want string
+		switch path.Dir(d.File) {
+		case "app/api/handlers", "app/api/handlers/more":
+			want = "bridge.Handle"
+		case "app/api/streams", "app/api/streams/chunks":
+			want = "bridge.Stream"
+		default:
+			continue
+		}
+		for _, got := range names.FindAllString(d.Message+" "+d.Hint, -1) {
+			seen++
+			if got != want && !(got == both && strings.Contains(d.Message, "exactly one call")) {
+				t.Errorf("%s:%d names %s, want %s: %s %s", d.File, d.Line, got, want, d.Message, d.Hint)
+			}
+		}
+	}
+	if seen < 10 {
+		t.Errorf("only %d names found", seen)
 	}
 }
 

@@ -1,0 +1,182 @@
+{
+  "scan": {
+    "version": 1,
+    "routes": [
+      {
+        "runtime": "go",
+        "kind": "stream",
+        "method": "POST",
+        "path": "/api/chat/[room]",
+        "namespace": [
+          "chat"
+        ],
+        "name": "chat",
+        "params": [
+          {
+            "name": "room",
+            "catchAll": false
+          }
+        ],
+        "input": "none",
+        "body": true,
+        "source": {
+          "file": "app/api/chat/[room]/route.go",
+          "line": 27
+        },
+        "go": {
+          "request": {
+            "kind": "request",
+            "path": [
+              {
+                "name": "room",
+                "type": {
+                  "kind": "string"
+                },
+                "pointer": false,
+                "request": {
+                  "optional": false,
+                  "nullable": false
+                },
+                "validate": []
+              }
+            ],
+            "query": [],
+            "form": [],
+            "body": {
+              "name": "body",
+              "type": {
+                "kind": "struct",
+                "fields": [
+                  {
+                    "name": "prompt",
+                    "type": {
+                      "kind": "string"
+                    },
+                    "pointer": false,
+                    "request": {
+                      "optional": false,
+                      "nullable": false
+                    },
+                    "validate": [
+                      {
+                        "rule": "min",
+                        "param": "1"
+                      }
+                    ],
+                    "response": {
+                      "optional": false,
+                      "nullable": false
+                    }
+                  }
+                ]
+              },
+              "pointer": false,
+              "request": {
+                "optional": false,
+                "nullable": false
+              },
+              "validate": []
+            }
+          },
+          "response": {
+            "kind": "ref",
+            "id": "example.com/app/app/api/chat/[room].Chunk"
+          },
+          "errors": [
+            {
+              "code": "LOCKED",
+              "status": 423,
+              "data": {
+                "kind": "empty"
+              },
+              "source": {
+                "file": "internal/shop/shop.go",
+                "line": 15
+              }
+            }
+          ]
+        }
+      }
+    ],
+    "types": {
+      "example.com/app/app/api/chat/[room].Chunk": {
+        "name": "Chunk",
+        "package": "example.com/app/app/api/chat/[room]",
+        "type": {
+          "kind": "struct",
+          "fields": [
+            {
+              "name": "text",
+              "type": {
+                "kind": "string"
+              },
+              "pointer": false,
+              "request": {
+                "optional": false,
+                "nullable": false
+              },
+              "validate": [],
+              "response": {
+                "optional": false,
+                "nullable": false
+              }
+            },
+            {
+              "name": "stop",
+              "type": {
+                "kind": "enum",
+                "values": [
+                  "length",
+                  "end"
+                ]
+              },
+              "pointer": false,
+              "request": {
+                "optional": true,
+                "nullable": false
+              },
+              "validate": [
+                {
+                  "rule": "omitempty"
+                },
+                {
+                  "rule": "oneof",
+                  "param": "length end"
+                }
+              ],
+              "response": {
+                "optional": true,
+                "nullable": false
+              }
+            }
+          ]
+        }
+      }
+    },
+    "diagnostics": [],
+    "watch": [
+      "internal/shop"
+    ]
+  },
+  "manifest": {
+    "version": 1,
+    "basePath": "",
+    "trailingSlash": false,
+    "operations": {
+      "chat.chat": {
+        "kind": "stream",
+        "method": "POST",
+        "segments": [
+          "api",
+          "chat",
+          {
+            "name": "room",
+            "catchAll": false
+          }
+        ],
+        "input": "none",
+        "body": true
+      }
+    }
+  }
+}

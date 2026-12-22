@@ -41,6 +41,12 @@ export async function results(error: unknown) {
   const files = await api.ts.myFiles.read();
   assert<Equal<typeof files, string[]>>();
   api.ts.myFiles.read({ path: ["a"], tags: ["b"] });
+
+  for await (const chunk of api.go.updates.watch.stream()) assert<Equal<typeof chunk, BlogPost>>();
+  for await (const chunk of api.ts.chat.chat.stream({ body: { prompt: "hi" } })) {
+    assert<Equal<typeof chunk, { text: string; at: string }>>();
+  }
+  if (api.go.updates.watch.isError(error, "LOCKED")) assert<Equal<typeof error.data, undefined>>();
   return title;
 }
 
@@ -63,6 +69,14 @@ export function mistakes(error: unknown) {
   api.ts.posts.update({ id: "1", body: { title: 1 } });
   // @ts-expect-error a catch-all is an array
   api.ts.myFiles.read({ path: "a" });
+  // @ts-expect-error a stream cannot be called like a JSON operation
+  api.go.updates.watch();
+  // @ts-expect-error a stream has no `safe`
+  api.ts.chat.chat.safe;
+  // @ts-expect-error a JSON operation cannot be streamed
+  api.go.posts.list.stream;
+  // @ts-expect-error `prompt` is a string
+  api.ts.chat.chat.stream({ body: { prompt: 1 } });
   // @ts-expect-error unknown operation
   api.go.posts.nope;
 }

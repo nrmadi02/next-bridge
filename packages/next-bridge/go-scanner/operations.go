@@ -76,10 +76,13 @@ func (s *routeScanner) scan() {
 					continue
 				}
 				for _, name := range spec.Names {
-					if isMethod(name.Name) && s.usesHandle(spec, map[types.Object]bool{}) {
+					if !isMethod(name.Name) {
+						continue
+					}
+					if builder := s.usedBuilder(spec, map[types.Object]bool{}); builder != "" {
 						s.report(s.at(name.Pos()), "error", "invalid-handler",
 							fmt.Sprintf("%s is a variable, but Next requires a function.", name.Name),
-							fmt.Sprintf("Write func %s(w http.ResponseWriter, r *http.Request) { bridge.Handle(...)(w, r) }.", name.Name))
+							fmt.Sprintf("Write func %s(w http.ResponseWriter, r *http.Request) { bridge.%s(...)(w, r) }.", name.Name, builder))
 					}
 				}
 			}
@@ -99,48 +102,52 @@ func (s *routeScanner) scanFunc(decl *ast.FuncDecl) {
 	method := decl.Name.Name
 	var calls []*ast.CallExpr
 	uses := 0
+	builder := ""
 	ast.Inspect(decl.Body, func(n ast.Node) bool {
 		switch n := n.(type) {
 		case *ast.CallExpr:
-			if isSDKFunc(objectOf(s.self.info, n.Fun), "Handle") {
+			if builderOf(objectOf(s.self.info, n.Fun)) != "" {
 				calls = append(calls, n)
 			}
 		case *ast.Ident:
-			if isSDKFunc(s.self.info.Uses[n], "Handle") {
+			if name := builderOf(s.self.info.Uses[n]); name != "" {
+				builder = name
 				uses++
 			}
 		}
 		return true
 	})
-	if uses == 0 && !s.usesHandle(decl.Body, map[types.Object]bool{}) {
-		return // a plain Next route handler
+	if uses == 0 {
+		if builder = s.usedBuilder(decl.Body, map[types.Object]bool{}); builder == "" {
+			return // a plain Next route handler
+		}
 	}
 
 	source := s.at(decl.Name.Pos())
 	switch {
 	case !isSupportedMethod(method):
 		s.report(source, "error", "invalid-handler",
-			fmt.Sprintf("%s cannot be an operation.", method), "Use bridge.Handle in GET, POST, PUT, PATCH, or DELETE.")
+			fmt.Sprintf("%s cannot be an operation.", method), fmt.Sprintf("Use bridge.%s in GET, POST, PUT, PATCH, or DELETE.", builder))
 		return
 	case uses == 0:
 		s.report(source, "error", "invalid-handler",
-			fmt.Sprintf("%s uses bridge.Handle through another declaration, where it is not found.", method),
-			fmt.Sprintf("Call bridge.Handle directly in the body of %s.", method))
+			fmt.Sprintf("%s uses bridge.%s through another declaration, where it is not found.", method, builder),
+			fmt.Sprintf("Call bridge.%s directly in the body of %s.", builder, method))
 		return
 	case len(calls) != 1 || uses != 1:
 		s.report(source, "error", "invalid-handler",
-			fmt.Sprintf("%s must contain exactly one call of bridge.Handle.", method),
+			fmt.Sprintf("%s must contain exactly one call of bridge.Handle or bridge.Stream.", method),
 			"Move the condition into the handler function.")
 		return
 	}
-	handler, ok := s.handlerFunc(calls[0])
+	handler, ok := s.handlerFunc(calls[0], builder)
 	if !ok {
 		return
 	}
 
 	pattern, namespace, params := routePath(s.route.file)
 	route := &RouteIR{
-		Runtime: "go", Kind: "json", Method: method, Path: pattern, Namespace: namespace, Name: handler.Name(),
+		Runtime: "go", Kind: builders[builder], Method: method, Path: pattern, Namespace: namespace, Name: handler.Name(),
 		Params: params, Input: "none", Source: source,
 	}
 	signature := s.self.info.TypeOf(calls[0].Args[0]).Underlying().(*types.Signature)
@@ -148,13 +155,24 @@ func (s *routeScanner) scanFunc(decl *ast.FuncDecl) {
 		return
 	}
 	at := s.at(handler.Pos())
-	response := signature.Results().At(0).Type()
-	route.Go.Response = s.output(response, fmt.Sprintf("The response of %s", handler.Name()), at)
-	route.Go.Errors = s.errors(calls[0])
+	if builder == "Stream" {
+		emitter := signature.Params().At(2).Type().Underlying().(*types.Signature)
+		chunk := emitter.Params().At(0).Type()
+		if isEmpty(chunk) {
+			s.report(at, "error", "invalid-handler",
+				fmt.Sprintf("The chunks of %s are bridge.Empty, which has no JSON value.", handler.Name()),
+				"Use another chunk type, such as a struct. The end of the stream is sent without a chunk.")
+		}
+		route.Go.Response = s.output(chunk, fmt.Sprintf("A chunk of %s", handler.Name()), at)
+	} else {
+		response := signature.Results().At(0).Type()
+		route.Go.Response = s.output(response, fmt.Sprintf("The response of %s", handler.Name()), at)
+	}
+	route.Go.Errors = s.errors(calls[0], builder)
 	s.routes = append(s.routes, route)
 }
 
-// output converts a response, or the data of an error.
+// output converts a response, a chunk of a stream, or the data of an error.
 func (s *routeScanner) output(t types.Type, subject string, at site) *TypeRef {
 	if isEmpty(t) {
 		return &TypeRef{Kind: "empty"}
@@ -164,39 +182,52 @@ func (s *routeScanner) output(t types.Type, subject string, at site) *TypeRef {
 	return s.ref(t, nil, at)
 }
 
-// usesHandle reports whether node uses bridge.Handle, also through other declarations of the package.
-func (s *routeScanner) usesHandle(node ast.Node, seen map[types.Object]bool) bool {
-	found := false
+// builders maps the SDK functions that make an operation to its kind.
+var builders = map[string]string{"Handle": "json", "Stream": "stream"}
+
+// builderOf returns the name of obj if it is one of the builders, or "".
+func builderOf(obj types.Object) string {
+	if obj != nil && builders[obj.Name()] != "" && isSDKFunc(obj, obj.Name()) {
+		return obj.Name()
+	}
+	return ""
+}
+
+// usedBuilder returns the first builder that node uses, also through other declarations of the
+// package, or "".
+func (s *routeScanner) usedBuilder(node ast.Node, seen map[types.Object]bool) string {
+	found := ""
 	ast.Inspect(node, func(n ast.Node) bool {
-		if id, ok := n.(*ast.Ident); ok && !found {
+		if id, ok := n.(*ast.Ident); ok && found == "" {
 			obj := s.self.info.Uses[id]
-			if isSDKFunc(obj, "Handle") {
-				found = true
-			} else if decl := s.declarations[obj]; decl != nil && !seen[obj] {
+			if found = builderOf(obj); found != "" {
+				return false
+			}
+			if decl := s.declarations[obj]; decl != nil && !seen[obj] {
 				seen[obj] = true
-				found = s.usesHandle(decl, seen)
+				found = s.usedBuilder(decl, seen)
 			}
 		}
-		return !found
+		return found == ""
 	})
 	return found
 }
 
-// handlerFunc returns the function passed to bridge.Handle, which gives the operation its name.
-func (s *routeScanner) handlerFunc(call *ast.CallExpr) (*types.Func, bool) {
+// handlerFunc returns the function passed to a builder, which gives the operation its name.
+func (s *routeScanner) handlerFunc(call *ast.CallExpr, builder string) (*types.Func, bool) {
 	arg := ast.Unparen(call.Args[0])
 	at := s.at(arg.Pos())
 	if _, ok := arg.(*ast.FuncLit); ok {
 		s.report(at, "error", "anonymous-handler",
 			"The handler is an anonymous function, so the operation has no name.",
-			"Declare a named function in this package and pass it to bridge.Handle.")
+			"Declare a named function in this package and pass it to bridge."+builder+".")
 		return nil, false
 	}
 	handler, ok := objectOf(s.self.info, arg).(*types.Func)
 	if !ok || handler.Pkg() != s.self.types || handler.Signature().Recv() != nil {
 		s.report(at, "error", "invalid-handler",
-			"The first argument of bridge.Handle must be the name of a function in this package.",
-			"Declare a function in this package that calls the other one, and pass it to bridge.Handle.")
+			"The first argument of bridge."+builder+" must be the name of a function in this package.",
+			"Declare a function in this package that calls the other one, and pass it to bridge."+builder+".")
 		return nil, false
 	}
 	return handler, true
@@ -222,15 +253,15 @@ func isSDKFunc(obj types.Object, name string) bool {
 	return ok && f.Name() == name && f.Pkg() != nil && f.Pkg().Path() == sdkPath && f.Signature().Recv() == nil
 }
 
-// errors returns the domain errors registered in a call of bridge.Handle.
-func (s *routeScanner) errors(handle *ast.CallExpr) []ErrorIR {
+// errors returns the domain errors registered in a call of a builder.
+func (s *routeScanner) errors(build *ast.CallExpr, builder string) []ErrorIR {
 	found := []ErrorIR{}
 	unresolved := func(expr ast.Expr, message string) {
 		s.report(s.at(expr.Pos()), "error", "unresolved-error", message,
 			"Declare the error as a package variable, var ErrX = bridge.DefineError[T](\"X\", 409) with constant arguments, and list it in bridge.WithErrors.")
 	}
-	if handle.Ellipsis != token.NoPos {
-		unresolved(handle.Args[len(handle.Args)-1], "The options of bridge.Handle cannot be read from a slice.")
+	if build.Ellipsis != token.NoPos {
+		unresolved(build.Args[len(build.Args)-1], "The options of bridge."+builder+" cannot be read from a slice.")
 		return found
 	}
 	type key struct {
@@ -238,7 +269,7 @@ func (s *routeScanner) errors(handle *ast.CallExpr) []ErrorIR {
 		code string
 	}
 	seen := map[key]bool{}
-	for _, option := range handle.Args[1:] {
+	for _, option := range build.Args[1:] {
 		pkg, expr := s.initialValue(s.self, option)
 		call, ok := expr.(*ast.CallExpr)
 		if !ok || !isSDK(objectOf(pkg.info, call.Fun)) {

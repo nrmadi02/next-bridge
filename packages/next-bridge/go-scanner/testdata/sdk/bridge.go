@@ -29,3 +29,9 @@ func Request(ctx context.Context) *http.Request { panic("stub") }
 func Handle[Req, Res any](fn func(context.Context, Req) (Res, error), opts ...Option) http.HandlerFunc {
 	panic("stub")
 }
+
+type Emitter[Chunk any] func(chunk Chunk) error
+
+func Stream[Req, Chunk any](fn func(context.Context, Req, Emitter[Chunk]) error, opts ...Option) http.HandlerFunc {
+	panic("stub")
+}

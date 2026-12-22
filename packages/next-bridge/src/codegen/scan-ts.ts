@@ -3,7 +3,7 @@ import { readFile, readdir, stat } from "node:fs/promises";
 import { join } from "node:path";
 import { type ParserPlugin, parse } from "@babel/parser";
 import * as t from "@babel/types";
-import type { Diagnostic, Method, RouteIR, ScanResult, SchemaImport } from "./ir";
+import type { Diagnostic, Method, OperationKind, RouteIR, ScanResult, SchemaImport } from "./ir";
 import { mapRoutePath } from "./validate";
 
 /**
@@ -56,7 +56,9 @@ export async function scanTs(root: string, files: string[]): Promise<ScanResult>
 }
 
 const sdkModule = "next-bridge/server";
-const builder = "defineHandler";
+/** The functions that make an operation, with its kind. */
+const builders = { defineHandler: "json", defineStream: "stream" } as const satisfies Record<string, OperationKind>;
+type Builder = keyof typeof builders;
 const methods: readonly string[] = ["GET", "POST", "PUT", "PATCH", "DELETE"] satisfies Method[];
 /** Methods that Next routes but next-bridge does not support. */
 const otherMethods = ["HEAD", "OPTIONS"];
@@ -101,9 +103,10 @@ export function scanTsSource(file: string, code: string): Pick<ScanResult, "rout
     const supported = methods.includes(method);
     if (!supported && !otherMethods.includes(method)) continue;
 
-    const call = supported ? findBuilderCall(value, bindings) : undefined;
-    if (!call) {
-      if (!usesBuilder(value, bindings)) continue;
+    const found = supported ? findBuilderCall(value, bindings) : undefined;
+    if (!found) {
+      const builder = usedBuilder(value, bindings);
+      if (!builder) continue;
       if (supported) {
         report(
           "invalid-handler",
@@ -122,6 +125,7 @@ export function scanTsSource(file: string, code: string): Pick<ScanResult, "rout
       continue;
     }
 
+    const { call, builder } = found;
     const options = call.arguments.length === 1 ? unwrap(call.arguments[0]!) : undefined;
     if (!t.isObjectExpression(options)) {
       report(
@@ -158,7 +162,7 @@ export function scanTsSource(file: string, code: string): Pick<ScanResult, "rout
           "anonymous-handler",
           lineOf(handler!),
           `The handler of ${method} has no name, so its operation cannot be named.`,
-          `Write "handler: async function getPost(...) { ... }" or pass a named function. The name becomes the operation name.`,
+          `Write "handler: ${example(builder, "getPost")}" or pass a named function. The name becomes the operation name.`,
         );
       } else {
         report(
@@ -173,6 +177,26 @@ export function scanTsSource(file: string, code: string): Pick<ScanResult, "rout
       continue;
     }
 
+    const fn = findFunction(handler!, bindings);
+    if (builder === "defineStream" && fn && !(fn.async && fn.generator)) {
+      report(
+        "invalid-handler",
+        lineOf(handler!),
+        `The handler of ${method} is not an async generator, so it cannot be used in defineStream.`,
+        `Write "${example(builder, name)}" and yield the chunks, or use defineHandler to send one result.`,
+      );
+      continue;
+    }
+    if (builder === "defineHandler" && fn?.generator) {
+      report(
+        "invalid-handler",
+        lineOf(handler!),
+        `The handler of ${method} is a generator, so it cannot be used in defineHandler.`,
+        "Use defineStream with an async generator to send a stream, or return one result.",
+      );
+      continue;
+    }
+
     const schemas: NonNullable<RouteIR["ts"]>["schemas"] = {};
     for (const option of ["params", "query", "body", "form"] as const) {
       const property = properties.get(option);
@@ -181,7 +205,7 @@ export function scanTsSource(file: string, code: string): Pick<ScanResult, "rout
     }
     routes.push({
       runtime: "ts",
-      kind: "json",
+      kind: builders[builder],
       method: method as Method,
       ...path,
       name,
@@ -263,23 +287,36 @@ function readExports(body: t.Statement[]): ExportedValue[] {
   return values;
 }
 
-/** Follows constants of this file to a direct `defineHandler(...)` call. */
-function findBuilderCall(value: t.Node, bindings: Bindings): t.CallExpression | undefined {
+/** How a handler looks in the hints. */
+const example = (builder: Builder, name: string) =>
+  `async function${builder === "defineStream" ? "*" : ""} ${name}(...) { ... }`;
+
+/** Follows constants of this file. The result is an identifier if the value is not in this file. */
+function resolve(value: t.Node, bindings: Bindings): t.Node {
   const seen = new Set<string>();
   let node = unwrap(value);
   while (t.isIdentifier(node) && !seen.has(node.name)) {
     seen.add(node.name);
     const binding = bindings.get(node.name);
-    if (binding?.kind !== "variable") return undefined;
+    if (binding?.kind !== "variable") break;
     node = unwrap(binding.init);
   }
-  return t.isCallExpression(node) && isBuilder(unwrap(node.callee), bindings) ? node : undefined;
+  return node;
 }
 
-/** Whether `node` is the imported `defineHandler`, or `x.defineHandler` with `import * as x`. */
-function isBuilder(node: t.Node, bindings: Bindings): boolean {
+/** Follows constants of this file to a direct call of a builder. */
+function findBuilderCall(value: t.Node, bindings: Bindings): { call: t.CallExpression; builder: Builder } | undefined {
+  const call = resolve(value, bindings);
+  const builder = t.isCallExpression(call) ? builderOf(unwrap(call.callee), bindings) : undefined;
+  return t.isCallExpression(call) && builder ? { call, builder } : undefined;
+}
+
+/** The builder that `node` refers to: the imported name, or `x.defineHandler` with `import * as x`. */
+function builderOf(node: t.Node, bindings: Bindings): Builder | undefined {
   const reference = readImport(node, bindings);
-  return reference?.specifier === sdkModule && reference.path.length === 1 && reference.path[0] === builder;
+  if (reference?.specifier !== sdkModule || reference.path.length !== 1) return undefined;
+  const name = reference.path[0]!;
+  return Object.hasOwn(builders, name) ? (name as Builder) : undefined;
 }
 
 /** Reads `a.b["c"]` where `a` is an import. `path` starts with the name of the export. */
@@ -297,9 +334,10 @@ function readImport(node: t.Node, bindings: Bindings): { specifier: string; path
   return { specifier: binding.specifier, path: binding.name === null ? members : [binding.name, ...members] };
 }
 
-/** Whether `root` refers to `defineHandler`, directly or through other top-level names. */
-function usesBuilder(root: t.Node, bindings: Bindings): boolean {
+/** The first builder that `root` refers to, directly or through other top-level names. */
+function usedBuilder(root: t.Node, bindings: Bindings): Builder | undefined {
   const seen = new Set<string>();
+  let found: Builder | undefined;
 
   function search(root: t.Node): boolean {
     // Names declared anywhere inside are ignored, which is simpler than tracking scopes. At worst,
@@ -313,9 +351,9 @@ function usesBuilder(root: t.Node, bindings: Bindings): boolean {
     });
 
     return walk(root, undefined, (node, parent) => {
-      if (t.isMemberExpression(node)) return isBuilder(node, bindings);
+      if (t.isMemberExpression(node)) return (found = builderOf(node, bindings)) !== undefined;
       if (!t.isIdentifier(node) || local.has(node.name) || (parent && !t.isReferenced(node, parent))) return false;
-      if (isBuilder(node, bindings)) return true;
+      if ((found = builderOf(node, bindings))) return true;
       if (seen.has(node.name)) return false;
       seen.add(node.name);
       const binding = bindings.get(node.name);
@@ -323,7 +361,8 @@ function usesBuilder(root: t.Node, bindings: Bindings): boolean {
       return binding?.kind === "other" && search(binding.node);
     });
   }
-  return search(root);
+  search(root);
+  return found;
 }
 
 function addDeclaredNames(node: t.Function | t.VariableDeclarator | t.Class | t.CatchClause, names: Set<string>): void {
@@ -364,6 +403,17 @@ function readHandlerName(property: t.ObjectProperty | t.ObjectMethod, bindings: 
   // it is the only name of a default import, and it lets the user resolve a collision here.
   if (t.isIdentifier(value) && bindings.has(value.name)) return value.name;
   return undefined;
+}
+
+/** The function behind a handler, or undefined if it is not in this file. */
+function findFunction(property: t.ObjectProperty | t.ObjectMethod, bindings: Bindings) {
+  if (t.isObjectMethod(property)) return property;
+  const value = resolve(property.value, bindings);
+  if (t.isIdentifier(value)) {
+    const binding = bindings.get(value.name);
+    return binding?.kind === "other" && t.isFunctionDeclaration(binding.node) ? binding.node : undefined;
+  }
+  return t.isFunctionExpression(value) || t.isArrowFunctionExpression(value) ? value : undefined;
 }
 
 function readSchema(property: t.ObjectProperty | t.ObjectMethod, bindings: Bindings): SchemaImport | undefined {

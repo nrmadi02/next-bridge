@@ -46,7 +46,10 @@ describe("generate", { timeout: 120_000 }, () => {
   it("generates valid declarations, which skipLibCheck would not verify", async () => {
     const root = await copyApp();
     await generate({ root });
-    const cases = ["type-table", "nested-body", "query-array", "domain-error", "catch-all", "optional-catch-all", "no-input"];
+    const cases = [
+      ...["type-table", "nested-body", "query-array", "domain-error", "catch-all", "optional-catch-all", "no-input"],
+      "stream",
+    ];
     for (const name of cases) {
       const folder = join(root, "lib/ir", name);
       await mkdir(folder, { recursive: true });

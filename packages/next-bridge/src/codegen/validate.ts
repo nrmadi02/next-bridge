@@ -38,7 +38,7 @@ const camelCase = (segment: string) =>
 /**
  * Checks the merged routes of both scanners. Reports errors 1-4 of section 4.2 of the design for
  * both runtimes, and 5, 7, and 8 for TS. For TS, 6 is not visible in syntax and is rejected by the
- * types of `defineHandler`. The Go scanner reports 5-11 for Go.
+ * types of `defineHandler` and `defineStream`. The Go scanner reports 5-11 for Go.
  */
 export function validate(input: RouteIR[]): Diagnostic[] {
   const routes = input.toSorted((a, b) => compareLocation(a.source, b.source));

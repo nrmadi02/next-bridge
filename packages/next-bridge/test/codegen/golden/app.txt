@@ -60,8 +60,25 @@ export interface Api {
         };
       }>;
     };
+    updates: {
+      watch: Operation<"stream", "GET", {
+        params: {};
+        query: {
+          since?: string;
+        };
+        form: {};
+        body: undefined;
+        output: BlogPost;
+        errors: {
+          LOCKED: undefined;
+        };
+      }>;
+    };
   };
   ts: {
+    chat: {
+      chat: Operation<"stream", "POST", TypesOf<typeof import("../../app/api/ts/chat/route")["POST"]>>;
+    };
     myFiles: {
       read: Operation<"json", "GET", TypesOf<typeof import("../../app/api/ts/(shop)/my-files/[[...path]]/route")["GET"]>>;
     };
@@ -156,6 +173,20 @@ export const manifest: Manifest<Api> = {
       kind: "json",
       method: "PATCH",
       segments: ["api", "go", "posts", { name: "id", catchAll: false }],
+      input: "none",
+      body: true,
+    },
+    "go.updates.watch": {
+      kind: "stream",
+      method: "GET",
+      segments: ["api", "go", "updates"],
+      input: "query",
+      body: false,
+    },
+    "ts.chat.chat": {
+      kind: "stream",
+      method: "POST",
+      segments: ["api", "ts", "chat"],
       input: "none",
       body: true,
     },

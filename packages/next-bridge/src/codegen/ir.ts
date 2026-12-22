@@ -53,7 +53,7 @@ export type RouteIR = {
   body: boolean;
   /** The exported HTTP function: `func GET(` in Go, `export const GET` in TS. */
   source: SourceLocation;
-  /** Present if and only if `runtime` is "go". */
+  /** Present if and only if `runtime` is "go". `response` is one chunk if `kind` is "stream". */
   go?: { request: TypeRef; response: TypeRef; errors: ErrorIR[] };
   /** Present if and only if `runtime` is "ts". A missing key means the option is not used. */
   ts?: { schemas: Partial<Record<"params" | "query" | "body" | "form", SchemaImport>> };
@@ -120,7 +120,7 @@ export type TypeRef =
   /** Embedded structs are already merged. Inline only for anonymous structs. */
   | { kind: "struct"; fields: StructField[] }
   | { kind: "ref"; id: TypeId }
-  /** `bridge.Empty`: no input, 204, or an error without data. */
+  /** `bridge.Empty`: no input, 204, or an error without data. Never a chunk of a stream. */
   | { kind: "empty" }
   /** Only as `RouteIR.go.request`, which is always "request" or "empty". */
   | RequestType
@@ -341,7 +341,7 @@ export type HandlerTypes = {
   errors: object;
 };
 
-/** Implemented by the result of `defineHandler`. The property never exists at runtime. */
+/** Implemented by the results of `defineHandler` and `defineStream`. The property never exists at runtime. */
 export type TypedHandler<T extends HandlerTypes = HandlerTypes> = { readonly __types?: T };
 
 /** `TypesOf<typeof import("../../app/api/post/[id]/route")["PATCH"]>` */

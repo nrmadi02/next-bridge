@@ -111,7 +111,7 @@ describe("changes", { timeout: 300_000 }, () => {
   });
 
   it("scans only the routes that a change affects", async () => {
-    // The other two Go routes import both packages in internal.
+    // The other three Go routes import both packages in internal.
     const plain = "app/api/go/plain/route.go";
     const root = await createGoApp({
       [plain]: `package route
@@ -136,11 +136,11 @@ func GET(w http.ResponseWriter, r *http.Request) { bridge.Handle(latest)(w, r) }
     await expectSameAsFullScan(root);
     scanned.set(root, []);
 
-    // A package outside app/api that two of the Go routes import.
+    // A package outside app/api that three of the Go routes import.
     await edit(root, "internal/shop/shop.go", "package shop", "package shop // changed");
     await until(() => scanned.get(root)!.length > 0);
-    expect(all.filter((file) => file.endsWith(".go"))).toEqual([plain, goPost, "app/api/go/posts/route.go"]);
-    expect(scanned.get(root)).toEqual([[goPost, "app/api/go/posts/route.go"]]);
+    expect(all.filter((file) => file.endsWith(".go"))).toEqual([plain, goPost, "app/api/go/posts/route.go", "app/api/go/updates/route.go"]);
+    expect(scanned.get(root)).toEqual([[goPost, "app/api/go/posts/route.go", "app/api/go/updates/route.go"]]);
     await expectSameAsFullScan(root);
     scanned.set(root, []);
 
@@ -148,7 +148,7 @@ func GET(w http.ResponseWriter, r *http.Request) { bridge.Handle(latest)(w, r) }
     await edit(root, blog, 'json:"title"', 'json:"headline"');
     await until(async () => (await generated(root)).includes("headline: string"));
     await watcher.update();
-    expect(scanned.get(root)).toEqual([[plain, goPost, "app/api/go/posts/route.go"]]);
+    expect(scanned.get(root)).toEqual([[plain, goPost, "app/api/go/posts/route.go", "app/api/go/updates/route.go"]]);
     await expectSameAsFullScan(root);
     scanned.set(root, []);
 

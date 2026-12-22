@@ -318,6 +318,99 @@ describe("invalid-source", () => {
   });
 });
 
+describe("defineStream", () => {
+  const sdk = `import { defineHandler, defineStream } from "next-bridge/server";`;
+  const scan = (...lines: string[]) => scanTsSource(file, [sdk, ...lines].join("\n"));
+  const generator = `async function* chat() { yield 1; }`;
+
+  it.each([
+    ["a named import", `import { defineStream } from "next-bridge/server";`, "defineStream"],
+    ["an alias", `import { defineStream as s } from "next-bridge/server";`, "s"],
+    ["an alias with the name of the other builder", `import { defineStream as defineHandler } from "next-bridge/server";`, "defineHandler"],
+    ["a namespace import", `import * as bridge from "next-bridge/server";`, "bridge.defineStream"],
+    ["a computed member", `import * as bridge from "next-bridge/server";`, `bridge["defineStream"]`],
+  ])("supports %s", (_, line, builder) => {
+    const result = scanTsSource(file, `${line}\nexport const POST = ${builder}({ body: b, handler: ${generator} });`);
+    expect(result.diagnostics).toEqual([]);
+    expect(result.routes).toMatchObject([{ kind: "stream", method: "POST", name: "chat", body: true, source: { line: 2 } }]);
+  });
+
+  it("supports both builders in one file", () => {
+    const { routes, diagnostics } = scan(
+      `export const GET = defineHandler({ handler: function list() {} });`,
+      `const stream = defineStream({ handler: ${generator} });`,
+      `export { stream as POST };`,
+    );
+    expect(diagnostics).toEqual([]);
+    expect(routes.map(({ kind, method, name }) => [kind, method, name])).toEqual([
+      ["json", "GET", "list"],
+      ["stream", "POST", "chat"],
+    ]);
+  });
+
+  it.each([
+    ["a declared generator", `async function* chat() {}`],
+    ["a generator in a constant", `const chat = async function* () {};`],
+    ["a generator behind another name", `const chat = other; async function* other() {}`],
+    ["an import", `import { chat } from "./chat";`],
+    ["a wrapped function", `const chat = withLog(async () => {});`],
+  ])("accepts %s, or what it cannot see", (_, code) => {
+    expect(scan(code, `export const GET = defineStream({ handler: chat });`)).toMatchObject({
+      routes: [{ kind: "stream", name: "chat" }],
+      diagnostics: [],
+    });
+  });
+
+  it.each([
+    ["an async function", ``, `async function chat() {}`],
+    ["a generator that is not async", ``, `function* chat() {}`],
+    ["a declared function", `async function chat() {}`, `chat`],
+    ["an arrow function in a constant", `const chat = async () => {};`, `chat`],
+    ["a function behind another name", `const chat = other as H; function other() {}`, `chat`],
+  ])("reports %s", (_, code, handler) => {
+    const { routes, diagnostics } = scan(code, `export const GET = defineStream({`, `  handler: ${handler},`, `});`);
+    expect(routes).toEqual([]);
+    expect(diagnostics).toMatchObject([{ severity: "error", code: "invalid-handler", file, line: 4 }]);
+    expect(diagnostics[0]!.message).toContain("not an async generator");
+    expect(diagnostics[0]!.hint).toContain("async function* chat(");
+  });
+
+  it.each([
+    ["an async generator", ``, generator],
+    ["a generator", ``, `function* chat() {}`],
+    ["a declared generator", `async function* chat() {}`, `chat`],
+  ])("reports %s in defineHandler", (_, code, handler) => {
+    const { routes, diagnostics } = scan(code, `export const GET = defineHandler({`, `  handler: ${handler},`, `});`);
+    expect(routes).toEqual([]);
+    expect(diagnostics).toMatchObject([{ severity: "error", code: "invalid-handler", file, line: 4 }]);
+    expect(diagnostics[0]!.hint).toContain("defineStream");
+  });
+
+  it.each([
+    ["an anonymous generator", `handler: async function* () {}`],
+    ["a generator method", `async *handler() {}`],
+    ["an arrow function", `handler: async () => {}`],
+  ])("reports %s as anonymous-handler", (_, handler) => {
+    const { routes, diagnostics } = scan(`export const GET = defineStream({ ${handler} });`);
+    expect(routes).toEqual([]);
+    expect(diagnostics).toMatchObject([{ code: "anonymous-handler", line: 2 }]);
+    expect(diagnostics[0]!.hint).toContain(`"handler: async function* `);
+  });
+
+  it.each([
+    ["a wrapper", `export const GET = withAuth(defineStream({ handler: ${generator} }));`, "GET = defineStream({ ... })"],
+    ["a variable", `const inner = defineStream({ handler: ${generator} }); export function GET(r) { return inner(r); }`, "defineStream({ ... })"],
+    ["options from a variable", `export const GET = defineStream(options);`, "defineStream({ ... })"],
+    ["an unsupported method", `export const HEAD = defineStream({ handler: ${generator} });`, "without defineStream"],
+  ])("names defineStream in the hint for %s", (_, code, hint) => {
+    const { routes, diagnostics } = scan(code);
+    expect(routes).toEqual([]);
+    expect(diagnostics).toMatchObject([{ code: "invalid-handler", line: 2 }]);
+    expect(diagnostics[0]!.hint).toContain(hint);
+    expect(diagnostics[0]!.message + diagnostics[0]!.hint).not.toContain("defineHandler");
+  });
+});
+
 describe("schemas", () => {
   const options = (...lines: string[]) =>
     route(
