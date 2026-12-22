@@ -31,13 +31,17 @@ export function checkOrigin(request: Request, trusted: readonly string[]): void 
 }
 
 /**
- * Checks size, content type, and syntax of the body, in that order. Returns `undefined` if there is
- * no body. Then the content type does not matter either.
+ * Checks size and content type of the body, in that order. Returns `undefined` if there is no body.
+ * Then the content type does not matter either.
  */
-export async function readJson(request: Request, maxBodySize: number): Promise<unknown> {
+export async function readBody(
+  request: Request,
+  maxBodySize: number,
+  mediaType: string,
+): Promise<Uint8Array<ArrayBuffer> | undefined> {
   if (Number(request.headers.get("content-length")) > maxBodySize) throw tooLarge(maxBodySize);
 
-  let bytes: Uint8Array | undefined;
+  let bytes: Uint8Array<ArrayBuffer> | undefined;
   try {
     bytes = await readBytes(request, maxBodySize);
   } catch {
@@ -46,11 +50,16 @@ export async function readJson(request: Request, maxBodySize: number): Promise<u
   if (bytes === undefined) throw tooLarge(maxBodySize);
   if (bytes.length === 0) return undefined;
 
-  const mediaType = request.headers.get("content-type")?.split(";")[0]?.trim().toLowerCase();
-  if (mediaType !== "application/json") {
-    throw ErrUnsupportedMediaType.new("The request body must have content type application/json");
+  if (request.headers.get("content-type")?.split(";")[0]?.trim().toLowerCase() !== mediaType) {
+    throw ErrUnsupportedMediaType.new(`The request body must have content type ${mediaType}`);
   }
+  return bytes;
+}
 
+/** Returns `undefined` if there is no body. */
+export async function readJson(request: Request, maxBodySize: number): Promise<unknown> {
+  const bytes = await readBody(request, maxBodySize, "application/json");
+  if (!bytes) return undefined;
   try {
     // `ignoreBOM` keeps a byte order mark in the text, so that it is rejected, as in the Go SDK.
     return JSON.parse(new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes));
@@ -64,7 +73,7 @@ function tooLarge(limit: number): Error {
 }
 
 /** Reads the body, or returns `undefined` as soon as it is larger than `limit`. */
-async function readBytes(request: Request, limit: number): Promise<Uint8Array | undefined> {
+async function readBytes(request: Request, limit: number): Promise<Uint8Array<ArrayBuffer> | undefined> {
   if (request.body === null) return new Uint8Array();
 
   const reader = request.body.getReader();

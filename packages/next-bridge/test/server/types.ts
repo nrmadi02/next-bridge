@@ -1,8 +1,10 @@
-// Checked by `pnpm typecheck`. Every @ts-expect-error is a mistake that defineHandler or defineStream must reject.
+// Checked by `pnpm typecheck`. Every @ts-expect-error is a mistake that defineHandler, defineStream, or defineFile must reject.
+import { createReadStream } from "node:fs";
+import { Readable } from "node:stream";
 import * as v from "valibot";
 import { z } from "zod";
 import type { TypesOf } from "../../src/codegen/ir";
-import { defineError, defineHandler, defineStream, ErrNotFound, type Jsonify } from "../../src/server/index";
+import { defineError, defineFile, defineHandler, defineStream, ErrNotFound, type Jsonify } from "../../src/server/index";
 
 type Equal<A, B> = (<T>() => T extends A ? 1 : 2) extends <T>() => T extends B ? 1 : 2 ? true : false;
 const assert = <T extends true>(_value?: T) => {};
@@ -230,6 +232,90 @@ const nothing = defineStream({ handler: async function* nothing() {} });
 assert<Equal<TypesOf<typeof nothing>["output"], never>>();
 
 // ---------------------------------------------------------------------------
+// form and defineFile
+// ---------------------------------------------------------------------------
+
+const upload = defineHandler({
+  params: z.object({ id: z.string() }),
+  form: z.object({ title: z.string().transform(Number), file: z.instanceof(File), more: z.array(z.file()).optional() }),
+  arrays: ["more"],
+  handler: async function upload({ params, form }) {
+    assert<Equal<typeof params, { id: string }>>();
+    assert<Equal<typeof form.title, number>>();
+    assert<Equal<typeof form.file, File>>();
+    assert<Equal<typeof form.more, File[] | undefined>>();
+    return { at: new Date() };
+  },
+});
+assert<Equal<TypesOf<typeof upload>["form"]["title"], string>>();
+assert<Equal<TypesOf<typeof upload>["form"]["file"], File>>();
+assert<Equal<TypesOf<typeof upload>["form"]["more"], File[] | undefined>>();
+assert<Equal<TypesOf<typeof upload>["query"], {}>>();
+assert<Equal<TypesOf<typeof upload>["body"], undefined>>();
+assert<Equal<TypesOf<typeof upload>["output"], { at: string }>>();
+
+const valibotUpload = defineStream({
+  form: v.object({ files: v.array(v.file()) }),
+  arrays: ["files"],
+  handler: async function* scan({ form }) {
+    assert<Equal<typeof form, { files: File[] }>>();
+    yield form.files.length;
+  },
+});
+assert<Equal<TypesOf<typeof valibotUpload>["form"], { files: File[] }>>();
+
+const download = defineFile({
+  params: z.object({ id: z.string() }),
+  query: z.object({ tags: z.array(z.string()) }),
+  arrays: ["tags"],
+  errors: [ErrLocked],
+  handler: async function download({ params, query, request, res }) {
+    assert<Equal<typeof query, { tags: string[] }>>();
+    assert<Equal<typeof request.cookies extends { get: any } ? true : false, true>>();
+    res.status(200);
+    return { filename: `${params.id}.csv`, contentType: "text/csv", body: "a,b", inline: true };
+  },
+});
+assert<
+  Equal<
+    TypesOf<typeof download>,
+    {
+      params: { id: string };
+      query: { tags: string[] };
+      form: {};
+      body: undefined;
+      output: Blob;
+      errors: { LOCKED: undefined };
+    }
+  >
+>();
+const convert = defineFile({
+  form: z.object({ file: z.file() }),
+  handler: async function convert({ form }) {
+    return { body: form.file, filename: form.file.name };
+  },
+});
+assert<Equal<TypesOf<typeof convert>["form"], { file: File }>>();
+assert<Equal<TypesOf<typeof convert>["output"], Blob>>();
+
+// The type of toWeb() does not match the global ReadableStream.
+defineFile({
+  handler: async function node() {
+    return { body: Readable.toWeb(createReadStream("a")) as ReadableStream<Uint8Array> };
+  },
+});
+defineFile({ handler: async function buffer() { return { body: Buffer.from("a") }; } });
+defineFile({ handler: async function view() { return { body: new Uint8Array(1) }; } });
+defineFile({ handler: async function buffer() { return { body: new ArrayBuffer(1) }; } });
+defineFile({ handler: function sync() { return { body: "a" }; } });
+defineFile({
+  handler: async function either() {
+    if (Math.random() > 1) throw ErrNotFound.new("Gone");
+    return Math.random() > 1 ? { body: "a" } : { body: new Blob([]).stream(), filename: "a" };
+  },
+});
+
+// ---------------------------------------------------------------------------
 // Rejected
 // ---------------------------------------------------------------------------
 
@@ -340,6 +426,43 @@ defineHandler({
     return signal;
   },
 });
+
+// @ts-expect-error "id" is in both params and form
+defineHandler({
+  params: z.object({ id: z.string() }),
+  form: z.object({ id: z.string() }),
+  handler: async function collision() {},
+});
+// @ts-expect-error query and form cannot be combined
+defineHandler({ query: z.object({ a: z.string() }), form: z.object({ b: z.string() }), handler: async function both() {} });
+// @ts-expect-error body and form cannot be combined
+defineHandler({ body: z.object({ a: z.string() }), form: z.object({ b: z.string() }), handler: async function both() {} });
+// @ts-expect-error the same for a file
+defineFile({ body: z.object({}), form: z.object({}), handler: async function both() { return { body: "" }; } });
+// @ts-expect-error "files" is an array, so it must be in arrays
+defineHandler({ form: z.object({ files: z.array(z.file()) }), handler: async function missingArrays() {} });
+defineHandler({
+  form: z.object({ file: z.file() }),
+  // @ts-expect-error "file" is not an array
+  arrays: ["file"],
+  handler: async function wrongArrays() {},
+});
+defineHandler({
+  // @ts-expect-error "form" does not exist without a form schema
+  handler: async function noSchema({ form }) {
+    return form;
+  },
+});
+// @ts-expect-error no body
+defineFile({ handler: async function download() { return { filename: "a" }; } });
+// @ts-expect-error nothing is returned
+defineFile({ handler: async function download() {} });
+// @ts-expect-error a Response is not a file
+defineFile({ handler: async function download() { return new Response("a"); } });
+// @ts-expect-error the body may be null
+defineFile({ handler: async function download() { return { body: (await fetch("https://a.test")).body }; } });
+// @ts-expect-error a Node.js stream must be converted
+defineFile({ handler: async function download() { return { body: createReadStream("a") }; } });
 
 // @ts-expect-error data is required
 ErrStock.new("Not enough stock");

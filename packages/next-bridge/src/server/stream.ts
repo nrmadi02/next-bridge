@@ -2,7 +2,16 @@ import type { NextRequest } from "next/server";
 import { type ErrorDefinition, errorResponse, serializeError } from "./errors";
 import { inputReader } from "./handler";
 import { createResponse } from "./response";
-import type { ChunkCheck, HandlerChecks, RouteHandler, Schema, StreamInput, StreamOptions, TypesOfHandler } from "./types";
+import type {
+  ChunkCheck,
+  HandlerChecks,
+  Jsonify,
+  RouteHandler,
+  Schema,
+  StreamInput,
+  StreamOptions,
+  TypesOfHandler,
+} from "./types";
 
 const HEARTBEAT_INTERVAL = 15_000;
 
@@ -39,13 +48,14 @@ export function defineStream<
   P extends Schema | undefined = undefined,
   Q extends Schema | undefined = undefined,
   B extends Schema | undefined = undefined,
+  F extends Schema | undefined = undefined,
   const A extends readonly string[] = [],
   const E extends readonly ErrorDefinition[] = [],
   C = unknown,
 >(
-  options: StreamOptions<P, Q, B, A, E, C> & HandlerChecks<P, Q, B, A> & ChunkCheck<C>,
-): RouteHandler<TypesOfHandler<P, Q, B, E, C>> {
-  const { handler, errors = [] } = options as StreamOptions<P, Q, B, A, E, C>;
+  options: StreamOptions<P, Q, B, F, A, E, C> & HandlerChecks<P, Q, B, F, A> & ChunkCheck<C>,
+): RouteHandler<TypesOfHandler<P, Q, B, F, E, Jsonify<Awaited<C>>>> {
+  const { handler, errors = [] } = options as StreamOptions<P, Q, B, F, A, E, C>;
   const readInput = inputReader(options);
 
   return async (request: NextRequest, context: { params: Promise<any> }) => {
@@ -57,7 +67,7 @@ export function defineStream<
       const input = await readInput(request, context);
       return await streamResponse(
         request,
-        (extra) => handler({ request, ...input, ...extra } as unknown as StreamInput<P, Q, B>),
+        (extra) => handler({ request, ...input, ...extra } as unknown as StreamInput<P, Q, B, F>),
         errors,
       );
     } catch (error) {
@@ -187,7 +197,7 @@ function startHeartbeat(sink: ReadableStreamDefaultController<Uint8Array>): Retu
 }
 
 /** Nobody receives it, but Next.js needs a response. 499 is what proxies log for a closed connection. */
-function clientLeft(): Response {
+export function clientLeft(): Response {
   return new Response(null, { status: 499 });
 }
 
@@ -205,6 +215,6 @@ function assertAsyncGenerator(value: unknown): asserts value is AsyncGenerator<u
   }
 }
 
-function isAbort(error: unknown, reason: unknown): boolean {
+export function isAbort(error: unknown, reason: unknown): boolean {
   return error === reason || (error instanceof Error && (error.name === "AbortError" || error.cause === reason));
 }

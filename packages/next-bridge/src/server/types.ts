@@ -84,7 +84,7 @@ type Flatten<T> = { [K in keyof T]: T[K] };
 
 export type Schema = StandardSchemaV1;
 type InputOf<S, Unused> = S extends Schema ? StandardSchemaV1.InferInput<S> : Unused;
-/** Input of `params` or `query`. A schema that accepts anything has no known names. */
+/** Input of `params`, `query`, or `form`. A schema that accepts anything has no known names. */
 type NamedInput<S> = [Extract<InputOf<S, {}>, object>] extends [never] ? {} : Extract<InputOf<S, {}>, object>;
 type OutputOf<S> = S extends Schema ? StandardSchemaV1.InferOutput<S> : never;
 
@@ -93,7 +93,7 @@ type Names<T> = T extends unknown
   ? keyof { [K in keyof T as string extends K ? never : number extends K ? never : symbol extends K ? never : K]: 1 }
   : never;
 
-/** Query names whose input is, or may be, an array. */
+/** Names whose input is, or may be, an array. */
 type ArrayNames<T> = T extends unknown
   ? { [K in keyof T]-?: IsAny<T[K]> extends true ? never : Extract<T[K], readonly unknown[]> extends never ? never : K }[keyof T] &
       string
@@ -105,28 +105,34 @@ type ArrayCandidates<T> = T extends unknown
       string
   : never;
 
-/** What the handler function receives. `params`, `query`, and `body` exist only with their schema. */
-export type HandlerInput<P, Q, B> = {
+/** What the handler function receives. `params`, `query`, `body`, and `form` exist only with their schema. */
+export type HandlerInput<P, Q, B, F = undefined> = {
   request: NextRequest;
   /** Status, headers, and cookies of the response. Ignored if the handler throws. */
   res: HandlerResponse;
 } & (P extends Schema ? { params: OutputOf<P> } : unknown) &
   (Q extends Schema ? { query: OutputOf<Q> } : unknown) &
-  (B extends Schema ? { body: OutputOf<B> } : unknown);
+  (B extends Schema ? { body: OutputOf<B> } : unknown) &
+  (F extends Schema ? { form: OutputOf<F> } : unknown);
 
-/** The options that `defineHandler` and `defineStream` have in common. */
-export type RequestOptions<P, Q, B, A extends readonly string[], E extends readonly ErrorDefinition[]> = {
+/** The options that `defineHandler`, `defineStream`, and `defineFile` have in common. */
+export type RequestOptions<P, Q, B, F, A extends readonly string[], E extends readonly ErrorDefinition[]> = {
   /** Schema of the dynamic route segments. A catch-all segment is a `string[]`. */
   params?: P;
   /** Schema of the query string. Every value arrives as a string, or as a `string[]` if listed in `arrays`. */
   query?: Q;
   /** Schema of the JSON body. */
   body?: B;
-  /** Query names that hold an array. Required, because `?tag=a` looks the same as a single value. */
+  /**
+   * Schema of a multipart form, instead of `query` and `body`. A value arrives as a string or a `File`, or
+   * as an array of them if listed in `arrays`. The whole form is read into memory. File names are untrusted.
+   */
+  form?: F;
+  /** Names in `query` or `form` that hold an array. Required, because `?tag=a` looks the same as a single value. */
   arrays?: A;
   /** Domain errors that this handler throws. Any other error becomes `INTERNAL_SERVER_ERROR`. */
   errors?: E;
-  /** Largest accepted JSON body in bytes. Default: 1 MB (1048576). */
+  /** Largest accepted body in bytes. Default: 1 MB (1048576) for `body`, 10 MB (10485760) for `form`. */
   maxBodySize?: number;
   /** Other origins that may send POST, PUT, PATCH, and DELETE, e.g. "https://admin.example.com". */
   trustedOrigins?: readonly string[];
@@ -136,16 +142,17 @@ export type HandlerOptions<
   P,
   Q,
   B,
+  F,
   A extends readonly string[],
   E extends readonly ErrorDefinition[],
   R,
-> = RequestOptions<P, Q, B, A, E> & {
+> = RequestOptions<P, Q, B, F, A, E> & {
   /** Must be a named function: its name is the name of the operation. */
-  handler: (input: HandlerInput<P, Q, B>) => R;
+  handler: (input: HandlerInput<P, Q, B, F>) => R;
 };
 
 /** What the generator function of `defineStream` receives. */
-export type StreamInput<P, Q, B> = HandlerInput<P, Q, B> & {
+export type StreamInput<P, Q, B, F = undefined> = HandlerInput<P, Q, B, F> & {
   /** Fires when the client disconnects. Pass it to slow operations, so that the generator can stop early. */
   signal: AbortSignal;
 };
@@ -154,12 +161,42 @@ export type StreamOptions<
   P,
   Q,
   B,
+  F,
   A extends readonly string[],
   E extends readonly ErrorDefinition[],
   C,
-> = RequestOptions<P, Q, B, A, E> & {
+> = RequestOptions<P, Q, B, F, A, E> & {
   /** Must be a named `async function*`: its name is the name of the operation. */
-  handler: (input: StreamInput<P, Q, B>) => AsyncGenerator<C, void, undefined>;
+  handler: (input: StreamInput<P, Q, B, F>) => AsyncGenerator<C, void, undefined>;
+};
+
+export type FileBody = ReadableStream<Uint8Array> | Blob | ArrayBuffer | ArrayBufferView | string;
+
+/** What the handler of `defineFile` returns. */
+export type FileResult = {
+  /** Name that the browser suggests for the file. */
+  filename?: string;
+  /** Default: "application/octet-stream". The type of a `Blob` is not used. */
+  contentType?: string;
+  /**
+   * Read only as fast as the client receives it, and cancelled if the client disconnects. For a Node.js
+   * stream, use `Readable.toWeb(stream) as ReadableStream<Uint8Array>`.
+   */
+  body: FileBody;
+  /** Lets the browser show the file instead of saving it. Never use it for an untrusted file, which could run scripts. */
+  inline?: boolean;
+};
+
+export type FileOptions<
+  P,
+  Q,
+  B,
+  F,
+  A extends readonly string[],
+  E extends readonly ErrorDefinition[],
+> = RequestOptions<P, Q, B, F, A, E> & {
+  /** Must be a named function: its name is the name of the operation. */
+  handler: (input: HandlerInput<P, Q, B, F>) => FileResult | Promise<FileResult>;
 };
 
 /** JSON cannot represent these values, so a chunk must not be one. */
@@ -170,30 +207,43 @@ export type ChunkCheck<C> =
       ? unknown
       : { "Error: a chunk cannot be undefined, a function, or a symbol": Extract<C, Omitted> };
 
-type NameCollision<P, Q, B> =
-  | Extract<Names<NamedInput<P>>, Names<NamedInput<Q>>>
+type NameCollision<P, Q, B, F> =
+  | Extract<Names<NamedInput<P>>, Names<NamedInput<Q>> | Names<NamedInput<F>>>
   | (B extends Schema ? Extract<Names<NamedInput<P>> | Names<NamedInput<Q>>, "body"> : never);
 
+/** `arrays` applies to `query` or `form`, which cannot be used together. */
+type FieldsInput<Q, F> = NamedInput<F extends Schema ? F : Q>;
+
 /** Adds an impossible property for each mistake, so the error message names the key. */
-export type HandlerChecks<P, Q, B, A extends readonly string[]> = ([NameCollision<P, Q, B>] extends [never]
+export type HandlerChecks<P, Q, B, F, A extends readonly string[]> = ([NameCollision<P, Q, B, F>] extends [never]
   ? unknown
-  : { "Error: this name is used by more than one of params, query, and body": NameCollision<P, Q, B> }) &
-  ([Exclude<ArrayNames<NamedInput<Q>>, A[number]>] extends [never]
+  : { "Error: this name is used by more than one of params, query, form, and body": NameCollision<P, Q, B, F> }) &
+  ([Exclude<ArrayNames<FieldsInput<Q, F>>, A[number]>] extends [never]
     ? unknown
-    : { arrays: readonly ["Error: add this query name to arrays", Exclude<ArrayNames<NamedInput<Q>>, A[number]>] }) &
-  ([Exclude<A[number], ArrayCandidates<NamedInput<Q>>>] extends [never]
+    : { arrays: readonly ["Error: add this name to arrays", Exclude<ArrayNames<FieldsInput<Q, F>>, A[number]>] }) &
+  ([Exclude<A[number], ArrayCandidates<FieldsInput<Q, F>>>] extends [never]
     ? unknown
-    : { arrays: readonly ["Error: this is not an array in query", Exclude<A[number], ArrayCandidates<NamedInput<Q>>>] });
+    : {
+        arrays: readonly [
+          "Error: this is not an array in query or form",
+          Exclude<A[number], ArrayCandidates<FieldsInput<Q, F>>>,
+        ];
+      }) &
+  (F extends Schema
+    ? [Q, B] extends [undefined, undefined]
+      ? unknown
+      : { "Error: form cannot be combined with query or body": never }
+    : unknown);
 
 type DataOf<D> = D extends ErrorDefinition<string, infer Data> ? Data : never;
 
-/** The caller's view of a handler: schema inputs, and the result as it arrives in JSON. */
-export type TypesOfHandler<P, Q, B, E extends readonly ErrorDefinition[], R> = {
+/** The caller's view of a handler: schema inputs, and the result `O` as the client receives it. */
+export type TypesOfHandler<P, Q, B, F, E extends readonly ErrorDefinition[], O> = {
   params: NamedInput<P>;
   query: NamedInput<Q>;
-  form: {};
+  form: NamedInput<F>;
   body: InputOf<B, undefined>;
-  output: Jsonify<Awaited<R>>;
+  output: O;
   errors: { [D in E[number] as D["code"]]: DataOf<D> };
 };
 
