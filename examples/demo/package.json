@@ -3,9 +3,9 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "gen": "node scripts/gen.mjs",
-    "dev": "pnpm gen && go mod download && next dev",
-    "build": "pnpm gen && go mod download && next build",
+    "gen": "node node_modules/next-bridge/dist/cli/index.js gen",
+    "dev": "next dev",
+    "build": "next build",
     "start": "next start",
     "typecheck": "pnpm gen && tsc --noEmit",
     "test": "node scripts/test.mjs"

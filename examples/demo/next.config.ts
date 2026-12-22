@@ -1,7 +1,7 @@
 import { join } from "node:path";
-import type { NextConfig } from "next";
+import { withNextBridge } from "next-bridge/config";
 
-export default {
+export default withNextBridge({
   // The tests use folders of their own, so they can run next to `pnpm dev`.
   distDir: process.env.DEMO_DIST_DIR || ".next",
   // Next adds the types in distDir to the tsconfig, so the tests also use a tsconfig of their own.
@@ -10,4 +10,4 @@ export default {
   agentRules: false,
   // The workspace root, because `next-bridge` is linked from packages/.
   turbopack: { root: join(import.meta.dirname, "../..") },
-} satisfies NextConfig;
+});

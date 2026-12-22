@@ -14,9 +14,9 @@ const step = (promise) =>
   });
 
 try {
-  await run("gen", "node", ["scripts/gen.mjs"]);
-  // Next.js does not download Go modules.
-  await run("go mod download", "go", ["mod", "download"]);
+  // For tsc. The servers generate the code themselves. This is `next-bridge gen`, but pnpm only links
+  // that command if the package was built before the installation.
+  await run("gen", "node", ["node_modules/next-bridge/dist/cli/index.js", "gen"]);
   const typecheck = step(run("tsc", "tsc", ["--noEmit"]));
   const [dev, prod] = await Promise.all([startServer("dev"), startServer("prod")]);
   const env = { DEMO_DEV_URL: dev, DEMO_PROD_URL: prod };
