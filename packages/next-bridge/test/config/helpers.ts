@@ -121,9 +121,12 @@ export const BUILD = "phase-production-build";
 export const generated = (root: string, name = "types.d.ts") =>
   readFile(join(root, ".next-bridge/generated", name), "utf8").catch(() => "");
 
-/** Waits for something that has no fixed duration. The limit is only for a test that fails. */
+/**
+ * Waits for something that has no fixed duration. The limit is only for a test that fails. It is long,
+ * because a CI machine without a build cache first compiles the scanner.
+ */
 export async function until(condition: () => unknown, message: () => string = () => ""): Promise<void> {
-  for (const deadline = Date.now() + 30_000; !(await condition()); ) {
+  for (const deadline = Date.now() + 180_000; !(await condition()); ) {
     if (Date.now() > deadline) throw new Error(`Timed out waiting for ${condition}\n${message()}`);
     await new Promise((resolve) => setTimeout(resolve, 20));
   }

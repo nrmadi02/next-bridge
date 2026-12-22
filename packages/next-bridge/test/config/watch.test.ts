@@ -76,7 +76,7 @@ async function expectSameAsFullScan(root: string): Promise<void> {
 const goPost = "app/api/go/posts/[id]/route.go";
 const blog = "internal/blog/blog.go";
 
-describe("changes", { timeout: 120_000 }, () => {
+describe("changes", { timeout: 300_000 }, () => {
   it("scans only the routes that a change affects", async () => {
     // The other two Go routes import both packages in internal.
     const plain = "app/api/go/plain/route.go";

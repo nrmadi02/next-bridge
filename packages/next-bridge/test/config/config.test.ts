@@ -135,7 +135,7 @@ describe("next-bridge gen", { timeout: 60_000, concurrent: true }, () => {
   });
 });
 
-describe("next build", { timeout: 120_000, concurrent: true }, () => {
+describe("next build", { timeout: 300_000, concurrent: true }, () => {
   const nextBuild = (root: string) => start([join(root, "node_modules/next/dist/bin/next"), "build"], root);
 
   it("stops with the errors in the routes, and keeps the last output", async () => {

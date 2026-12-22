@@ -122,7 +122,7 @@ const ownerOf = (root: string): { pid: number; ready: boolean } | undefined => {
   }
 };
 
-describe("processes", { timeout: 120_000, concurrent: true }, () => {
+describe("processes", { timeout: 300_000, concurrent: true }, () => {
   it("has one watcher for several processes, and another one takes over", async () => {
     const root = await createGoApp();
     const processes = [1, 2, 3].map(() => loadConfig(root, DEV, { stay: true }));
@@ -173,7 +173,7 @@ describe("processes", { timeout: 120_000, concurrent: true }, () => {
   });
 });
 
-describe("next dev", { timeout: 120_000, concurrent: true }, () => {
+describe("next dev", { timeout: 300_000, concurrent: true }, () => {
   /** The process and everything below it, with their commands. */
   async function processesOf(pid: number): Promise<number[]> {
     const { stdout } = await run("ps", ["-A", "-o", "pid=,ppid="]);
