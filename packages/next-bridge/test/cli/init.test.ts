@@ -75,7 +75,7 @@ export default nextConfig;
 `,
 };
 
-/** PATH with only some commands. */
+/** PATH with only some commands. No system folders: on Linux, /bin can have Go. */
 async function pathWith(...commands: string[]): Promise<string> {
   const folder = await temporaryFolder();
   for (const command of commands) {
@@ -83,7 +83,7 @@ async function pathWith(...commands: string[]): Promise<string> {
     await writeFile(join(folder, command), `#!/bin/sh\nexec "${stdout.trim()}" "$@"\n`);
     await chmod(join(folder, command), 0o755);
   }
-  return `${folder}:/bin`;
+  return folder;
 }
 
 /** Asks the launcher like gopls does. */

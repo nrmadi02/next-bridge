@@ -37,7 +37,8 @@ import "net/http"
 func GET(w http.ResponseWriter, r *http.Request) {}
 `;
 
-// Serves the modules that this machine already has, and records what Go asks for.
+// Serves the modules that this machine already has, and records what Go asks for. Other modules come
+// from the real proxy: a new machine, as in CI, does not have the old versions that some tests use.
 let proxy: Server;
 let requests: string[] = [];
 let modules: string;
@@ -45,10 +46,12 @@ let modules: string;
 beforeAll(async () => {
   for (const module of ["go", "go-scanner"]) await run("go", ["-C", join(packageRoot, module), "mod", "download"]);
   const { stdout } = await run("go", ["env", "GOMODCACHE"]);
+  const upstream = (await run("go", ["env", "GOPROXY"])).stdout.trim().split(/[,|]/).find((url) => url.startsWith("http"));
   proxy = createServer((request, response) => {
     requests.push(request.url!);
     const file = join(stdout.trim(), "cache/download", decodeURIComponent(request.url!));
     if (existsSync(file)) createReadStream(file).pipe(response);
+    else if (upstream && !request.url!.includes("nrmadi02")) response.writeHead(302, { location: upstream + request.url! }).end();
     else response.writeHead(404).end("not found");
   });
   modules = await temporaryFolder();
