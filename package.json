@@ -9,8 +9,10 @@
   },
   "scripts": {
     "build": "pnpm --filter next-bridge build",
+    "check:docs": "node scripts/check-docs.mjs",
     "test": "pnpm --filter next-bridge test",
     "typecheck": "pnpm --filter next-bridge typecheck",
+    "test:docs": "pnpm check:docs && pnpm --filter docs-examples test",
     "test:fresh-app": "node scripts/fresh-app/run.mjs",
     "test:go": "pnpm --filter next-bridge test:go",
     "vuln:go": "pnpm --filter next-bridge vuln:go"

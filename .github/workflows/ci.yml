@@ -38,7 +38,7 @@ jobs:
       - run: pnpm test
 
   demo:
-    name: Contract tests
+    name: Contract tests and docs
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -53,10 +53,12 @@ jobs:
           cache-dependency-path: |
             packages/next-bridge/*/go.sum
             examples/demo/go.sum
+            examples/docs/go/go.sum
       - run: pnpm install --frozen-lockfile
       - run: pnpm build
       - run: pnpm --filter demo exec playwright install --with-deps chromium
       - run: pnpm --filter demo test
+      - run: pnpm test:docs
 
   fresh-app:
     name: New app with ${{ matrix.package-manager }}, Go ${{ matrix.go }} (${{ matrix.os }})

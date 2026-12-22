@@ -1,0 +1,144 @@
+// Checks README.md and docs/guide:
+//
+//   pnpm check:docs [--write]
+//
+// - Every ts, tsx, js, jsx, and go block is a copy of a file in examples/docs, whose test compiles and
+//   runs it. The line above the block names the file, and optionally a `#region` in it:
+//
+//     <!-- source: shared/examples/calls.ts#input -->
+//
+//   A block that is only a fragment says why: <!-- fragment: reason -->. `--write` updates the copies.
+// - Every relative link points to a file in Git, and every anchor to a heading.
+import { spawnSync } from "node:child_process";
+import { existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { dirname, join, relative, resolve } from "node:path";
+
+const root = join(import.meta.dirname, "..");
+const examples = join(root, "examples/docs");
+const write = process.argv.includes("--write");
+
+const files = [
+  join(root, "README.md"),
+  ...readdirSync(join(root, "docs/guide")).filter((name) => name.endsWith(".md")).sort().map((name) => join(root, "docs/guide", name)),
+];
+const problems = [];
+const fragments = [];
+let copies = 0;
+
+/** The text of a file or of a region in it, without the region markers and what they leave behind. */
+function readSource(reference) {
+  const [path, region] = reference.split("#");
+  // The test only runs these folders.
+  if (!/^(shared|go|ts)\//.test(path)) throw new Error(`${path} is not in shared/, go/, or ts/ of examples/docs`);
+  const file = join(examples, path);
+  if (!existsSync(file)) throw new Error(`examples/docs/${path} does not exist`);
+
+  const lines = [];
+  let current;
+  let found = false;
+  for (const line of readFileSync(file, "utf8").split("\n")) {
+    const start = /^\s*\/\/ #region (\S+)$/.exec(line);
+    if (start) {
+      if (current) throw new Error(`examples/docs/${path}: #region ${start[1]} is inside #region ${current}`);
+      current = start[1];
+      found ||= current === region;
+    } else if (/^\s*\/\/ #endregion$/.test(line)) {
+      current = undefined;
+    } else if (!region || current === region) {
+      lines.push(line);
+    }
+  }
+  if (current) throw new Error(`examples/docs/${path}: #region ${current} has no end`);
+  if (region && !found) throw new Error(`examples/docs/${path} has no #region ${region}`);
+
+  const indents = lines.filter((line) => line.trim()).map((line) => /^\s*/.exec(line)[0].length);
+  const indent = Math.min(...indents);
+  return lines.map((line) => line.slice(indent)).join("\n").replace(/\n{3,}/g, "\n\n").trim();
+}
+
+function checkBlocks(file, text) {
+  const lines = text.split("\n");
+  const result = [];
+  for (let i = 0; i < lines.length; i++) {
+    result.push(lines[i]);
+    const fence = /^(\s*)(`{3,}|~{3,})\s*(\w*)/.exec(lines[i]);
+    if (!fence) continue;
+
+    const start = i;
+    const closing = lines.findIndex((line, index) => index > start && line.trim() === fence[2]);
+    const at = `${relative(root, file)}:${start + 1}`;
+    if (closing < 0) {
+      problems.push(`${at}: the code block has no end`);
+      return text;
+    }
+    let content = lines.slice(start + 1, closing);
+    i = closing;
+    if (/^(ts|tsx|typescript|js|jsx|mjs|javascript|go|golang)$/i.test(fence[3])) {
+      const marker = /^\s*<!-- (source|fragment): (.+?) -->$/.exec(lines[start - 1] ?? "");
+      if (!marker) {
+        problems.push(`${at}: the line above the code block needs <!-- source: file#region --> or <!-- fragment: reason -->`);
+      } else if (marker[1] === "fragment") {
+        fragments.push(`${at}: ${marker[2]}`);
+      } else {
+        copies++;
+        try {
+          const expected = readSource(marker[2]).split("\n").map((line) => (line ? fence[1] + line : line));
+          if (expected.join("\n") !== content.join("\n")) {
+            if (write) content = expected;
+            else problems.push(`${at}: the code block differs from examples/docs/${marker[2]}. Run "pnpm check:docs --write"`);
+          }
+        } catch (error) {
+          problems.push(`${at}: ${error.message}`);
+        }
+      }
+    }
+    result.push(...content, lines[closing]);
+  }
+  return result.join("\n");
+}
+
+const withoutCode = (text) => text.replace(/^\s*(`{3,}|~{3,})[^\n]*\n[\s\S]*?^\s*\1\s*$/gm, "");
+
+/** The anchors that GitHub gives to the headings. */
+function anchorsOf(file) {
+  const seen = new Map();
+  return [...withoutCode(readFileSync(file, "utf8")).matchAll(/^#{1,6} (.+)$/gm)].map(([, heading]) => {
+    const slug = heading
+      .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
+      .trim()
+      .toLowerCase()
+      .replace(/[^\p{L}\p{N}\p{M}_ -]/gu, "")
+      .replaceAll(" ", "-");
+    const count = seen.get(slug) ?? 0;
+    seen.set(slug, count + 1);
+    return count ? `${slug}-${count}` : slug;
+  });
+}
+
+function checkLinks(file, text) {
+  const plain = withoutCode(text).replace(/`[^`\n]*`/g, "");
+  for (const [, link] of plain.matchAll(/\]\(([^)\s]+)\)/g)) {
+    if (/^[a-z]+:/i.test(link)) continue;
+    const [path, anchor] = link.split("#");
+    const target = path ? resolve(dirname(file), path) : file;
+    const problem = (message) => problems.push(`${relative(root, file)}: the link ${link} ${message}`);
+    if (!existsSync(target)) problem("points to a file that does not exist");
+    else if (spawnSync("git", ["check-ignore", "-q", target], { cwd: root }).status === 0) problem("points to a file that Git ignores");
+    else if (anchor && !anchorsOf(target).includes(anchor)) problem("points to a heading that does not exist");
+  }
+}
+
+for (const file of files) {
+  const before = readFileSync(file, "utf8");
+  const text = checkBlocks(file, before);
+  if (text !== before) {
+    writeFileSync(file, text);
+    console.log(`Updated ${relative(root, file)}`);
+  }
+  checkLinks(file, text);
+}
+
+for (const problem of problems) console.error(problem);
+console.log(`${files.length} files, ${copies} code blocks from examples/docs, ${fragments.length} fragments`);
+for (const fragment of fragments) console.log(`  fragment: ${fragment}`);
+process.exit(problems.length > 0 ? 1 : 0);

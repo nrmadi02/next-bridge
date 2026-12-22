@@ -1,0 +1,79 @@
+# Limitations
+
+next-bridge is an alpha version. Its API can still change.
+
+## Not available yet
+
+These are planned, and do not exist in this version:
+
+- File uploads and downloads, and form data. Use a normal Route Handler for them.
+- Validation in the browser, before a request is sent
+- Calls from Server Components to `route.ts` without HTTP
+- React Query and SWR
+
+Middleware, OpenAPI, WebSockets, and the Pages Router are not planned for version 1.
+
+## Not tested
+
+| | Tested | Not tested |
+|---|---|---|
+| Systems | macOS, and Linux (Ubuntu) | Windows. Alpine Linux and other systems with musl |
+| Hosting | `next start`, and `output: "standalone"` | Vercel and other managed platforms. Reverse proxies in front of Next.js |
+| Browsers | Chromium | Firefox and Safari |
+| Editors | The Go language server, through its protocol | The Go extension of VS Code itself |
+
+## Next.js
+
+- Go routes are experimental in Next.js. They can change in any release, and only work with Turbopack.
+- `route.js` and custom `pageExtensions` are not supported.
+- `next-bridge` needs Next.js 16.5 or later, before 17.
+
+## Names and types
+
+- The name of a handler function is part of your API. If you rename it, its callers break.
+- The names of all your routes are in the JavaScript that the browser downloads. Do not put a secret in a name.
+- A `route.ts` must call `defineHandler` or `defineStream` itself. A route does not appear in `api` if the file only exports a handler from another file (`export { GET } from "./handlers"`), or uses `defineHandler` through a function of your own.
+- If two TypeScript handlers call each other through `api` and return the result, TypeScript reports a circular type. Write the return type of one of them.
+
+## Requests
+
+- A `GET` handler must not change data. Requests from other sites are only stopped for the other methods.
+- Cookie values must be [safe in a URL](calling-routes.md#cookies-and-headers).
+- With a `proxy.ts` that matches the route, a JSON body [stops at 10 MB](writing-routes.md#options), also if you raised the limit of the route.
+- Go and TypeScript have small [differences](go-and-typescript.md#differences).
+
+## Validation in Go
+
+- `Validate()` runs only on the request struct. It does not run on the type of `Body`, or on a struct inside it.
+- `validate` tags on the items of a list or map run only if the field has `dive`.
+- If the key of a map contains `][`, the `path` of a broken rule is split at that place.
+
+## Streaming
+
+- The first chunk must come before the timeout of a proxy. The [signs of life](streaming.md#timeouts-and-proxies) start after it.
+- In TypeScript, `finally` runs only after the current `await` has ended. [Pass `signal`](streaming.md#stop-work-on-the-server) to slow operations.
+- `dynamic = "force-static"` [freezes](streaming.md#static-streams) a `GET` stream in TypeScript during the build.
+- There is no reconnect and no resume.
+
+## Setup and build
+
+- `go mod tidy` fails in an app with a folder such as `[id]`, because that is not a valid Go import path. Use `go get`. `go vet ./...` and `go list ./...` fail too.
+- With Cache Components, which `create-next-app` 16.5.3 turns on, a call in a Server Component must be inside [`<Suspense>`](calling-routes.md#suspense).
+- In a new clone, run `npx next typegen` before `npx tsc --noEmit`. It also generates the types of next-bridge. `npx next-bridge gen` alone does not create the types of Next.js, such as `LayoutProps`.
+- `next dev` and `next build` use the same folder, `.next-bridge/generated`. If their `basePath` differs, a build changes the URLs of a running `next dev`, until you save a route.
+- Next.js does not support a Go `replace` that points outside `turbopack.root`, or a `go.work` file.
+- If two apps share one `go.mod`, but pnpm gives them different copies of next-bridge, each changes the path in `go.mod` to its own copy.
+- If your app has a `vendor` folder, run `go mod vendor` again after `init`. Otherwise `go build` fails.
+
+## Deployment
+
+- `next build` compiles the Go routes for the system and the processor of the build machine. Build a Linux image on Linux, with the same processor type as the server.
+- The server does not need Go.
+- `output: "standalone"` includes the compiled Go program. Keep its permission to run when you copy the files.
+- If your computer and a container use the same app folder, each deletes the compiled Go scanner of the other. It is then compiled again each time you switch.
+
+## Editor
+
+- In one editor window, the support for Go works for one app.
+- If the editor was open before the first `next-bridge init` or `next dev`, restart the Go language server.
+- The editor support does not work on Windows.

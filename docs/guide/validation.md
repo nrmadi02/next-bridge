@@ -1,0 +1,116 @@
+# Validation
+
+The server checks the input before your handler runs. If something is wrong, the caller gets a `VALIDATION_ERROR` with status 400 and a list of issues:
+
+```json
+{
+  "code": "VALIDATION_ERROR",
+  "message": "The input is not valid",
+  "data": { "issues": [{ "path": "body.title", "message": "must satisfy the rule min=3" }] }
+}
+```
+
+This is a response from Go. `path` is the same in TypeScript. The text of `message` depends on the language and the schema library. [Errors](errors.md#handle-errors) shows how to read the issues.
+
+There is no validation in the browser yet. Each check needs a request.
+
+## In Go
+
+### Required fields
+
+The type of a field decides if the caller must send it:
+
+| Field in a request | Caller |
+|---|---|
+| `Title string` | Must send it. `""` is a value, `null` is not |
+| `Title string` with `omitempty` in its `json` or `query` tag | Can leave it out |
+| `Title *string` | Can leave it out, or send `null` in a body. The field is then `nil` |
+
+If a field is missing or has the wrong type, the rules below do not run. Fields that are not in the struct are ignored.
+
+An array in the query string is never missing, because an empty array sends nothing. The handler gets an empty slice.
+
+### Rules
+
+Rules are in the `validate` tag, and come from [go-playground/validator](https://pkg.go.dev/github.com/go-playground/validator/v10):
+
+<!-- source: go/app/api/posts/route.go#create -->
+```go
+type CreateReq struct {
+	Body struct {
+		Title  string   `json:"title" validate:"min=3,max=100"`
+		Status string   `json:"status" validate:"oneof=draft published"`
+		Tags   []string `json:"tags" validate:"max=5,dive,min=1"`
+		Note   *string  `json:"note" validate:"omitempty,max=500"`
+	}
+}
+
+type Created struct {
+	ID        string    `json:"id"`
+	Title     string    `json:"title"`
+	Note      *string   `json:"note"`
+	CreatedAt time.Time `json:"createdAt"`
+}
+
+func create(ctx context.Context, req CreateReq) (Created, error) {
+	post := Created{ID: "43", Title: req.Body.Title, Note: req.Body.Note, CreatedAt: time.Now()}
+
+	res := bridge.Response(ctx)
+	res.Status(http.StatusCreated)
+	res.Header().Set("Location", "/posts/"+post.ID)
+	return post, nil
+}
+
+func POST(w http.ResponseWriter, r *http.Request) {
+	bridge.Handle(create)(w, r)
+}
+```
+
+- All broken rules are reported together.
+- Start the tag of an optional field with `omitempty`. Without it, the rules also run if the field is missing. next-bridge warns about this.
+- With `omitempty`, a plain `string` can also be `""`, although `min=3` follows. A `*string` that points to `""` is checked.
+- Rules after `dive` apply to the items of a list. Without `dive`, the tags inside the items do not run.
+- next-bridge reports an error for a rule that does not exist. You cannot add your own rules to the tag. Use `Validate` for them.
+
+### Rules across fields
+
+Add a method named `Validate` to the request struct:
+
+<!-- source: go/app/api/events/route.go#validate -->
+```go
+type CreateReq struct {
+	Body struct {
+		StartsOn string `json:"startsOn" validate:"datetime=2006-01-02"`
+		EndsOn   string `json:"endsOn" validate:"datetime=2006-01-02"`
+	}
+}
+
+func (req CreateReq) Validate() error {
+	if req.Body.EndsOn < req.Body.StartsOn {
+		return errors.New("the event ends before it starts")
+	}
+	return nil
+}
+```
+
+It runs after the other checks. The text of the error is sent to the caller, with an empty `path`.
+
+`Validate` runs only on the request struct, and not on the type of `Body` or on a struct inside it. Write `(req CreateReq)`, and not `(req *CreateReq)`.
+
+## In TypeScript
+
+Everything is in the schemas:
+
+<!-- source: ts/app/api/events/route.ts#validate -->
+```ts
+export const POST = defineHandler({
+  body: z
+    .object({ startsOn: z.iso.date(), endsOn: z.iso.date() })
+    .refine((body) => body.endsOn >= body.startsOn, "the event ends before it starts"),
+  handler: async function create() {},
+});
+```
+
+Here the `path` of the last rule is `body`, because the rule belongs to the schema of the body.
+
+Values in `params` and `query` arrive as strings. Use `z.coerce.number<number>()` for a number: the type argument makes the caller pass a number. The [coercion of Zod](go-and-typescript.md#differences) accepts more than Go does.

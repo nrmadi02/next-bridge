@@ -5,6 +5,7 @@
 
 Call Next.js Route Handlers as typed TypeScript functions, whether they are written in Go (`route.go`) or TypeScript (`route.ts`).
 
+<!-- source: shared/examples/quick.ts#call -->
 ```ts
 const post = await api.posts.getById("42");
 //    ^? { id: string; title: string }
@@ -13,25 +14,13 @@ const post = await api.posts.getById("42");
 The types come from your handlers. Both languages follow the same contract, so you can move an endpoint from TypeScript to Go, or back, without changing the code that calls it.
 
 > [!WARNING]
-> next-bridge is in early development and not on npm yet. The API can still change. It builds on `experimental.goRoutes`, which Next.js can change in any release.
-
-## Contents
-
-- [Features](#features)
-- [Requirements](#requirements)
-- [Getting started](#getting-started)
-- [Usage](#usage)
-- [How it works](#how-it-works)
-- [Limitations](#limitations)
-- [Roadmap](#roadmap)
-- [Contributing](#contributing)
-- [Security](#security)
-- [License](#license)
+> next-bridge is an alpha version. The API can still change. It builds on `experimental.goRoutes`, which Next.js can change in any release.
 
 ## Features
 
 - **Two languages, one contract.** Go and TypeScript routes have the same calls, status codes, and error format. One set of tests runs against both.
 - **Types without a schema file.** Rename a field in a Go struct, and TypeScript reports every caller that breaks.
+- **Streaming.** Read the chunks of a Go or TypeScript handler with `for await`. If the caller stops, the handler stops too.
 - **Validation on the server.** Struct tags from [go-playground/validator](https://github.com/go-playground/validator) in Go, and any [Standard Schema](https://standardschema.dev) library in TypeScript, such as Zod or Valibot.
 - **Typed errors.** Each error code has its own type of `data`.
 - **Works in Client Components, Server Components, and Server Actions.** On the server, the cookies of the visitor are forwarded.
@@ -46,35 +35,21 @@ The types come from your handlers. Both languages follow the same contract, so y
 | Go | 1.26 or later, only for routes in Go |
 | Operating system | macOS or Linux. Windows is not tested |
 
-## Getting started
+## Quick start
 
-### 1. Install
-
-Until the first release, build the package from source:
+Run this in your Next.js app:
 
 ```bash
-git clone https://github.com/nrmadi02/next-bridge.git
-cd next-bridge
-pnpm install
-pnpm build
-pnpm --filter next-bridge pack --pack-destination "$PWD"
-```
-
-Then install it in your Next.js app, with the path to the file that you just created:
-
-```bash
-npm install ../next-bridge/next-bridge-0.0.0.tgz
+npm install next-bridge@alpha
 npx next-bridge init
 ```
 
-`init` sets up `next.config`, `tsconfig.json`, `.gitignore`, `go.mod`, and the editor support for Go. It also creates `lib/api.client.ts` and `lib/api.server.ts`. You can run it again at any time.
+`init` sets up your config files, and creates `lib/api.client.ts` and `lib/api.server.ts`. You can run it again at any time. If your app has a `src` folder, put `src/` in front of the paths below.
 
-### 2. Write a route
+Write a route in Go, in `app/api/posts/[id]/route.go`:
 
-In Go:
-
+<!-- source: go/app/api/posts/[id]/route.go#quick-start -->
 ```go
-// app/api/posts/[id]/route.go
 package route
 
 import (
@@ -94,7 +69,7 @@ type Post struct {
 }
 
 func getById(ctx context.Context, req GetReq) (Post, error) {
-	return Post{ID: req.ID, Title: "Hello from Go"}, nil
+	return Post{ID: req.ID, Title: "Post " + req.ID}, nil
 }
 
 func GET(w http.ResponseWriter, r *http.Request) {
@@ -102,29 +77,25 @@ func GET(w http.ResponseWriter, r *http.Request) {
 }
 ```
 
-Or the same route in TypeScript, here with Zod:
+Or the same route in TypeScript, in `app/api/posts/[id]/route.ts`, here with Zod:
 
+<!-- source: ts/app/api/posts/[id]/route.ts#quick-start -->
 ```ts
-// app/api/posts/[id]/route.ts
 import { defineHandler } from "next-bridge/server";
 import { z } from "zod";
 
 export const GET = defineHandler({
   params: z.object({ id: z.string().max(20) }),
   handler: async function getById({ params }) {
-    return { id: params.id, title: "Hello from TypeScript" };
+    return { id: params.id, title: `Post ${params.id}` };
   },
 });
 ```
 
-The folder and the name of the handler function become the call: `api.posts.getById`.
+Start `npm run dev`, which keeps the types up to date while you edit. Then call the route, here in a Client Component:
 
-### 3. Call it
-
-Start `next dev`, which keeps the types up to date while you edit. In a Client Component:
-
+<!-- source: shared/app/post-button.tsx -->
 ```tsx
-// app/post-button.tsx
 "use client";
 
 import { useState } from "react";
@@ -132,119 +103,63 @@ import { api } from "@/lib/api.client";
 
 export function PostButton() {
   const [title, setTitle] = useState("Load");
-  return <button onClick={async () => setTitle((await api.posts.getById("42")).title)}>{title}</button>;
+
+  async function load() {
+    const post = await api.posts.getById("42");
+    setTitle(post.title);
+  }
+
+  return <button onClick={load}>{title}</button>;
 }
 ```
 
-In a Server Component:
+The [quick start in the guide](docs/guide/quick-start.md) explains each step, and shows a call in a Server Component.
 
-```tsx
-// app/posts/page.tsx
-import { Suspense } from "react";
-import { api } from "@/lib/api.server";
+## Streaming
 
-async function Post() {
-  const post = await api.posts.getById("42");
-  return <h1>{post.title}</h1>;
-}
+This handler of `app/api/chat/route.go` sends chunks with `emit`:
 
-export default function Page() {
-  return (
-    <Suspense>
-      <Post />
-    </Suspense>
-  );
-}
-```
-
-## Usage
-
-### Input
-
-Path and query parameters are at the top level, and a JSON body is in `body`:
-
-```ts
-await api.posts.update({ id: "42", body: { title: "New title" } });
-```
-
-If the only required input is one path parameter, you can pass just its value, as in `getById("42")`.
-
-### Errors
-
-A call throws a `BridgeError`. Use `.safe()` to get it as a value instead:
-
-```ts
-const result = await api.posts.update.safe({ id: "42", body: { title: "New title" } });
-
-if (result.ok) {
-  console.log(result.data.title);
-} else if (result.error.code === "POST_LOCKED") {
-  console.log(result.error.data.lockedBy);
-} else if (result.error.code === "VALIDATION_ERROR") {
-  console.log(result.error.data.issues); // [{ path: "body.title", message: "..." }]
-}
-```
-
-Define your own errors next to the handler. In Go:
-
+<!-- source: go/app/api/chat/route.go#handler -->
 ```go
-type LockedData struct {
-	LockedBy string `json:"lockedBy"`
-}
-
-var ErrLocked = bridge.DefineError[LockedData]("POST_LOCKED", http.StatusLocked)
-
-type UpdateReq struct {
-	ID   string `path:"id"`
-	Body struct {
-		Title string `json:"title" validate:"min=3,max=100"`
+// Sends the prompt back, one word at a time.
+func send(ctx context.Context, req ChatReq, emit bridge.Emitter[ChatChunk]) error {
+	for _, word := range strings.Fields(req.Body.Prompt) {
+		if word == "secret" {
+			return ErrFiltered.New(FilteredData{Word: word}, "The answer was stopped by a filter")
+		}
+		if err := emit(ChatChunk{Text: word}); err != nil {
+			return err
+		}
+		select {
+		case <-time.After(100 * time.Millisecond):
+		case <-ctx.Done(): // the client is gone
+			return ctx.Err()
+		}
 	}
-}
-
-func update(ctx context.Context, req UpdateReq) (Post, error) {
-	if req.ID == "1" {
-		return Post{}, ErrLocked.New(LockedData{LockedBy: "Ann"}, "The post is locked")
-	}
-	return Post{ID: req.ID, Title: req.Body.Title}, nil
-}
-
-func PATCH(w http.ResponseWriter, r *http.Request) {
-	bridge.Handle(update, bridge.WithErrors(ErrLocked))(w, r)
+	return nil
 }
 ```
 
-In TypeScript:
+The caller reads them:
 
+<!-- source: shared/examples/streams.ts#read -->
 ```ts
-import { defineError, defineHandler } from "next-bridge/server";
-
-const ErrLocked = defineError<{ lockedBy: string }>()("POST_LOCKED", 423);
-
-export const PATCH = defineHandler({
-  params: z.object({ id: z.string() }),
-  body: z.object({ title: z.string().min(3).max(100) }),
-  errors: [ErrLocked],
-  handler: async function update({ params, body }) {
-    if (params.id === "1") throw ErrLocked.new({ lockedBy: "Ann" }, "The post is locked");
-    return { id: params.id, title: body.title };
-  },
-});
+for await (const chunk of api.chat.send.stream({ body: { prompt: "Tell me a story" } })) {
+  answer += `${chunk.text} `;
+}
 ```
 
-The details of any other error are only sent to the caller in development.
+[Streaming](docs/guide/streaming.md) has the whole route, the same one in TypeScript, and a React component with a stop button.
 
-### Other members of a call
+## Guide
 
-| Member | Result |
-|---|---|
-| `call.safe(input)` | `{ ok: true, data }` or `{ ok: false, error }` |
-| `call.withMeta(input)` | `{ data, status, headers }` |
-| `call.isError(error, code)` | Whether a caught error has this code |
-| `call.url(input)` | The relative URL of a `GET` route |
-
-The second argument of a call takes `signal` and `headers`. On the server it also takes `forward`, `cache`, and `next`.
-
-The [demo app](examples/demo) has the same endpoints in Go and TypeScript, and calls them in every supported way.
+- [Calling routes](docs/guide/calling-routes.md): input, options, cookies, caching, and `next build`
+- [Writing routes](docs/guide/writing-routes.md): names, input, types, and responses
+- [Validation](docs/guide/validation.md) and [errors](docs/guide/errors.md)
+- [Streaming](docs/guide/streaming.md)
+- [Go and TypeScript](docs/guide/go-and-typescript.md): what is the same, and what is not
+- [Limitations](docs/guide/limitations.md): read this before you use next-bridge in a real project
+- [Comparison with Morph](docs/guide/comparison-with-morph.md)
 
 ## How it works
 
@@ -254,19 +169,11 @@ The [demo app](examples/demo) has the same endpoints in Go and TypeScript, and c
 
 The Go SDK is part of the npm package. `init` points `go.mod` to it, so both always have the same version.
 
-## Limitations
-
-- The name of a handler function is part of your API. Renaming it breaks its callers.
-- `go mod tidy` fails in apps with dynamic folders, such as `[id]`. Use `go get` instead.
-- Build the app on the operating system and architecture on which it runs, because Next.js compiles the Go routes during the build.
-- `GET` handlers must not change data. Only the other methods are protected against requests from other sites.
-- `route.js` and custom `pageExtensions` are not supported.
-
 ## Roadmap
 
 - [x] JSON routes, validation, and typed errors
 - [x] `init`, automatic types in `next dev`, and editor support for Go
-- [ ] Streaming, and the first alpha release
+- [x] Streaming, and the first alpha release
 - [ ] File uploads and downloads
 - [ ] Validation in the browser, before a request is sent
 - [ ] Direct calls from Server Components to `route.ts`, without HTTP
@@ -289,6 +196,7 @@ pnpm build
 | `pnpm typecheck` | Runs `tsc`, including the tests of the types |
 | `pnpm test:go` | Runs `go vet` and the Go tests |
 | `pnpm --filter demo test` | Runs the same tests against the Go and TypeScript routes of the demo app |
+| `pnpm test:docs` | Checks the code blocks and links of the docs, and runs [their examples](examples/docs) |
 | `pnpm test:fresh-app` | Installs the package in a new Next.js app and uses it |
 | `pnpm vuln:go` | Checks the Go modules for known vulnerabilities |
 
@@ -298,6 +206,7 @@ pnpm build
 | [`packages/next-bridge/go`](packages/next-bridge/go) | Go SDK |
 | [`packages/next-bridge/go-scanner`](packages/next-bridge/go-scanner) | Program that reads `route.go` |
 | [`examples/demo`](examples/demo) | Demo app and contract tests |
+| [`examples/docs`](examples/docs) | The code in this file and in the [guide](docs/guide/README.md). After a change, run `pnpm check:docs --write` |
 
 ## Security
 

@@ -1,0 +1,205 @@
+# Calling routes
+
+`init` creates two files that export `api`:
+
+- `lib/api.client.ts` for Client Components. It works only in the browser, so call it in event handlers and effects.
+- `lib/api.server.ts` for Server Components, Server Actions, and Route Handlers.
+
+Both have the same functions. This page calls the routes from [Writing routes](writing-routes.md).
+
+## Input
+
+<!-- source: shared/examples/calls.ts#input -->
+```ts
+// Path and query parameters are at the top level.
+await api.posts.getById({ id: "42" });
+await api.posts.list({ tags: ["go", "web"], limit: 10 });
+
+// A JSON body is in `body`.
+await api.posts.update({ id: "42", body: { title: "New title" } });
+
+// A catch-all segment is an array.
+await api.files.read({ path: ["reports", "2026", "summary"] });
+
+// Without input
+await api.health.ping();
+```
+
+If the only required input is one path parameter, you can pass just its value:
+
+<!-- source: shared/examples/calls.ts#short -->
+```ts
+await api.posts.getById("42"); // the same as getById({ id: "42" })
+```
+
+A path parameter cannot be empty, `.`, or `..`. The call then throws a `TypeError` and sends nothing.
+
+next-bridge does not check the other values in the browser yet. The server does, see [Validation](validation.md).
+
+## Options
+
+The second argument has the options. If a route has no input, pass `undefined` first:
+
+<!-- source: shared/examples/calls.ts#options -->
+```ts
+const controller = new AbortController();
+
+await api.posts.getById("42", {
+  signal: controller.signal,
+  headers: { "X-Request-Id": crypto.randomUUID() },
+});
+
+await api.health.ping(undefined, { signal: controller.signal });
+```
+
+| Option | Where | Meaning |
+|---|---|---|
+| `signal` | Both | Cancels the request. The call then throws the reason of the signal, normally an `AbortError` |
+| `headers` | Both | Extra request headers |
+| `forward` | Server | `false` does not send the cookies and headers of the visitor, see [Cookies and headers](#cookies-and-headers) |
+| `cache`, `next` | Server | The caching options of `fetch` in Next.js, see [Caching](#caching) |
+
+## Results
+
+A call returns the data, or throws a `BridgeError`. There are other forms:
+
+| Form | Result |
+|---|---|
+| `call(input)` | The data |
+| `call.safe(input)` | `{ ok: true, data }` or `{ ok: false, error }` |
+| `call.withMeta(input)` | `{ data, status, headers }` |
+| `call.isError(error, code)` | Whether a caught error has this code |
+| `call.url(input)` | The URL. Only for `GET` routes |
+| `call.stream(input)` | The chunks of a [stream](streaming.md). A stream has only `stream` and `isError` |
+
+### safe
+
+<!-- source: shared/examples/calls.ts#safe -->
+```ts
+const result = await api.posts.getById.safe("42");
+if (result.ok) console.log(result.data.title);
+else console.log(result.error.code, result.error.status);
+```
+
+`safe` still throws if you cancel the request, or if next-bridge cannot build a URL from the input. [Errors](errors.md) explains the codes.
+
+### withMeta
+
+<!-- source: shared/examples/calls.ts#meta -->
+```ts
+const { data, status, headers } = await api.posts.create.withMeta({
+  body: { title: "Hello", status: "draft", tags: [] },
+});
+console.log(data.id, status, headers.get("location"));
+```
+
+### url
+
+<!-- source: shared/examples/calls.ts#url -->
+```ts
+const url = api.posts.list.url({ tags: ["go", "web"], limit: 10 });
+// "/api/posts?tags=go&tags=web&limit=10"
+```
+
+The URL is relative, and includes the `basePath` and `trailingSlash` of your Next.js config.
+
+## On the server
+
+<!-- source: shared/app/posts/page.tsx -->
+```tsx
+import { Suspense } from "react";
+import { api } from "@/lib/api.server";
+
+async function Post() {
+  const post = await api.posts.getById("42");
+  return <h1>{post.title}</h1>;
+}
+
+export default function Page() {
+  return (
+    <Suspense>
+      <Post />
+    </Suspense>
+  );
+}
+```
+
+The server client sends an HTTP request to your own app. It uses the first of these addresses:
+
+1. The `baseUrl` option of `createServerClient`
+2. The environment variable `NEXT_BRIDGE_URL`
+3. `http://127.0.0.1:$PORT`, the address of `next dev` and `next start` on the same machine
+
+It never uses the `Host` header of the request. With a false `Host`, the cookies would go to another server.
+
+Set the address only if the app does not listen on `127.0.0.1`:
+
+<!-- source: shared/lib/api.other.ts -->
+```ts
+import { createServerClient } from "next-bridge/client/server";
+import { manifest } from "../.next-bridge/generated/manifest.server";
+
+export const api = createServerClient(manifest, { baseUrl: "https://internal.example.com" });
+```
+
+A redirect is not followed. It becomes an `INVALID_RESPONSE` error.
+
+### Suspense
+
+By default, a call forwards cookies and is not cached, so it can only run when a visitor opens the page. With Cache Components, which new Next.js apps turn on, the component that makes the call must then be inside `<Suspense>`, as above. Otherwise `next build` fails.
+
+### Cookies and headers
+
+The server client forwards `cookie`, `authorization`, `x-request-id`, and `accept-language` from the visitor to your route. If you change a cookie in a Server Action, the next call in that action sends the new value.
+
+If a route sets a cookie, a Server Action or a Route Handler passes it on to the browser. This Server Action logs a visitor in:
+
+<!-- source: shared/app/login/actions.ts -->
+```ts
+"use server";
+
+import { api } from "@/lib/api.server";
+
+export async function login(form: FormData) {
+  await api.session.login({ body: { user: String(form.get("user")) } });
+}
+```
+
+A Server Component cannot set cookies, because Next.js has already started the response. next-bridge then ignores the cookie, and shows a warning in development.
+
+> [!IMPORTANT]
+> Use cookie values that are safe in a URL, such as hex, or base64url without padding. Next.js encodes the other characters when it passes the cookie on, and `r.Cookie` in Go does not decode them.
+
+### Caching
+
+Calls are not cached, unless you ask for it. Caching needs `forward: false`, so that the data of one visitor never ends up in a cache for all. TypeScript reports an error without it.
+
+<!-- source: shared/app/health/page.tsx -->
+```tsx
+import { connection } from "next/server";
+import { Suspense } from "react";
+import { api } from "@/lib/api.server";
+
+async function Health() {
+  await connection(); // wait for a request, because the server does not run during `next build`
+  const health = await api.health.ping(undefined, { forward: false, next: { revalidate: 60 } });
+  return <p>Checked at {health.checkedAt}</p>;
+}
+
+export default function Page() {
+  return (
+    <Suspense>
+      <Health />
+    </Suspense>
+  );
+}
+```
+
+With `forward: false`, the cookies that the route sets are ignored too.
+
+### During `next build`
+
+The server of your app does not run during `next build`. next-bridge does not contact `127.0.0.1` then, because another program could answer, such as `next dev`, and its data would be stored in your pages.
+
+- A call that forwards cookies, or is not cached, runs when a visitor opens the page.
+- A call with a cache can run during the build. Without Cache Components, it stops the build with a `NETWORK_ERROR`. Use `await connection()` before the call, as above, or set `NEXT_BRIDGE_URL` to a server that is running.
