@@ -7,3 +7,9 @@ dist/
 test-results/
 playwright-report/
 .DS_Store
+
+# Internal notes. Only the public guide is in the repository.
+/AGENTS.md
+/CLAUDE.md
+/docs/*
+!/docs/guide/
