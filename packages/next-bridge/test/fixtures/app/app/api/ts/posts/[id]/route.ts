@@ -1,4 +1,4 @@
-import { defineError, defineHandler } from "next-bridge/server";
+import { defineError, defineHandler } from "next-go-bridge/server";
 import { z } from "zod";
 import { api } from "@/lib/api.server";
 

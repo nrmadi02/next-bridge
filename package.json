@@ -8,13 +8,13 @@
     "node": ">=22.18.0"
   },
   "scripts": {
-    "build": "pnpm --filter next-bridge build",
+    "build": "pnpm --filter next-go-bridge build",
     "check:docs": "node scripts/check-docs.mjs",
-    "test": "pnpm --filter next-bridge test",
-    "typecheck": "pnpm --filter next-bridge typecheck",
+    "test": "pnpm --filter next-go-bridge test",
+    "typecheck": "pnpm --filter next-go-bridge typecheck",
     "test:docs": "pnpm check:docs && pnpm --filter docs-examples test",
     "test:fresh-app": "node scripts/fresh-app/run.mjs",
-    "test:go": "pnpm --filter next-bridge test:go",
-    "vuln:go": "pnpm --filter next-bridge vuln:go"
+    "test:go": "pnpm --filter next-go-bridge test:go",
+    "vuln:go": "pnpm --filter next-go-bridge vuln:go"
   }
 }

@@ -198,7 +198,7 @@ func GET(w http.ResponseWriter, r *http.Request) {
 
 <!-- source: ts/app/api/session/route.ts#current -->
 ```ts
-import { defineHandler, ErrUnauthorized } from "next-bridge/server";
+import { defineHandler, ErrUnauthorized } from "next-go-bridge/server";
 
 export const GET = defineHandler({
   handler: async function current({ request }) {

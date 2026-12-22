@@ -1,4 +1,4 @@
-import type { Result } from "next-bridge/client";
+import type { Result } from "next-go-bridge/client";
 import type { api } from "./api.client";
 
 export const runtimes = ["go", "ts"] as const;

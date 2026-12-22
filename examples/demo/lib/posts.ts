@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { mkdir, mkdtemp, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
-import { defineError, ErrNotFound } from "next-bridge/server";
+import { defineError, ErrNotFound } from "next-go-bridge/server";
 
 // The TypeScript twin of internal/posts.
 

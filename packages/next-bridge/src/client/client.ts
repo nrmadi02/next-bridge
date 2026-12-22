@@ -11,7 +11,7 @@ export function createClient<Api>(manifest: Manifest<Api>): Client<Api, CallOpti
     if (typeof location === "undefined") {
       throw new Error(
         "next-bridge: a client made with createClient was called outside a browser. " +
-          'Use createServerClient from "next-bridge/client/server" on the server.',
+          'Use createServerClient from "next-go-bridge/client/server" on the server.',
       );
     }
     return {

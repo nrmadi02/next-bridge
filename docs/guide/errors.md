@@ -43,7 +43,7 @@ In TypeScript:
 
 <!-- source: ts/app/api/posts/[id]/route.ts#errors -->
 ```ts
-import { defineError } from "next-bridge/server";
+import { defineError } from "next-go-bridge/server";
 
 const ErrLocked = defineError<{ lockedBy: string }>()("POST_LOCKED", 423);
 

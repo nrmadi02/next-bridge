@@ -1,4 +1,4 @@
-import { defineStream } from "next-bridge/server";
+import { defineStream } from "next-go-bridge/server";
 import { z } from "zod";
 
 export const POST = defineStream({

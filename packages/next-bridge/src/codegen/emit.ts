@@ -57,7 +57,7 @@ function emitTypes(operations: Operation[], types: Record<TypeId, TypeDef>): str
     ...(operations.some(({ route }) => route.ts) ? ["TypesOf"] : []),
   ];
   return [
-    header + (imports.length > 0 ? `import type { ${imports.join(", ")} } from "next-bridge/client";\n` : ""),
+    header + (imports.length > 0 ? `import type { ${imports.join(", ")} } from "next-go-bridge/client";\n` : ""),
     // An interface is resolved lazily, so a handler can use a client that includes the handler itself.
     `export interface Api ${print(root, "")}\n`,
     ...declarations.map((declaration) => `${declaration}\n`),
@@ -355,7 +355,7 @@ function emitManifest(operations: Operation[], { basePath, trailingSlash }: Next
     ].join("\n");
   });
 
-  return `${header}import type { Manifest } from "next-bridge/client";
+  return `${header}import type { Manifest } from "next-go-bridge/client";
 import type { Api } from "./types";
 
 export const manifest: Manifest<Api> = {

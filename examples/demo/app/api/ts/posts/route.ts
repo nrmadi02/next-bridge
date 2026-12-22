@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { defineHandler } from "next-bridge/server";
+import { defineHandler } from "next-go-bridge/server";
 import { z } from "zod";
 import { listPosts, type Post, savePost } from "@/lib/posts";
 import { text } from "@/lib/schemas";

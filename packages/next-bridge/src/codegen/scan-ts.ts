@@ -55,7 +55,7 @@ export async function scanTs(root: string, files: string[]): Promise<ScanResult>
   };
 }
 
-const sdkModule = "next-bridge/server";
+const sdkModule = "next-go-bridge/server";
 /** The functions that make an operation, with its kind. */
 const builders = { defineHandler: "json", defineStream: "stream" } as const satisfies Record<string, OperationKind>;
 type Builder = keyof typeof builders;

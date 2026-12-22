@@ -1,4 +1,4 @@
-import { defineHandler, ErrUnauthorized } from "next-bridge/server";
+import { defineHandler, ErrUnauthorized } from "next-go-bridge/server";
 import { z } from "zod";
 
 // The cookie is the user name, without a signature. Never do this in a real app.

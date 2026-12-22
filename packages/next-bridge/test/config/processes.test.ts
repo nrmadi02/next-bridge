@@ -148,7 +148,7 @@ describe("processes", { timeout: 300_000, concurrent: true }, () => {
   });
 
   it("generates again after .next-bridge is deleted", async () => {
-    const root = await createTsApp({ "next.config.mjs": `import { withNextBridge } from "next-bridge/config";\nexport default withNextBridge();` });
+    const root = await createTsApp({ "next.config.mjs": `import { withNextBridge } from "next-go-bridge/config";\nexport default withNextBridge();` });
     const next = loadConfig(root, DEV, { stay: true });
     await until(() => next.output().includes("loaded"), next.output);
     await rm(join(root, ".next-bridge"), { recursive: true });

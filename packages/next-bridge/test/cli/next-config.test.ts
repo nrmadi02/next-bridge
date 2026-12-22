@@ -4,7 +4,7 @@ import { editNextConfig } from "../../src/cli/next-config";
 const edit = (source: string, { typescript = true, goRoutes = true } = {}) =>
   editNextConfig(source, { typescript, goRoutes });
 
-const esm = `import { withNextBridge } from "next-bridge/config";\n`;
+const esm = `import { withNextBridge } from "next-go-bridge/config";\n`;
 
 describe("editNextConfig", () => {
   const cases: [name: string, before: string, after: string][] = [
@@ -19,7 +19,7 @@ const nextConfig: NextConfig = {
 export default nextConfig;
 `,
       `import type { NextConfig } from "next";
-import { withNextBridge } from "next-bridge/config";
+import { withNextBridge } from "next-go-bridge/config";
 
 const nextConfig: NextConfig = {
   /* config options here */
@@ -32,7 +32,7 @@ export default withNextBridge(nextConfig);
     [
       "an object with satisfies",
       `import type { NextConfig } from 'next' // types\n\nexport default {\n\tbasePath: '/docs' // no comma\n} satisfies NextConfig\n`,
-      `import type { NextConfig } from 'next' // types\nimport { withNextBridge } from 'next-bridge/config'\n\nexport default withNextBridge({\n\tbasePath: '/docs', // no comma\n\texperimental: { goRoutes: true }\n} satisfies NextConfig)\n`,
+      `import type { NextConfig } from 'next' // types\nimport { withNextBridge } from 'next-go-bridge/config'\n\nexport default withNextBridge({\n\tbasePath: '/docs', // no comma\n\texperimental: { goRoutes: true }\n} satisfies NextConfig)\n`,
     ],
     [
       "existing experimental options",
@@ -47,12 +47,12 @@ export default withNextBridge(nextConfig);
     [
       "comments above the config",
       `// @ts-check\n\n/** @type {import('next').NextConfig} */\nconst nextConfig = {}\n\nmodule.exports = nextConfig\n`,
-      `// @ts-check\n\nconst { withNextBridge } = require('next-bridge/config')\n\n/** @type {import('next').NextConfig} */\nconst nextConfig = { experimental: { goRoutes: true } }\n\nmodule.exports = withNextBridge(nextConfig)\n`,
+      `// @ts-check\n\nconst { withNextBridge } = require('next-go-bridge/config')\n\n/** @type {import('next').NextConfig} */\nconst nextConfig = { experimental: { goRoutes: true } }\n\nmodule.exports = withNextBridge(nextConfig)\n`,
     ],
     [
       "CommonJS with other modules and Windows line endings",
       `"use strict";\r\nconst path = require("path");\r\n\r\nmodule.exports = {\r\n  distDir: path.join("a", "b"),\r\n};\r\n`,
-      `"use strict";\r\nconst path = require("path");\r\nconst { withNextBridge } = require("next-bridge/config");\r\n\r\nmodule.exports = withNextBridge({\r\n  distDir: path.join("a", "b"),\r\n  experimental: { goRoutes: true },\r\n});\r\n`,
+      `"use strict";\r\nconst path = require("path");\r\nconst { withNextBridge } = require("next-go-bridge/config");\r\n\r\nmodule.exports = withNextBridge({\r\n  distDir: path.join("a", "b"),\r\n  experimental: { goRoutes: true },\r\n});\r\n`,
     ],
     [
       "a config that is already wrapped",
@@ -62,8 +62,8 @@ export default withNextBridge(nextConfig);
     ["a wrapper without a config", `${esm}export default withNextBridge();\n`, `${esm}export default withNextBridge({ experimental: { goRoutes: true } });\n`],
     [
       "another name for the wrapper",
-      `import { withNextBridge as bridge } from "next-bridge/config";\nexport default bridge({ experimental: { goRoutes: true } });\n`,
-      `import { withNextBridge as bridge } from "next-bridge/config";\nexport default bridge({ experimental: { goRoutes: true } });\n`,
+      `import { withNextBridge as bridge } from "next-go-bridge/config";\nexport default bridge({ experimental: { goRoutes: true } });\n`,
+      `import { withNextBridge as bridge } from "next-go-bridge/config";\nexport default bridge({ experimental: { goRoutes: true } });\n`,
     ],
   ];
 
@@ -76,7 +76,7 @@ export default withNextBridge(nextConfig);
   it("puts the require before the export, also if others come after it", () => {
     const after = `const path = require("path");\n`;
     expect(edit(`module.exports = { basePath: "/a" };\n${after}`, { typescript: false, goRoutes: false })).toBe(
-      `const { withNextBridge } = require("next-bridge/config");\n\nmodule.exports = withNextBridge({ basePath: "/a" });\n${after}`,
+      `const { withNextBridge } = require("next-go-bridge/config");\n\nmodule.exports = withNextBridge({ basePath: "/a" });\n${after}`,
     );
   });
 

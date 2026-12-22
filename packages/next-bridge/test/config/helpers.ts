@@ -34,14 +34,14 @@ async function linkModules(root: string): Promise<void> {
   await mkdir(modules);
   const names = (await readdir(join(packageRoot, "node_modules"))).filter((name) => !name.startsWith("."));
   await Promise.all(names.map((name) => symlink(join(packageRoot, "node_modules", name), join(modules, name))));
-  await symlink(installed, join(modules, "next-bridge"));
+  await symlink(installed, join(modules, "next-go-bridge"));
 }
 
-export const tsRoute = (name: string) => `import { defineHandler } from "next-bridge/server";
+export const tsRoute = (name: string) => `import { defineHandler } from "next-go-bridge/server";
 export const GET = defineHandler({ handler: async function ${name}() { return []; } });
 `;
 
-/** An app with one TS route and the given files, where `next-bridge` is installed. */
+/** An app with one TS route and the given files, where `next-go-bridge` is installed. */
 export async function createTsApp(files: Record<string, string> = {}): Promise<string> {
   const root = await temporaryFolder();
   await linkModules(root);
@@ -49,11 +49,11 @@ export async function createTsApp(files: Record<string, string> = {}): Promise<s
   return root;
 }
 
-export const goConfig = `import { withNextBridge } from "next-bridge/config";
+export const goConfig = `import { withNextBridge } from "next-go-bridge/config";
 export default withNextBridge({ experimental: { goRoutes: true } });
 `;
 
-/** A copy of test/fixtures/app, which has Go and TS routes, where `next-bridge` is installed. */
+/** A copy of test/fixtures/app, which has Go and TS routes, where `next-go-bridge` is installed. */
 export async function createGoApp(files: Record<string, string> = {}): Promise<string> {
   const root = await copyApp();
   await linkModules(root);

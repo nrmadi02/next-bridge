@@ -280,7 +280,7 @@ export type DiagnosticCode =
 
 /**
  * Values taken from the resolved Next config. `withNextBridge` has the config object and passes
- * them on. `next-bridge gen` runs without Next, so it calls `loadConfig` from "next/dist/server/config".
+ * them on. `next-go-bridge gen` runs without Next, so it calls `loadConfig` from "next/dist/server/config".
  */
 export type NextOptions = {
   /** "" if not set, otherwise "/docs". */

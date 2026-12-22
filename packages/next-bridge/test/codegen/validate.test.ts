@@ -28,7 +28,7 @@ function ts(file: string, name: string, options: string[] = [], method = "GET"):
   const { routes, diagnostics } = scanTsSource(
     file,
     [
-      `import { defineHandler } from "next-bridge/server";`,
+      `import { defineHandler } from "next-go-bridge/server";`,
       ``,
       `export const ${method} = defineHandler({`,
       ...options,

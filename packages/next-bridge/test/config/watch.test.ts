@@ -299,7 +299,7 @@ func GET(w http.ResponseWriter, r *http.Request) { bridge.Handle(latest)(w, r) }
     const goMod = await readFile(join(root, "go.mod"), "utf8");
     await writeFile(join(root, "go.mod"), goMod.replace(/^require .*$/m, ""));
     await until(() => messages.length > 0);
-    expect(messages[0]).toContain('does not require it. Run "npx next-bridge init" to fix this.');
+    expect(messages[0]).toContain('does not require it. Run "npx next-go-bridge init" to fix this.');
     await writeFile(join(root, "go.mod"), goMod);
     await until(() => messages.length > 1);
     expect(messages[1]).toContain("the errors are fixed");

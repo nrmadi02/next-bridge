@@ -14,7 +14,7 @@ export const launcherFile = ".vscode/next-bridge-driver";
  * stop working for all Go files.
  */
 const launcher = `#!/bin/sh
-# Added by "next-bridge init", and set in the "go.toolsEnvVars" setting. Commit this file.
+# Added by "next-go-bridge init", and set in the "go.toolsEnvVars" setting. Commit this file.
 # It makes the Go language server understand route folders such as [id]. The program for it is part of
 # the Go scanner, which "next dev" compiles. Without it, the language server works as usual.
 app=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)

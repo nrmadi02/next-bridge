@@ -1,4 +1,4 @@
-import { defineHandler } from "next-bridge/server";
+import { defineHandler } from "next-go-bridge/server";
 import { z } from "zod";
 import { ErrLocked, ErrVersionConflict, getPost, type Post, removePost, savePost } from "@/lib/posts";
 import { text, uuid } from "@/lib/schemas";

@@ -13,7 +13,7 @@ importers:
       next:
         specifier: 16.5.3
         version: 16.5.3(@playwright/test@1.66.0)(@types/node@22.20.7)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
-      next-bridge:
+      next-go-bridge:
         specifier: workspace:*
         version: link:../../packages/next-bridge
       react:
@@ -50,7 +50,7 @@ importers:
       next:
         specifier: 16.5.3
         version: 16.5.3(@playwright/test@1.66.0)(@types/node@22.20.7)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
-      next-bridge:
+      next-go-bridge:
         specifier: workspace:*
         version: link:../../packages/next-bridge
       react:

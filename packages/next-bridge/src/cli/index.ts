@@ -3,7 +3,7 @@ import { parseArgs } from "node:util";
 import { gen } from "./gen";
 import { init } from "./init";
 
-const usage = `Usage: next-bridge <command>
+const usage = `Usage: next-go-bridge <command>
 
 Run it in the folder with next.config.
 

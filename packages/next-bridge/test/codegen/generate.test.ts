@@ -91,7 +91,7 @@ describe("generate", { timeout: 120_000 }, () => {
       await mkdir(folder, { recursive: true });
       await writeFile(
         join(folder, "route.ts"),
-        `import { defineHandler } from "next-bridge/server";
+        `import { defineHandler } from "next-go-bridge/server";
          import { z } from "zod";
          export const GET = defineHandler({ params: ${schema}, handler: async function read() {} });`,
       );

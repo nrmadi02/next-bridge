@@ -46,7 +46,7 @@ async function createApp(files: Record<string, string> = {}): Promise<string> {
   await symlink(join(packageRoot, "node_modules"), join(root, "node_modules"));
   const all = {
     "package.json": "{}",
-    "app/api/post/route.ts": `import { defineHandler } from "next-bridge/server";
+    "app/api/post/route.ts": `import { defineHandler } from "next-go-bridge/server";
 export const GET = defineHandler({ handler: async function list() { return []; } });
 `,
     ...files,
@@ -158,7 +158,7 @@ describe("gen", { timeout: 120_000 }, () => {
   it("compiles the scanner once, and succeeds with warnings", async () => {
     const root = await copyApp();
     await mkdir(join(root, "node_modules"));
-    await symlink(packageRoot, join(root, "node_modules/next-bridge"));
+    await symlink(packageRoot, join(root, "node_modules/next-go-bridge"));
     await edit(root, "internal/blog/blog.go", "Total int ", "Total int64 ");
     const cache = join(root, ".next-bridge/cache");
     const first = await cli(root);
@@ -209,7 +209,7 @@ describe("command line", () => {
     const file = join(dist, "cli/index.js");
     expect((await readFile(file, "utf8")).split("\n")[0]).toBe("#!/usr/bin/env node");
     const { stdout } = await promisify(execFile)(file, ["--help"]);
-    expect(stdout).toMatch(/^Usage: next-bridge <command>\n/);
+    expect(stdout).toMatch(/^Usage: next-go-bridge <command>\n/);
   });
 
   it.each([
@@ -221,7 +221,7 @@ describe("command line", () => {
     const { code, stdout, stderr } = await cli(packageRoot, args);
     expect({ code, stdout }).toEqual({ code: 1, stdout: "" });
     expect(stderr).toContain(`next-bridge: ${message}`);
-    expect(stderr).toContain("Usage: next-bridge <command>");
+    expect(stderr).toContain("Usage: next-go-bridge <command>");
   });
 });
 

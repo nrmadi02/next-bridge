@@ -291,9 +291,9 @@ async function testApp(name, tarball) {
     if (git("status", "--porcelain")) commit();
 
     emptyModuleCache();
-    await run("init", bin("next-bridge"), ["init"]);
+    await run("init", bin("next-go-bridge"), ["init"]);
     commit();
-    await run("init again", bin("next-bridge"), ["init"]);
+    await run("init again", bin("next-go-bridge"), ["init"]);
     assertUnchanged("The second init");
 
     cpSync(join(here, "template"), app, { recursive: true });
@@ -325,7 +325,7 @@ async function testApp(name, tarball) {
       await run("tsc after it was changed back", bin("tsc"), ["--noEmit"]);
     });
     assertUnchanged("Building and running the app");
-    await run("init at the end", bin("next-bridge"), ["init"]);
+    await run("init at the end", bin("next-go-bridge"), ["init"]);
     assertUnchanged("The last init");
 
     assert.ok(proxy.requests.length > 0, "no Go module was downloaded, so the module cache was not empty");
@@ -362,7 +362,7 @@ try {
     if (status !== 0) throw new Error(`pnpm ${args[0]} failed:\n${stdout}${stderr}`);
   }
   const { version } = JSON.parse(readFileSync(join(repo, "packages/next-bridge/package.json"), "utf8"));
-  const tarball = join(temporary, `next-bridge-${version}.tgz`);
+  const tarball = join(temporary, `next-go-bridge-${version}.tgz`);
 
   const names = selected.length > 0 ? [...new Set(selected)] : Object.keys(PACKAGE_MANAGERS);
   const results = await Promise.allSettled(names.map((name) => testApp(name, tarball)));

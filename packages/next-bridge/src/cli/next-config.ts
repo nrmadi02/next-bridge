@@ -2,7 +2,7 @@ import { parse } from "@babel/parser";
 import * as t from "@babel/types";
 import { type Edit, append, applyEdits, eolOf, findProperty } from "./edit";
 
-const module = "next-bridge/config";
+const module = "next-go-bridge/config";
 const wrapper = "withNextBridge";
 
 export type NextConfigOptions = {

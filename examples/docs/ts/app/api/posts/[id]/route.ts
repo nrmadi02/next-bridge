@@ -1,8 +1,8 @@
 // #region errors
-import { defineError } from "next-bridge/server";
+import { defineError } from "next-go-bridge/server";
 // #endregion
 // #region quick-start
-import { defineHandler } from "next-bridge/server";
+import { defineHandler } from "next-go-bridge/server";
 import { z } from "zod";
 
 export const GET = defineHandler({

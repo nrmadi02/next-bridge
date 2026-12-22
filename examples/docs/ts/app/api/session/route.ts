@@ -1,6 +1,6 @@
 import { z } from "zod";
 // #region current
-import { defineHandler, ErrUnauthorized } from "next-bridge/server";
+import { defineHandler, ErrUnauthorized } from "next-go-bridge/server";
 
 export const GET = defineHandler({
   handler: async function current({ request }) {

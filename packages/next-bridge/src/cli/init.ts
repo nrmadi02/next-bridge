@@ -27,9 +27,9 @@ export async function init(root: string): Promise<boolean> {
     );
   }
   const parents = foldersAbove(root);
-  if (![root, ...allAbove(root)].some((folder) => existsSync(join(folder, "node_modules/next-bridge/package.json")))) {
+  if (![root, ...allAbove(root)].some((folder) => existsSync(join(folder, "node_modules/next-go-bridge/package.json")))) {
     // npx can run a copy that is not installed, but next.config and lib import it.
-    throw new Error(`next-bridge: the next-bridge package is not installed in ${root}. Install it, then try again.`);
+    throw new Error(`next-bridge: the next-go-bridge package is not installed in ${root}. Install it, then try again.`);
   }
   const [configFolder] = [root, ...allAbove(root)].filter(findConfig);
   if (configFolder && configFolder !== root) {
@@ -61,7 +61,7 @@ export async function init(root: string): Promise<boolean> {
     if (!result) {
       notes.push(
         "Go is not installed, so go.mod, experimental.goRoutes, and the editor support for Go were skipped. " +
-          'To write routes in Go, install it from https://go.dev/dl and run "npx next-bridge init" again.',
+          'To write routes in Go, install it from https://go.dev/dl and run "npx next-go-bridge init" again.',
       );
       return undefined;
     }
@@ -87,8 +87,8 @@ export async function init(root: string): Promise<boolean> {
 
   const up = source ? "../../" : "../";
   for (const [name, factory, module] of [
-    ["client", "createClient", "next-bridge/client"],
-    ["server", "createServerClient", "next-bridge/client/server"],
+    ["client", "createClient", "next-go-bridge/client"],
+    ["server", "createServerClient", "next-go-bridge/client/server"],
   ] as const) {
     const path = `${source}lib/api.${name}`;
     const content = `import { ${factory} } from "${module}";
@@ -134,7 +134,7 @@ export const api = ${factory}(manifest);
   for (const note of new Set(notes)) console.log(`\nNote: ${note}`);
   for (const problem of new Set(problems)) console.error(`\n${problem}`);
   if (problems.length > 0) {
-    console.error('\nnext-bridge: the setup is not complete. Fix the problem above, then run "npx next-bridge init" again.');
+    console.error('\nnext-bridge: the setup is not complete. Fix the problem above, then run "npx next-go-bridge init" again.');
     return false;
   }
   if (!generated) return false;
@@ -179,7 +179,7 @@ async function setUpNextConfig(root: string, goRoutes: boolean, changed: string[
   const source = (await read(file))!;
   const result = editNextConfig(source, { typescript: /\.m?ts$/.test(name), goRoutes });
   if (result === undefined) {
-    const isWrapped = source.includes("next-bridge/config");
+    const isWrapped = source.includes("next-go-bridge/config");
     notes.push(
       [
         `${name} was not changed, because it does not simply export an object. Make this change yourself:`,
@@ -188,7 +188,7 @@ async function setUpNextConfig(root: string, goRoutes: boolean, changed: string[
           : [
               "",
               "  // At the top, or with require() in a CommonJS file:",
-              '  import { withNextBridge } from "next-bridge/config";',
+              '  import { withNextBridge } from "next-go-bridge/config";',
               "",
               "  // Around what the file exports now. It must be the outermost wrapper:",
               "  export default withNextBridge(/* what the file exports now */);",

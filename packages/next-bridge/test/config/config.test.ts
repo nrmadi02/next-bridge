@@ -26,7 +26,7 @@ afterAll(async () => {
   await Promise.all([removePackage(), removeTemporaryFolders()]);
 });
 
-const esm = `import { withNextBridge } from "next-bridge/config";\n`;
+const esm = `import { withNextBridge } from "next-go-bridge/config";\n`;
 
 describe("next.config", { timeout: 60_000, concurrent: true }, () => {
   const cases: [name: string, files: Record<string, string>][] = [
@@ -40,7 +40,7 @@ describe("next.config", { timeout: 60_000, concurrent: true }, () => {
     ],
     [
       "CommonJS .js",
-      { "next.config.js": `const { withNextBridge } = require("next-bridge/config");\nmodule.exports = withNextBridge({ basePath: "/docs" });` },
+      { "next.config.js": `const { withNextBridge } = require("next-go-bridge/config");\nmodule.exports = withNextBridge({ basePath: "/docs" });` },
     ],
     [
       ".ts, which Next compiles to CommonJS",
@@ -74,7 +74,7 @@ describe("next.config", { timeout: 60_000, concurrent: true }, () => {
   it("has types that match those of Next", async () => {
     const root = await createTsApp({
       "next.config.ts": `import type { NextConfig } from "next";
-import { withNextBridge } from "next-bridge/config";
+import { withNextBridge } from "next-go-bridge/config";
 const config: NextConfig = { basePath: "/docs" };
 export default withNextBridge(config);
 withNextBridge();
@@ -111,8 +111,8 @@ withNextBridge(() => ({ basePath: 1 }));
   );
 });
 
-describe("next-bridge gen", { timeout: 60_000, concurrent: true }, () => {
-  const gen = (root: string) => start([join(root, "node_modules/next-bridge/dist/cli/index.js"), "gen"], root);
+describe("next-go-bridge gen", { timeout: 60_000, concurrent: true }, () => {
+  const gen = (root: string) => start([join(root, "node_modules/next-go-bridge/dist/cli/index.js"), "gen"], root);
 
   it("generates by itself, with the options of the wrapped config", async () => {
     const config = `${esm}export default withNextBridge(async () => ({ basePath: "/docs", trailingSlash: true }));`;
@@ -184,7 +184,7 @@ if (process.send) {
   process.disconnect();
 }
 `,
-      "wrapped.mjs": `import { withNextBridge } from "next-bridge/config";
+      "wrapped.mjs": `import { withNextBridge } from "next-go-bridge/config";
 export default withNextBridge({ experimental: { goRoutes: true } });`,
     });
     // The current folder is the root, because next.config does not call withNextBridge itself.
@@ -204,7 +204,7 @@ export default withNextBridge({ experimental: { goRoutes: true } });`,
   it("downloads the Go modules if the module cache is empty", async () => {
     const root = await createGoApp();
     // The real SDK, which has dependencies.
-    await edit(root, "go.mod", "../go-sdk", "./node_modules/next-bridge/go");
+    await edit(root, "go.mod", "../go-sdk", "./node_modules/next-go-bridge/go");
     await rm(join(root, "app/api"), { recursive: true });
     await write(root, {
       "app/api/hello/[id]/route.go": `package route

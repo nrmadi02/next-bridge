@@ -14,9 +14,9 @@ const step = (promise) =>
   });
 
 try {
-  // For tsc. The servers generate the code themselves. This is `next-bridge gen`, but pnpm only links
+  // For tsc. The servers generate the code themselves. This is `next-go-bridge gen`, but pnpm only links
   // that command if the package was built before the installation.
-  await run("gen", "node", ["node_modules/next-bridge/dist/cli/index.js", "gen"]);
+  await run("gen", "node", ["node_modules/next-go-bridge/dist/cli/index.js", "gen"]);
   const typecheck = step(run("tsc", "tsc", ["--noEmit"]));
   const [dev, prod, cached] = await Promise.all([startServer("dev"), startServer("prod"), startServer("cached")]);
   const env = { DEMO_DEV_URL: dev, DEMO_PROD_URL: prod, DEMO_CACHED_URL: cached };

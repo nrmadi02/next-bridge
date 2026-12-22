@@ -1,4 +1,4 @@
-import { defineHandler } from "next-bridge/server";
+import { defineHandler } from "next-go-bridge/server";
 
 export const POST = defineHandler({
   handler: function send({ res }) {

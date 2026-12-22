@@ -26,7 +26,7 @@ export async function removeTemporaryFolders(): Promise<void> {
   await Promise.all(folders.splice(0).map((folder) => rm(folder, { recursive: true, force: true })));
 }
 
-/** A copy of test/fixtures/app, where `next-bridge` resolves to the source in src/. */
+/** A copy of test/fixtures/app, where `next-go-bridge` resolves to the source in src/. */
 export async function copyApp(): Promise<string> {
   const folder = await temporaryFolder();
   const root = join(folder, "app");
@@ -54,8 +54,8 @@ export async function writeTsconfig(root: string, options: Record<string, unknow
     noEmit: true,
     paths: {
       "@/*": ["./*"],
-      "next-bridge/client/server": [join(packageRoot, "src/client/server.ts")],
-      "next-bridge/*": [join(packageRoot, "src/*/index.ts")],
+      "next-go-bridge/client/server": [join(packageRoot, "src/client/server.ts")],
+      "next-go-bridge/*": [join(packageRoot, "src/*/index.ts")],
     },
     ...options,
   };

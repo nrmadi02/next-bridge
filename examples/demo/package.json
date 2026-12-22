@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "gen": "node node_modules/next-bridge/dist/cli/index.js gen",
+    "gen": "node node_modules/next-go-bridge/dist/cli/index.js gen",
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
@@ -12,7 +12,7 @@
   },
   "dependencies": {
     "next": "16.5.3",
-    "next-bridge": "workspace:*",
+    "next-go-bridge": "workspace:*",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "zod": "4.6.7"

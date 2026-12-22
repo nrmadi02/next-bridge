@@ -40,8 +40,8 @@ The types come from your handlers. Both languages follow the same contract, so y
 Run this in your Next.js app:
 
 ```bash
-npm install next-bridge@alpha
-npx next-bridge init
+npm install next-go-bridge@alpha
+npx next-go-bridge init
 ```
 
 `init` sets up your config files, and creates `lib/api.client.ts` and `lib/api.server.ts`. You can run it again at any time. If your app has a `src` folder, put `src/` in front of the paths below.
@@ -81,7 +81,7 @@ Or the same route in TypeScript, in `app/api/posts/[id]/route.ts`, here with Zod
 
 <!-- source: ts/app/api/posts/[id]/route.ts#quick-start -->
 ```ts
-import { defineHandler } from "next-bridge/server";
+import { defineHandler } from "next-go-bridge/server";
 import { z } from "zod";
 
 export const GET = defineHandler({
@@ -164,7 +164,7 @@ for await (const chunk of api.chat.send.stream({ body: { prompt: "Tell me a stor
 ## How it works
 
 1. next-bridge reads your route files. A small Go program reads the types in `route.go`, and `route.ts` is parsed without running it.
-2. It writes types and a manifest to `.next-bridge/generated`. This happens in `next dev`, in `next build`, and when you run `npx next-bridge gen`.
+2. It writes types and a manifest to `.next-bridge/generated`. This happens in `next dev`, in `next build`, and when you run `npx next-go-bridge gen`.
 3. `api` uses the manifest to send a normal HTTP request, and turns the response into data or a typed error.
 
 The Go SDK is part of the npm package. `init` points `go.mod` to it, so both always have the same version.

@@ -1,6 +1,6 @@
 import { once } from "node:events";
 import { setTimeout as sleep } from "node:timers/promises";
-import { defineStream } from "next-bridge/server";
+import { defineStream } from "next-go-bridge/server";
 import { z } from "zod";
 import { text } from "@/lib/schemas";
 

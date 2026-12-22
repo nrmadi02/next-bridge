@@ -7,7 +7,7 @@ import {
   ErrNotFound,
   ErrTooManyRequests,
   ErrUnauthorized,
-} from "next-bridge/server";
+} from "next-go-bridge/server";
 import { z } from "zod";
 
 const ErrStock = defineError<{ available: number; warehouses: string[] }>()("OUT_OF_STOCK", 409);

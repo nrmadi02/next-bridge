@@ -79,9 +79,9 @@ afterAll(async () => {
 
 /** Installs a copy of the SDK as pnpm does: a real folder, and a symlink in node_modules. */
 async function install(root: string, store: string): Promise<void> {
-  const target = join(root, "node_modules/.pnpm", store, "node_modules/next-bridge");
+  const target = join(root, "node_modules/.pnpm", store, "node_modules/next-go-bridge");
   await cp(join(packageRoot, "go"), join(target, "go"), { recursive: true });
-  const link = join(root, "node_modules/next-bridge");
+  const link = join(root, "node_modules/next-go-bridge");
   await rm(link, { force: true });
   await symlink(target, link);
 }
@@ -93,14 +93,14 @@ async function write(file: string, content: string): Promise<void> {
 
 async function createApp(route = sdkRoute): Promise<string> {
   const root = await temporaryFolder();
-  await install(root, "next-bridge@1");
+  await install(root, "next-go-bridge@1");
   await write(join(root, "package.json"), JSON.stringify({ name: "@acme/my app" }));
   await write(join(root, "app/api/post/[id]/route.go"), route);
   return root;
 }
 
 const goMod = (root: string) => readFile(join(root, "go.mod"), "utf8");
-const pnpmPath = (version: number) => `./node_modules/.pnpm/next-bridge@${version}/node_modules/next-bridge/go`;
+const pnpmPath = (version: number) => `./node_modules/.pnpm/next-go-bridge@${version}/node_modules/next-go-bridge/go`;
 
 async function compile(root: string): Promise<void> {
   await run("go", ["build", "-mod=readonly", "-o", join(await temporaryFolder(), "out"), "route.go"], {
@@ -238,7 +238,7 @@ replace example.com/local v1.2.3 => ./local
     const repo = join(outside, "repo");
     const root = join(repo, "apps/web");
     await write(join(root, "app/api/post/[id]/route.go"), sdkRoute);
-    await install(repo, "next-bridge@1");
+    await install(repo, "next-go-bridge@1");
 
     expect((await setUpGoModule({ root }))?.changed).toEqual([join(root, "go.mod")]);
     expect(await goMod(root)).toContain(`=> ../../${pnpmPath(1).slice(2)}\n`);
@@ -260,7 +260,7 @@ replace example.com/local v1.2.3 => ./local
     vi.stubEnv("GOMODCACHE", await temporaryFolder());
     vi.stubEnv("GOPROXY", "off");
     await expect(setUpGoModule({ root })).rejects.toThrow(
-      new RegExp(`dependencies of the Go SDK to ${join(root, "go.mod")}[^]*GOPROXY=off[^]*npx next-bridge init`),
+      new RegExp(`dependencies of the Go SDK to ${join(root, "go.mod")}[^]*GOPROXY=off[^]*npx next-go-bridge init`),
     );
     // Nothing is left half done.
     expect(existsSync(join(root, "go.mod"))).toBe(false);
@@ -285,7 +285,7 @@ replace example.com/local v1.2.3 => ./local
     const root = await temporaryFolder();
     await expect(setUpGoModule({ root })).rejects.toThrow(`not installed in ${root}`);
 
-    await install(root, "next-bridge@1");
+    await install(root, "next-go-bridge@1");
     const app = join(root, "app-folder");
     await mkdir(app);
     await expect(setUpGoModule({ root: app, turbopackRoot: app })).rejects.toThrow("Set turbopack.root in next.config");
@@ -299,7 +299,7 @@ describe("syncGoModule", { timeout: 60_000 }, () => {
     const root = await createApp();
     await setUpGoModule({ root });
     await rm(join(root, "node_modules/.pnpm"), { recursive: true });
-    await install(root, "next-bridge@2");
+    await install(root, "next-go-bridge@2");
     const moved = join(root, pnpmPath(2));
     // An update of the package that needs another module. The scanner uses it, so it is available.
     await run("go", ["-C", moved, "mod", "edit", "-require=golang.org/x/sync@v0.25.0"]);
@@ -326,7 +326,7 @@ describe("syncGoModule", { timeout: 60_000 }, () => {
     const root = await createApp();
     await setUpGoModule({ root });
     const correct = await goMod(root);
-    const paths = ["./node_modules/next-bridge/go", join(root, pnpmPath(1))];
+    const paths = ["./node_modules/next-go-bridge/go", join(root, pnpmPath(1))];
     for (const replace of [...paths.map((path) => `${SDK}=${path}`), `${SDK}@v0.0.0=${paths[0]}`]) {
       await run("go", ["-C", root, "mod", "edit", `-dropreplace=${SDK}`, `-replace=${replace}`]);
       await syncGoModule({ root, download: false });
@@ -391,7 +391,7 @@ describe("syncGoModule", { timeout: 60_000 }, () => {
     const root = await createApp();
     await setUpGoModule({ root });
     await rm(join(root, "node_modules/.pnpm"), { recursive: true });
-    await install(root, "next-bridge@2");
+    await install(root, "next-go-bridge@2");
     await writeFile(join(root, "go.sum"), "");
     await Promise.all(Array.from({ length: 8 }, () => syncGoModule({ root, download: true })));
     expect(await goMod(root)).toContain(`=> ${pnpmPath(2)}\n`);
@@ -419,7 +419,7 @@ describe("syncGoModule", { timeout: 60_000 }, () => {
     const root = await createApp();
     const route = "app/api/post/[id]/route.go";
     await expect(syncGoModule({ root, download: false })).rejects.toThrow(
-      `${route} imports the Go SDK, but there is no go.mod for it. Run "npx next-bridge init"`,
+      `${route} imports the Go SDK, but there is no go.mod for it. Run "npx next-go-bridge init"`,
     );
     await write(join(root, "go.mod"), "module example.com/a\n\ngo 1.26.0\n");
     await expect(syncGoModule({ root, download: false })).rejects.toThrow(`${join(root, "go.mod")} does not require it`);
@@ -437,9 +437,9 @@ describe("with real package managers", { timeout: 60_000 }, () => {
   async function pack(version: string): Promise<string> {
     const folder = await temporaryFolder();
     await cp(join(packageRoot, "go"), join(folder, "go"), { recursive: true });
-    await write(join(folder, "package.json"), JSON.stringify({ name: "next-bridge", version, files: ["go"] }));
+    await write(join(folder, "package.json"), JSON.stringify({ name: "next-go-bridge", version, files: ["go"] }));
     await run("npm", ["pack", "--offline"], { cwd: folder });
-    return join(folder, `next-bridge-${version}.tgz`);
+    return join(folder, `next-go-bridge-${version}.tgz`);
   }
 
   it.each([
@@ -459,10 +459,10 @@ describe("with real package managers", { timeout: 60_000 }, () => {
     const { changed } = await syncGoModule({ root, download: true });
     await compile(root);
     if (command === "npm") {
-      expect(first).toContain(`${SDK} => ./node_modules/next-bridge/go\n`);
+      expect(first).toContain(`${SDK} => ./node_modules/next-go-bridge/go\n`);
       expect(changed).toEqual([]);
     } else {
-      expect(first).toMatch(/ => \.\/node_modules\/\.pnpm\/\S+\/node_modules\/next-bridge\/go\n/);
+      expect(first).toMatch(/ => \.\/node_modules\/\.pnpm\/\S+\/node_modules\/next-go-bridge\/go\n/);
       expect(changed).toEqual([join(root, "go.mod")]);
     }
   });

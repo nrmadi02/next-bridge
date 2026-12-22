@@ -136,7 +136,7 @@ Set the address only if the app does not listen on `127.0.0.1`:
 
 <!-- source: shared/lib/api.other.ts -->
 ```ts
-import { createServerClient } from "next-bridge/client/server";
+import { createServerClient } from "next-go-bridge/client/server";
 import { manifest } from "../.next-bridge/generated/manifest.server";
 
 export const api = createServerClient(manifest, { baseUrl: "https://internal.example.com" });

@@ -50,7 +50,7 @@ function prepare(
   if (started.get(key)?.done) return config;
   return (async () => {
     const resolved = await config;
-    // `next-bridge gen` generates by itself.
+    // `next-go-bridge gen` generates by itself.
     const { isLoadedByGen } = await import("../cli/gen");
     if (isLoadedByGen()) return resolved;
 

@@ -1,5 +1,5 @@
 {
-  "name": "next-bridge",
+  "name": "next-go-bridge",
   "version": "0.0.0",
   "description": "Call Next.js Route Handlers written in Go or TypeScript as typed functions.",
   "license": "MIT",
@@ -15,7 +15,7 @@
     "node": ">=22.12.0"
   },
   "bin": {
-    "next-bridge": "./dist/cli/index.js"
+    "next-go-bridge": "./dist/cli/index.js"
   },
   "exports": {
     "./server": {

@@ -7,7 +7,7 @@ import { findRouteFiles, scanTs, scanTsSource } from "../../src/codegen/scan-ts"
 
 const fixtures = join(import.meta.dirname, "../fixtures/ir");
 const file = "app/api/post/route.ts";
-const sdk = `import { defineHandler } from "next-bridge/server";`;
+const sdk = `import { defineHandler } from "next-go-bridge/server";`;
 
 /** Scans lines of code that follow the SDK import, so the first one is line 2. */
 const scan = (...lines: string[]) => scanTsSource(file, [sdk, ...lines].join("\n"));
@@ -54,11 +54,11 @@ describe("fixtures", () => {
 
 describe("recognizing the SDK", () => {
   it.each([
-    ["a named import", `import { defineHandler } from "next-bridge/server";`, "defineHandler"],
-    ["an alias", `import { defineHandler as h } from "next-bridge/server";`, "h"],
-    ["a string name", `import { "defineHandler" as h } from "next-bridge/server";`, "h"],
-    ["a namespace import", `import * as bridge from "next-bridge/server";`, "bridge.defineHandler"],
-    ["a computed member", `import * as bridge from "next-bridge/server";`, `bridge["defineHandler"]`],
+    ["a named import", `import { defineHandler } from "next-go-bridge/server";`, "defineHandler"],
+    ["an alias", `import { defineHandler as h } from "next-go-bridge/server";`, "h"],
+    ["a string name", `import { "defineHandler" as h } from "next-go-bridge/server";`, "h"],
+    ["a namespace import", `import * as bridge from "next-go-bridge/server";`, "bridge.defineHandler"],
+    ["a computed member", `import * as bridge from "next-go-bridge/server";`, `bridge["defineHandler"]`],
   ])("supports %s", (_, line, builder) => {
     const result = scanTsSource(file, `${line}\nexport const GET = ${builder}({ handler: function list() {} });`);
     expect(result.diagnostics).toEqual([]);
@@ -67,11 +67,11 @@ describe("recognizing the SDK", () => {
 
   it.each([
     ["a handler without the SDK", `export async function GET() { return new Response(); }`],
-    ["a file that only mentions the SDK", `// next-bridge/server\nexport const GET = defineHandler({});`],
-    ["the same name from another package", `import { defineHandler } from "other"; // next-bridge/server\nexport const GET = defineHandler({});`],
-    ["other SDK imports", `import { defineError } from "next-bridge/server";\nconst E = defineError("A", 409);\nexport function GET() { throw E.new(); }`],
-    ["a type-only import", `import type { defineHandler } from "next-bridge/server";\nexport const GET = make<typeof defineHandler>();`],
-    ["a type-only specifier", `import { type defineHandler } from "next-bridge/server";\nexport const GET: typeof defineHandler = make();`],
+    ["a file that only mentions the SDK", `// next-go-bridge/server\nexport const GET = defineHandler({});`],
+    ["the same name from another package", `import { defineHandler } from "other"; // next-go-bridge/server\nexport const GET = defineHandler({});`],
+    ["other SDK imports", `import { defineError } from "next-go-bridge/server";\nconst E = defineError("A", 409);\nexport function GET() { throw E.new(); }`],
+    ["a type-only import", `import type { defineHandler } from "next-go-bridge/server";\nexport const GET = make<typeof defineHandler>();`],
+    ["a type-only specifier", `import { type defineHandler } from "next-go-bridge/server";\nexport const GET: typeof defineHandler = make();`],
     ["a syntax error in a file without the SDK", `export const GET = (`],
   ])("skips %s", (_, code) => {
     expect(scanTsSource(file, code)).toEqual(nothing);
@@ -273,9 +273,9 @@ describe("invalid-handler", () => {
   });
 
   it("reports use through a namespace import", () => {
-    const code = `import * as b from "next-bridge/server";\nexport const GET = wrap(b.defineHandler({}));`;
+    const code = `import * as b from "next-go-bridge/server";\nexport const GET = wrap(b.defineHandler({}));`;
     expect(scanTsSource(file, code).diagnostics).toMatchObject([{ code: "invalid-handler", line: 2 }]);
-    const other = `import * as b from "next-bridge/server";\nexport const GET = wrap(b.defineError("A", 409));`;
+    const other = `import * as b from "next-go-bridge/server";\nexport const GET = wrap(b.defineError("A", 409));`;
     expect(scanTsSource(file, other)).toEqual(nothing);
   });
 
@@ -319,16 +319,16 @@ describe("invalid-source", () => {
 });
 
 describe("defineStream", () => {
-  const sdk = `import { defineHandler, defineStream } from "next-bridge/server";`;
+  const sdk = `import { defineHandler, defineStream } from "next-go-bridge/server";`;
   const scan = (...lines: string[]) => scanTsSource(file, [sdk, ...lines].join("\n"));
   const generator = `async function* chat() { yield 1; }`;
 
   it.each([
-    ["a named import", `import { defineStream } from "next-bridge/server";`, "defineStream"],
-    ["an alias", `import { defineStream as s } from "next-bridge/server";`, "s"],
-    ["an alias with the name of the other builder", `import { defineStream as defineHandler } from "next-bridge/server";`, "defineHandler"],
-    ["a namespace import", `import * as bridge from "next-bridge/server";`, "bridge.defineStream"],
-    ["a computed member", `import * as bridge from "next-bridge/server";`, `bridge["defineStream"]`],
+    ["a named import", `import { defineStream } from "next-go-bridge/server";`, "defineStream"],
+    ["an alias", `import { defineStream as s } from "next-go-bridge/server";`, "s"],
+    ["an alias with the name of the other builder", `import { defineStream as defineHandler } from "next-go-bridge/server";`, "defineHandler"],
+    ["a namespace import", `import * as bridge from "next-go-bridge/server";`, "bridge.defineStream"],
+    ["a computed member", `import * as bridge from "next-go-bridge/server";`, `bridge["defineStream"]`],
   ])("supports %s", (_, line, builder) => {
     const result = scanTsSource(file, `${line}\nexport const POST = ${builder}({ body: b, handler: ${generator} });`);
     expect(result.diagnostics).toEqual([]);

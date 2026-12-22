@@ -26,7 +26,7 @@ Middleware, OpenAPI, WebSockets, and the Pages Router are not planned for versio
 
 - Go routes are experimental in Next.js. They can change in any release, and only work with Turbopack.
 - `route.js` and custom `pageExtensions` are not supported.
-- `next-bridge` needs Next.js 16.5 or later, before 17.
+- `next-go-bridge` needs Next.js 16.5 or later, before 17.
 
 ## Names and types
 
@@ -59,7 +59,7 @@ Middleware, OpenAPI, WebSockets, and the Pages Router are not planned for versio
 
 - `go mod tidy` fails in an app with a folder such as `[id]`, because that is not a valid Go import path. Use `go get`. `go vet ./...` and `go list ./...` fail too.
 - With Cache Components, which `create-next-app` 16.5.3 turns on, a call in a Server Component must be inside [`<Suspense>`](calling-routes.md#suspense).
-- In a new clone, run `npx next typegen` before `npx tsc --noEmit`. It also generates the types of next-bridge. `npx next-bridge gen` alone does not create the types of Next.js, such as `LayoutProps`.
+- In a new clone, run `npx next typegen` before `npx tsc --noEmit`. It also generates the types of next-bridge. `npx next-go-bridge gen` alone does not create the types of Next.js, such as `LayoutProps`.
 - `next dev` and `next build` use the same folder, `.next-bridge/generated`. If their `basePath` differs, a build changes the URLs of a running `next dev`, until you save a route.
 - Next.js does not support a Go `replace` that points outside `turbopack.root`, or a `go.work` file.
 - If two apps share one `go.mod`, but pnpm gives them different copies of next-bridge, each changes the path in `go.mod` to its own copy.
@@ -75,5 +75,5 @@ Middleware, OpenAPI, WebSockets, and the Pages Router are not planned for versio
 ## Editor
 
 - In one editor window, the support for Go works for one app.
-- If the editor was open before the first `next-bridge init` or `next dev`, restart the Go language server.
+- If the editor was open before the first `next-go-bridge init` or `next dev`, restart the Go language server.
 - The editor support does not work on Windows.

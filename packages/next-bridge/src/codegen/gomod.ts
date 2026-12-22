@@ -84,7 +84,7 @@ async function restoreOnError(files: string[], action: () => Promise<void>): Pro
 }
 
 /**
- * For `next dev`, `next build` and `next-bridge gen`: checks the Go version and points go.mod to the installed package,
+ * For `next dev`, `next build` and `next-go-bridge gen`: checks the Go version and points go.mod to the installed package,
  * whose location changes with pnpm. `download` also fetches the Go modules, because Next does not.
  * Does nothing, and does not need Go, if the app has no route.go.
  */
@@ -115,7 +115,7 @@ export async function syncGoModule({
         ? "there is no go.mod for it"
         : !requiresSdk(await readGoMod(module)) && `${join(module, "go.mod")} does not require it`;
       if (problem) {
-        throw new Error(`next-bridge: ${route} imports the Go SDK, but ${problem}. Run "npx next-bridge init" to fix this.`);
+        throw new Error(`next-bridge: ${route} imports the Go SDK, but ${problem}. Run "npx next-go-bridge init" to fix this.`);
       }
     }
     if (module) modules.add(module);
@@ -183,9 +183,9 @@ export function checkGoVersion(version: string): string[] {
 async function locate({ root, turbopackRoot }: GoModOptions) {
   root = await realpath(root);
   // Not the location of this file: npx can run a copy that is not installed in the app.
-  const installed = findInstalled(root, "next-bridge/go");
+  const installed = findInstalled(root, "next-go-bridge/go");
   if (!installed) {
-    throw new Error(`next-bridge: the next-bridge package is not installed in ${root}. Install it, then try again.`);
+    throw new Error(`next-bridge: the next-go-bridge package is not installed in ${root}. Install it, then try again.`);
   }
   const sdk = await realpath(installed);
 
@@ -319,7 +319,7 @@ function sdkEdits(goMod: GoMod, module: string, sdk: string): string[] {
   const replaces = (goMod.Replace ?? []).filter(({ Old }) => Old.Path === SDK);
 
   // Only a path to an installed package is ours. Another one was chosen by the user.
-  const custom = replaces.filter(({ New }) => New.Version || !/(^|[\\/])node_modules[\\/]next-bridge[\\/]go[\\/]?$/.test(New.Path));
+  const custom = replaces.filter(({ New }) => New.Version || !/(^|[\\/])node_modules[\\/]next-go-bridge[\\/]go[\\/]?$/.test(New.Path));
   if (custom.length > 0) {
     for (const { New } of custom) {
       if (New.Version || existsSync(join(resolve(module, New.Path), "go.mod"))) continue;
@@ -360,7 +360,7 @@ async function isComplete(module: string): Promise<boolean> {
  */
 async function getDependencies(module: string): Promise<void> {
   const problem = `could not add the dependencies of the Go SDK to ${join(module, "go.mod")}`;
-  const fix = 'Fix the problem above. If a download failed, check the network connection and GOPROXY. Then run "npx next-bridge init".';
+  const fix = 'Fix the problem above. If a download failed, check the network connection and GOPROXY. Then run "npx next-go-bridge init".';
   const list = (format: string, target: string) => go(module, ["list", "-m", "-mod=mod", "-f", format, target], problem, fix);
 
   const { Require } = await readGoMod(module, (await list("{{.GoMod}}", SDK)).trim());

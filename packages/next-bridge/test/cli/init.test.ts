@@ -34,7 +34,7 @@ afterAll(async () => {
 });
 
 async function init(root: string, env: Record<string, string> = {}): Promise<{ code: number | null; output: string }> {
-  const cli = start([join(root, "node_modules/next-bridge/dist/cli/index.js"), "init"], root, { ...goEnv, ...env });
+  const cli = start([join(root, "node_modules/next-go-bridge/dist/cli/index.js"), "init"], root, { ...goEnv, ...env });
   const code = await exited(cli);
   return { code, output: cli.output() };
 }
@@ -109,7 +109,7 @@ func GET(w http.ResponseWriter, r *http.Request) { _ = ParamValues(r, "id") }
 `;
 const route = "app/api/user/[id]/route.go";
 
-describe("next-bridge init", { timeout: 120_000, concurrent: true }, () => {
+describe("next-go-bridge init", { timeout: 120_000, concurrent: true }, () => {
   it("sets up an app, and changes nothing the second time", async () => {
     const root = await createTsApp(files);
     await commit(root);
@@ -153,7 +153,7 @@ describe("next-bridge init", { timeout: 120_000, concurrent: true }, () => {
   it("supports a JavaScript app in src without Go, and adds the rest later", async () => {
     const root = await createTsApp({
       "next.config.js": "/** @type {import('next').NextConfig} */\nmodule.exports = {\n  basePath: '/docs',\n}\n",
-      "src/app/api/user/route.ts": `import { defineHandler } from "next-bridge/server";\nexport const GET = defineHandler({ handler: async function find() { return 1; } });\n`,
+      "src/app/api/user/route.ts": `import { defineHandler } from "next-go-bridge/server";\nexport const GET = defineHandler({ handler: async function find() { return 1; } });\n`,
       "src/lib/api.client.js": "// mine\n",
     });
     await rm(join(root, "app"), { recursive: true });
@@ -162,7 +162,7 @@ describe("next-bridge init", { timeout: 120_000, concurrent: true }, () => {
     expect(first.output).toContain("Go is not installed");
     expect((await readdir(root)).sort()).toEqual([".gitignore", ".next-bridge", "next.config.js", "node_modules", "package.json", "src"]);
     expect(await text(root, "next.config.js")).toBe(
-      "const { withNextBridge } = require('next/x')\n\n/** @type {import('next').NextConfig} */\nmodule.exports = withNextBridge({\n  basePath: '/docs',\n})\n".replace("next/x", "next-bridge/config"),
+      "const { withNextBridge } = require('next/x')\n\n/** @type {import('next').NextConfig} */\nmodule.exports = withNextBridge({\n  basePath: '/docs',\n})\n".replace("next/x", "next-go-bridge/config"),
     );
     expect(await readdir(join(root, "src/lib"))).toEqual(["api.client.js", "api.server.ts"]);
     expect(await text(root, "src/lib/api.server.ts")).toContain(`"../../.next-bridge/generated/manifest.server"`);
@@ -190,13 +190,13 @@ describe("next-bridge init", { timeout: 120_000, concurrent: true }, () => {
     expect(code, output).toBe(0);
     expect(await text(root, "next.config.mjs")).toBe(config);
     expect(output).toContain("next.config.mjs was not changed");
-    expect(output).toContain(`import { withNextBridge } from "next-bridge/config";`);
+    expect(output).toContain(`import { withNextBridge } from "next-go-bridge/config";`);
     expect(output).toContain("experimental: { goRoutes: true }");
     expect(await text(root, "tsconfig.json")).toBe(`{ "extends": "./base.json" }`);
     expect(output).toContain(`Add ".next-bridge/generated" to its "include"`);
 
     // Done by hand, in a form that it still does not know.
-    const wrapped = `import { withNextBridge } from "next-bridge/config";\nexport default withNextBridge(() => ({ experimental: { goRoutes: true } }));\n`;
+    const wrapped = `import { withNextBridge } from "next-go-bridge/config";\nexport default withNextBridge(() => ({ experimental: { goRoutes: true } }));\n`;
     await write(root, { "next.config.mjs": wrapped });
     expect((await init(root)).output).not.toContain("next.config.mjs");
   });
@@ -221,12 +221,12 @@ describe("next-bridge init", { timeout: 120_000, concurrent: true }, () => {
     expect([failed.code, failed.output]).toEqual([1, expect.stringContaining("no database")]);
     await write(root, files);
     // Like npx does if the package is not installed.
-    const link = join(root, "node_modules/next-bridge");
+    const link = join(root, "node_modules/next-go-bridge");
     const cli = join(await realpath(link), "dist/cli/index.js");
     await rm(link);
     const missing = start([cli, "init"], root);
     expect(await exited(missing)).toBe(1);
-    expect(missing.output()).toMatch(/^next-bridge: the next-bridge package is not installed/);
+    expect(missing.output()).toMatch(/^next-bridge: the next-go-bridge package is not installed/);
     expect((await readdir(root)).sort()).toEqual([".gitignore", "app", "next.config.ts", "node_modules", "package.json", "tsconfig.json"]);
   });
 });
@@ -324,7 +324,7 @@ describe("editor", { timeout: 120_000, concurrent: true }, () => {
   it("answers in a new clone, before and after the first codegen", async () => {
     const root = await createTsApp({ ...files, [route]: goRoute });
     // A real folder, as npm installs it.
-    const link = join(root, "node_modules/next-bridge");
+    const link = join(root, "node_modules/next-go-bridge");
     const installed = await realpath(link);
     await rm(link);
     await run("cp", ["-R", installed, link]);

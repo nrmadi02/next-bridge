@@ -7,11 +7,11 @@ You need a Next.js 16.5 app with the App Router and Turbopack, and Node.js 22.12
 In the folder of your app:
 
 ```bash
-npm install next-bridge@alpha
-npx next-bridge init
+npm install next-go-bridge@alpha
+npx next-go-bridge init
 ```
 
-With pnpm, use `pnpm add next-bridge@alpha` and `pnpm exec next-bridge init`.
+With pnpm, use `pnpm add next-go-bridge@alpha` and `pnpm exec next-go-bridge init`.
 
 `init` changes these files, and prints what it did. You can run it again at any time.
 
@@ -73,7 +73,7 @@ Or in TypeScript, create `app/api/posts/[id]/route.ts`. This example uses Zod, w
 
 <!-- source: ts/app/api/posts/[id]/route.ts#quick-start -->
 ```ts
-import { defineHandler } from "next-bridge/server";
+import { defineHandler } from "next-go-bridge/server";
 import { z } from "zod";
 
 export const GET = defineHandler({
