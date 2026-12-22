@@ -27,6 +27,8 @@ const incoming = {
   "sec-fetch-site": "cross-site",
 };
 const setCookie = vi.fn();
+/** What `cookies()` contains, which differs from the header once a cookie is changed. */
+let stored: { name: string; value: string; expires?: Date; maxAge?: number }[] = [];
 const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
 
 beforeEach(() => {
@@ -35,7 +37,11 @@ beforeEach(() => {
   vi.clearAllMocks();
   setCookie.mockReset();
   next.headers.mockImplementation(async () => new Headers(incoming));
-  next.cookies.mockImplementation(async () => ({ set: setCookie }));
+  next.cookies.mockImplementation(async () => ({ set: setCookie, getAll: () => stored }));
+  stored = [
+    { name: "session", value: "abc=" },
+    { name: "theme", value: "dark" },
+  ];
   vi.stubEnv("PORT", String(server.port));
   vi.stubEnv("NEXT_BRIDGE_URL", undefined);
 });
@@ -177,7 +183,7 @@ it("rejects redirects without following them", async () => {
     });
   }
   expect(server.requests).toHaveLength(2);
-  expect(next.cookies).not.toHaveBeenCalled();
+  expect(setCookie).not.toHaveBeenCalled();
 });
 
 it("aborts with the original AbortError", async () => {
@@ -254,9 +260,45 @@ describe("Set-Cookie", () => {
     expect(warn).toHaveBeenCalledOnce();
   });
 
-  it("does not read cookies() without Set-Cookie", async () => {
-    await api.post.getById("1");
-    expect(next.cookies).not.toHaveBeenCalled();
+});
+
+describe("cookies that changed since the request", () => {
+  const forwarded = async (cookie: string | undefined, now: typeof stored, options?: object) => {
+    const { cookie: _, ...rest } = incoming;
+    next.headers.mockImplementation(async () => new Headers({ ...rest, ...(cookie !== undefined && { cookie }) }));
+    stored = now;
+    await api.post.getById("1", options);
+    return server.last.headers.cookie;
+  };
+
+  it("sends the new value, as after a login in the same Server Action", async () => {
+    const now = [{ name: "theme", value: "dark" }, { name: "session", value: "b=b" }];
+    expect(await forwarded("session=alice; theme=dark", now)).toBe("theme=dark; session=b%3Db");
+    expect(await forwarded(undefined, [{ name: "session", value: "bob" }])).toBe("session=bob");
+  });
+
+  it("does not send a deleted cookie", async () => {
+    const deleted = [{ expires: new Date(0) }, { maxAge: 0 }];
+    for (const attributes of deleted) {
+      const now = [{ name: "session", value: "", ...attributes }, { name: "theme", value: "dark" }];
+      expect(await forwarded("session=alice; theme=dark", now)).toBe("theme=dark");
+    }
+    expect(await forwarded("session=alice", [])).toBeUndefined();
+  });
+
+  it("does not touch the encoding of unchanged cookies", async () => {
+    // Next leaves out "bad", because its value cannot be decoded, and reads "flag" as "true".
+    const raw = "token=+/8=; bad=100%; flag; session=alice";
+    const now = [{ name: "token", value: "+/8=" }, { name: "flag", value: "true" }];
+    expect(await forwarded(raw, [...now, { name: "session", value: "alice" }])).toBe(raw);
+    expect(await forwarded(raw, [...now, { name: "session", value: "bob" }])).toBe(
+      "token=+/8=; bad=100%; flag; session=bob",
+    );
+  });
+
+  it("prefers an explicit header", async () => {
+    const options = { headers: { cookie: "session=other" } };
+    expect(await forwarded("session=alice", [{ name: "session", value: "bob" }], options)).toBe("session=other");
   });
 });
 

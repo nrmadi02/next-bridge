@@ -33,7 +33,7 @@ export function createServerClient<Api>(
     if (forward) {
       const incoming = await headers();
       for (const name of FORWARDED_HEADERS) {
-        const value = incoming.get(name);
+        const value = name === "cookie" ? await currentCookies(incoming.get(name)) : incoming.get(name);
         if (value !== null && !requestHeaders.has(name)) requestHeaders.set(name, value);
       }
     }
@@ -75,6 +75,38 @@ function resolveBaseUrl(option: string | undefined): string {
   }
   return url.origin + url.pathname.replace(/\/+$/, "");
 }
+
+/**
+ * The `Cookie` header with the changes made since the request arrived, for example by a login earlier
+ * in the same Server Action. Unchanged cookies are sent as received, because Next would encode them.
+ */
+async function currentCookies(header: string | null): Promise<string | null> {
+  const pairs = (header ?? "").split(/; */).filter(Boolean);
+  // The same rules as in Next: the last value wins, and one that cannot be decoded is left out.
+  const received = new Map<string, string>();
+  for (const pair of pairs) {
+    try {
+      received.set(nameOf(pair), pair.includes("=") ? decodeURIComponent(pair.slice(pair.indexOf("=") + 1)) : "true");
+    } catch {}
+  }
+
+  const current = new Map<string, string>();
+  // Cookies that were changed also have their attributes. A deleted cookie is one that has expired.
+  for (const cookie of (await cookies()).getAll() as { name: string; value: string; expires?: Date; maxAge?: number }[]) {
+    const isDeleted = cookie.maxAge === 0 || (cookie.expires && cookie.expires.getTime() <= Date.now());
+    if (!isDeleted) current.set(cookie.name, cookie.value);
+  }
+
+  const changed = [...current].filter(([name, value]) => received.get(name) !== value);
+  return (
+    [
+      ...pairs.filter((pair) => received.get(nameOf(pair)) === current.get(nameOf(pair))),
+      ...changed.map(([name, value]) => `${name}=${encodeURIComponent(value)}`),
+    ].join("; ") || null
+  );
+}
+
+const nameOf = (pair: string) => pair.split("=", 1)[0]!;
 
 async function applySetCookie(op: OpMeta, response: Response, forward: boolean): Promise<void> {
   const received = response.headers.getSetCookie().map(parseSetCookie).filter((cookie) => cookie.name);
