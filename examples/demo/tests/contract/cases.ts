@@ -1,10 +1,11 @@
 import { expect } from "vitest";
-import type { Cookie, Request, StreamEvent } from "./http";
+import { generate } from "../../lib/files";
+import { checksum, type Cookie, form, formOfSize, type Part, type Request, type StreamEvent } from "./http";
 
 /** What a caller can see of a response. */
 export type Expected = {
   status: number;
-  /** The whole JSON body, or the events of a stream. `undefined` means that there is no body. */
+  /** The whole JSON body, the events of a stream, or the checksum of a file. `undefined` means that there is no body. */
   body?: unknown;
   /** Only the listed headers are compared. `undefined` means that the header must be absent. */
   headers?: Record<string, string | undefined>;
@@ -122,6 +123,51 @@ const post = (body: unknown, headers?: Record<string, string>) => json("POST", "
 const limit = (body: string, headers?: Record<string, string>) => json("POST", "/lab/limit", body, headers);
 const small = (headers: Record<string, string>) => limit(limited(20), headers);
 const accepted = ok({ text: "a".repeat(9) });
+
+/** Has every byte, and text that looks like the end of a part. */
+const BINARY = Buffer.concat([Buffer.from(generate(1000)), Buffer.from("\r\n--\r\n----demo\r\n\0"), Buffer.from([0xff, 0xfe])]);
+const LARGE = Buffer.from(generate(1_500_000));
+
+const title: Part = { name: "title", value: "t" };
+const upload = (name: string, filename: string, value: string | Buffer = "content", type = "text/plain"): Part => ({ name, filename, value, type });
+const info = ({ filename = "", type, value }: Part, name = filename) => ({
+  filename: name,
+  contentType: type,
+  ...checksum(Buffer.from(value)),
+});
+/** What `/lab/upload` answers, if only the required fields were sent. */
+const uploaded = (file: unknown, others = {}) =>
+  ok({ title: "t", note: null, count: 0, flag: null, tags: [], file, extra: null, photos: [], ...others });
+const sent = (...parts: Part[]) => form("/lab/upload", parts);
+/** The whole form has 216 bytes. */
+const cut = (length: number) => form("/lab/upload", [title, upload("file", "a.txt")], (body) => body.subarray(0, length));
+const cutOff = error(400, "BAD_REQUEST", expect.stringContaining("experimental.proxyClientMaxBodySize"));
+/** One file with a name as it is on the wire, and as the handler gets it. */
+const named = (what: string, wire: string, filename: string): Case => {
+  const file = upload("file", wire);
+  return { name: `file name: ${what}`, request: sent(title, file), expected: uploaded(info(file, filename)) };
+};
+/** What `formOfSize` sends besides the content of the file. The limit counts it as well. */
+const FORM_OVERHEAD = 227;
+const sized = (path: string, name: string, size: number, expected: Expected): Case[] =>
+  [false, true].map((chunked) => ({
+    name: chunked ? `${name}, chunked` : name,
+    request: formOfSize(path, size, chunked),
+    expected,
+    mayBreak: expected === tooLarge,
+  }));
+
+const open = (kind: string, query: Record<string, string> = {}) => get(`/lab/download/${kind}?${new URLSearchParams(query)}`);
+const file = (size: number, headers: Record<string, string | undefined> = {}): Expected => ({
+  status: 200,
+  body: checksum(generate(size)),
+  headers: { "content-type": "application/octet-stream", "content-disposition": "attachment", ...headers },
+});
+const download = (name: string, query: Record<string, string>, disposition: string): Case => ({
+  name,
+  request: open("whole", { size: "10", ...query }),
+  expected: file(10, { "content-disposition": disposition }),
+});
 
 // ---------------------------------------------------------------------------
 // Cases
@@ -575,6 +621,174 @@ export const groups: Record<string, Case[]> = {
     { name: "broken JSON", request: json("POST", "/chat", "{"), expected: badRequest },
     { name: "wrong content type", request: json("POST", "/chat", {}, { "content-type": "text/plain" }), expected: wrongType },
     { name: "cross-site", request: json("POST", "/chat", {}, { "sec-fetch-site": "cross-site" }), expected: crossOrigin },
+  ],
+
+  uploads: [
+    { name: "one file", request: sent(title, upload("file", "a.txt")), expected: uploaded(info(upload("file", "a.txt"))) },
+    {
+      name: "all fields, with several files",
+      request: sent(
+        upload("photos", "same.txt", "second"),
+        { name: "tags", value: "b" },
+        upload("file", "data.bin", BINARY, "application/x-demo; v=1"),
+        { name: "note", value: "" },
+        upload("photos", "same.txt", "first"),
+        { name: "tags", value: "✓ a\r\nb" },
+        { name: "count", value: "3" },
+        { name: "flag", value: "false" },
+        upload("extra", "empty.txt", ""),
+        { name: "title", value: "Größe 😀" },
+        upload("photos", "large.bin", LARGE),
+        { name: "nope", value: "x" },
+        upload("nope", "nope.txt"),
+      ),
+      expected: uploaded(info(upload("", "data.bin", BINARY, "application/x-demo; v=1")), {
+        title: "Größe 😀",
+        note: "",
+        count: 3,
+        flag: false,
+        tags: ["b", "✓ a\r\nb"],
+        extra: info(upload("", "empty.txt", "")),
+        photos: [upload("", "same.txt", "second"), upload("", "same.txt", "first"), upload("", "large.bin", LARGE)].map((part) => info(part)),
+      }),
+    },
+    {
+      name: "two files of 1.5 MB, which Go stores on disk",
+      request: sent(upload("file", "1", LARGE), title, upload("extra", "2", LARGE.subarray(1)), upload("photos", "3")),
+      expected: uploaded(info(upload("", "1", LARGE)), {
+        extra: info(upload("", "2", LARGE.subarray(1))),
+        photos: [info(upload("", "3"))],
+      }),
+    },
+    {
+      name: "optional file inputs without a file, as browsers send them",
+      request: sent(title, upload("file", "a.txt"), upload("extra", "", "", "application/octet-stream"), upload("photos", "", "", "application/octet-stream")),
+      expected: uploaded(info(upload("file", "a.txt"))),
+    },
+    {
+      name: "required file input without a file",
+      request: sent(title, upload("file", "", "", "application/octet-stream")),
+      expected: invalid("file"),
+    },
+    { name: "a file without a name, but with content", request: sent(title, upload("file", "")), expected: uploaded(info(upload("", ""))) },
+    {
+      name: "the first of repeated values",
+      request: sent(title, { name: "title", value: "other" }, upload("file", "1.txt", "1"), upload("file", "2.txt", "2")),
+      expected: uploaded(info(upload("file", "1.txt", "1"))),
+    },
+    {
+      name: "an empty file input before a file",
+      request: sent(title, upload("file", "", ""), upload("file", "a.txt")),
+      expected: uploaded(info(upload("file", "a.txt"))),
+    },
+    {
+      name: "a file without a content type",
+      request: sent(title, { name: "file", filename: "a", value: "x" }),
+      expected: uploaded(info({ ...upload("file", "a", "x"), type: "" })),
+      differs: {
+        why: "Accepted in the design: the form parser of the runtime uses text/plain, as RFC 7578 says.",
+        ts: uploaded(info(upload("file", "a", "x"))),
+      },
+    },
+    named("non-ASCII", "Größe ✓ 😀.txt", "Größe ✓ 😀.txt"),
+    named("quotes and line breaks", "a%22b%0D%0Ac.txt", 'a"b\r\nc.txt'),
+    named("percent", "100%25 %C3%A9.txt", "100%25 %C3%A9.txt"),
+    named("backslash", "C:\\dir\\new.txt", "C:\\dir\\new.txt"),
+    named("path", "../../etc/passwd", "passwd"),
+    named("only dots", "..", ".."),
+    named("semicolon", "a; name=title; b=.txt", "a; name=title; b=.txt"),
+
+    { name: "missing fields", request: sent({ name: "nope", value: "x" }), expected: invalid("title", "file") },
+    { name: "empty form", request: sent(), expected: invalid("title", "file") },
+    { name: "no body", request: { method: "POST", path: "/lab/upload" }, expected: invalid("title", "file") },
+    { name: "empty form for optional fields", request: form("/lab/upload/success", []), expected: ok({ size: 0 }) },
+    { name: "no body for optional fields", request: { method: "POST", path: "/lab/upload/success" }, expected: ok({ size: 0 }) },
+    {
+      name: "text for files, and files for text",
+      request: sent(upload("title", "a.txt"), upload("note", "a.txt"), upload("tags", "a.txt"), { name: "file", value: "x" }, { name: "extra", value: "" }, { name: "photos", value: "x" }),
+      expected: invalid("title", "note", "tags.0", "file", "extra", "photos.0"),
+    },
+    {
+      name: "values of the wrong type",
+      request: sent(title, { name: "count", value: "x" }, { name: "flag", value: "on" }, upload("file", "a.txt")),
+      expected: invalid("count", "flag"),
+    },
+    {
+      name: "broken rules",
+      request: sent({ name: "title", value: "" }, { name: "count", value: "-1" }, upload("file", "a.txt")),
+      expected: invalid("title", "count"),
+    },
+
+    { name: "JSON", request: json("POST", "/lab/upload", { title: "t" }), expected: wrongType },
+    {
+      name: "a form without files in another encoding",
+      request: { method: "POST", path: "/lab/upload", headers: { "content-type": "application/x-www-form-urlencoded" }, body: "title=t" },
+      expected: wrongType,
+    },
+    { name: "no content type", request: { ...sent(title), headers: {} }, expected: wrongType },
+    { name: "no boundary", request: { ...sent(title), headers: { "content-type": "multipart/form-data" } }, expected: badRequest },
+    { name: "another boundary", request: { ...sent(title), headers: { "content-type": "multipart/form-data; boundary=x" } }, expected: cutOff },
+    { name: "not a form", request: { ...sent(title), body: "x" }, expected: cutOff },
+    // In the headers of the first part, after its value, in the headers of the file, in its content, right
+    // after it, and before the end of the last boundary.
+    ...[40, 72, 120, 188, 191, 212, 213].map((length) => ({ name: `cut off after ${length} bytes`, request: cut(length), expected: cutOff })),
+    { name: "without the last line break", request: cut(214), expected: uploaded(info(upload("file", "a.txt"))) },
+    { name: "cut off, chunked", request: { ...cut(188), chunked: true }, expected: cutOff },
+    { name: "cross-site", request: { ...sent(title), headers: { "sec-fetch-site": "cross-site" } }, expected: crossOrigin },
+
+    ...sized("/lab/upload/success", "exactly 3 MB", 3 * MEGABYTE, ok({ size: 3 * MEGABYTE - FORM_OVERHEAD })),
+    ...sized("/lab/upload/success", "one byte more than 3 MB", 3 * MEGABYTE + 1, tooLarge),
+    ...sized("/lab/big/direct", "exactly 20 MB", 20 * MEGABYTE, ok(expect.objectContaining({ size: 20 * MEGABYTE - FORM_OVERHEAD }))),
+    ...sized("/lab/upload", "one byte more than the default of 10 MB", 10 * MEGABYTE + 1, tooLarge),
+    {
+      name: "exactly the default of 10 MB",
+      request: formOfSize("/lab/upload", 10 * MEGABYTE),
+      expected: ok(expect.objectContaining({ file: expect.objectContaining({ size: 10 * MEGABYTE - FORM_OVERHEAD }) })),
+    },
+  ],
+
+  downloads: [
+    { name: "no name", request: open("whole", { size: "1000" }), expected: file(1000) },
+    { name: "5 MB", request: open("whole", { size: "5000000" }), expected: file(5_000_000) },
+    { name: "empty file", request: open("whole"), expected: file(0) },
+    download("ASCII name", { name: "report 1.csv" }, 'attachment; filename="report 1.csv"'),
+    download("inline", { name: "a.txt", inline: "true" }, 'inline; filename="a.txt"'),
+    download("inline without a name", { inline: "true" }, "inline"),
+    download("non-ASCII name", { name: "Größe ✓.pdf" }, "attachment; filename=\"Gr__e _.pdf\"; filename*=UTF-8''Gr%C3%B6%C3%9Fe%20%E2%9C%93.pdf"),
+    download("emoji", { name: "👩‍💻.txt" }, "attachment; filename=\"___.txt\"; filename*=UTF-8''%F0%9F%91%A9%E2%80%8D%F0%9F%92%BB.txt"),
+    download("quotes, backslash, and percent", { name: 'a"b\\c%41;d.txt' }, "attachment; filename=\"a_b_c_41;d.txt\"; filename*=UTF-8''a%22b%5Cc%2541%3Bd.txt"),
+    download(
+      "name with an injected header",
+      { name: "a\r\nSet-Cookie: x=1\r\n\r\n<b>" },
+      "attachment; filename=\"a__Set-Cookie: x=1____<b>\"; filename*=UTF-8''a%0D%0ASet-Cookie%3A%20x%3D1%0D%0A%0D%0A%3Cb%3E",
+    ),
+    {
+      name: "content type",
+      request: open("whole", { size: "10", type: "text/csv; charset=utf-8" }),
+      expected: file(10, { "content-type": "text/csv; charset=utf-8" }),
+    },
+    {
+      name: "content type with an injected header",
+      request: open("whole", { size: "10", type: "text/csv\r\nX-Demo: yes" }),
+      expected: { ...error(500, "INTERNAL_SERVER_ERROR"), headers: { "content-type": "application/json", "x-demo": undefined, "content-disposition": undefined } },
+    },
+    {
+      name: "status, headers, and cookies",
+      request: open("headers", { size: "10", name: "a.txt" }),
+      expected: {
+        ...file(10, { "content-disposition": 'attachment; filename="a.txt"', "content-length": undefined, "x-demo": "yes", "cache-control": "private, max-age=5" }),
+        status: 202,
+        cookies: [
+          { name: "first", value: "abc123", path: "/", "max-age": "60", httponly: true },
+          { name: "second", value: "2", path: "/api" },
+        ],
+      },
+    },
+    { name: "error of the handler", request: open("not-found"), expected: error(404, "NOT_FOUND", "not found") },
+    { name: "error before the first byte", request: open("error"), expected: internal },
+    { name: "panic before the first byte", request: open("panic"), expected: internal },
+    { name: "domain error before the first byte", request: open("domain"), expected: error(409, "OUT_OF_STOCK", "Only 2 left", { available: 2 }) },
+    { name: "invalid query", request: open("whole", { size: "x" }), expected: invalid("size") },
   ],
 
   queries: [

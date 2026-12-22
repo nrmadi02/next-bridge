@@ -1,4 +1,6 @@
+import { createHash } from "node:crypto";
 import type { Outcome } from "../../lib/calls";
+import { generate } from "../../lib/files";
 
 /** The outcomes of `runCalls`, for both runtimes and from everywhere. */
 export const expected: Outcome[] = [
@@ -39,4 +41,21 @@ export const expected: Outcome[] = [
     call: "stream with an error",
     result: { received: ["this", "is"], status: 200, message: "The answer was stopped by a filter", word: "secret" },
   },
+  {
+    call: "upload",
+    result: {
+      tags: ["a", "b"],
+      file: {
+        filename: "Größe ✓.bin",
+        contentType: "application/x-demo",
+        size: 200_000,
+        sha256: createHash("sha256").update(generate(200_000)).digest("hex"),
+      },
+      photos: ["blob", "Größe ✓.bin"],
+    },
+  },
+  { call: "upload with invalid input", result: { code: "VALIDATION_ERROR", status: 400, paths: ["title"] } },
+  { call: "download", result: { filename: "Größe ✓.bin", contentType: "application/octet-stream", sameContent: true } },
+  { call: "download with an error", result: { code: "OUT_OF_STOCK", status: 409, data: { available: 2 } } },
+  { call: "download that fails", result: { code: "NETWORK_ERROR", status: 200 } },
 ];

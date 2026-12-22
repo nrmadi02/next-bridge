@@ -9,10 +9,10 @@ import type { Runtime } from "../lib/calls";
  */
 const MAX_DELAY = 5000;
 
-/** Waits until the server has logged `event` for this stream. Returns the time of it and the reason. */
+/** Waits until the server has logged `event` for this stream or file. Returns the time of it and the reason. */
 export async function ticksLog(mode: string, runtime: Runtime, id: string, event: "started" | "stopped") {
   const file = join(import.meta.dirname, "../.next/test-logs", `${mode}.log`);
-  const line = new RegExp(`\\[ticks\\] ${runtime} ${id} ${event} at (\\d+)(?: because: (.*))?$`, "gm");
+  const line = new RegExp(`\\[\\w+\\] ${runtime} ${id} ${event} at (\\d+)(?: because: (.*))?$`, "gm");
   // Longer than MAX_DELAY, so that a late stop is reported with its delay. `next dev` may have to compile first.
   for (const deadline = Date.now() + 30_000; Date.now() < deadline; await sleep(50)) {
     const found = [...(await readFile(file, "utf8")).matchAll(line)];

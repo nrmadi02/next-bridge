@@ -48,7 +48,11 @@ export async function startServer(mode) {
     DEMO_DATA_DIR: `.data/test-${mode}`,
     DEMO_TSCONFIG: `.next/tsconfig.test-${mode}.json`,
     DEMO_CACHE_COMPONENTS: mode === "cached" ? "1" : "",
+    // The tests look for uploads that Go has not removed. See temporaryFolder in tests/contract/servers.ts.
+    TMPDIR: join(root, `.next/test-tmp-${mode}`),
   };
+  rmSync(env.TMPDIR, { recursive: true, force: true });
+  mkdirSync(env.TMPDIR, { recursive: true });
   rmSync(join(root, env.DEMO_DATA_DIR), { recursive: true, force: true });
   mkdirSync(logs, { recursive: true });
   const include = ["../next-env.d.ts", "../*.ts", "../app", "../lib", "../.next-bridge/generated"];

@@ -14,3 +14,8 @@ export const text = (min: number, max: number) =>
 export const queryBoolean = z
   .custom<boolean>((value) => value === "true" || value === "false", "must be true or false")
   .transform((value) => String(value) === "true");
+
+/** A file in a form. Callers may also pass a `Blob`, which `FormData` turns into a `File`, as for an endpoint in Go. */
+export const file = z
+  .custom<File | Blob>((value) => value instanceof File, "must be a file")
+  .transform((value) => value as File);

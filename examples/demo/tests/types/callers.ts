@@ -1,6 +1,7 @@
 // Checked by `tsc` only.
 import { api as browser } from "../../lib/api.client";
 import { api as server } from "../../lib/api.server";
+import type { FileDownload } from "next-go-bridge/client";
 import type { Operations } from "../../lib/calls";
 
 type Equal<A, B> = (<T>() => T extends A ? 1 : 2) extends <T>() => T extends B ? 1 : 2 ? true : false;
@@ -26,6 +27,15 @@ assert<Equal<Output<typeof browser.go.posts.getById>["editedAt"], string | undef
 assert<Equal<Output<typeof browser.ts.posts.remove>, undefined>>();
 assert<Equal<Output<typeof browser.go.posts.remove>, undefined>>();
 
+// Both accept a Blob. In TypeScript, that follows from the schema.
+assert<Equal<Input<typeof browser.ts.lab.upload.send>["file"], File | Blob>>();
+assert<Equal<Input<typeof browser.go.lab.upload.send>["file"], File | Blob>>();
+assert<Equal<Input<typeof browser.ts.lab.upload.send>["photos"], (File | Blob)[] | undefined>>();
+assert<Equal<Input<typeof browser.go.lab.upload.send>["photos"], (File | Blob)[] | undefined>>();
+assert<Equal<Output<typeof browser.ts.lab.upload.send>["extra"], Output<typeof browser.go.lab.upload.send>["extra"]>>();
+assert<Equal<Output<typeof browser.ts.lab.download.open>, FileDownload>>();
+assert<Equal<Output<typeof browser.go.lab.download.open>, FileDownload>>();
+
 type Chunk<T extends { stream: (...args: any) => AsyncIterable<unknown> }> =
   ReturnType<T["stream"]> extends AsyncIterable<infer C> ? C : never;
 assert<Equal<Chunk<typeof browser.ts.chat.send>, { index: number; text: string }>>();
@@ -33,7 +43,7 @@ assert<Equal<Chunk<typeof browser.go.chat.send>, { index: number; text: string }
 assert<Equal<Chunk<typeof server.ts.lab.events.play>["note"], string | null>>();
 assert<Equal<Chunk<typeof server.go.lab.events.play>["note"], string | null>>();
 
-export function mistakes(error: unknown) {
+export function mistakes(error: unknown, file: File, list: FileList) {
   for (const api of [browser.go, browser.ts]) {
     // @ts-expect-error a number, not a string
     api.posts.list({ limit: "1" });
@@ -49,6 +59,22 @@ export function mistakes(error: unknown) {
     api.chat.send({ body: { prompt: "a" } });
     // @ts-expect-error `prompt` is required
     api.chat.send.stream({ body: {} });
+    // @ts-expect-error a text, not a file
+    api.lab.upload.send({ title: "a", tags: [], file: "a.txt" });
+    // @ts-expect-error `file` is required
+    api.lab.upload.send({ title: "a", tags: [] });
+    // @ts-expect-error a file, not a text
+    api.lab.upload.send({ title: file, tags: [], file });
+    // @ts-expect-error an array of files
+    api.lab.upload.send({ title: "a", tags: [], file, photos: file });
+    // @ts-expect-error a FileList is not an array
+    api.lab.upload.send({ title: "a", tags: [], file, photos: list });
+    // @ts-expect-error fields of a form are not in `body`
+    api.lab.upload.send({ body: { title: "a", tags: [], file } });
+    // @ts-expect-error a file has no withMeta
+    api.lab.download.open.withMeta("whole");
+    // @ts-expect-error only a GET operation has a URL
+    api.lab.upload.send.url({ title: "a", tags: [], file });
   }
   if (browser.go.posts.update.isError(error, "VERSION_CONFLICT")) assert<Equal<typeof error.data, { current: number }>>();
   if (browser.go.chat.send.isError(error, "CONTENT_FILTERED")) assert<Equal<typeof error.data, { word: string }>>();

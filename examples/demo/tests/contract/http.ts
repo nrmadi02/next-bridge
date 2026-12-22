@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { Agent, type IncomingMessage, request as httpRequest } from "node:http";
 
 export type Request = {
@@ -18,6 +19,7 @@ export type Response = {
   headers: Record<string, string | undefined>;
   cookies: Cookie[];
   text: string;
+  bytes: Buffer;
 };
 
 /** Attribute names are lowercase, and so is the value of SameSite. */
@@ -36,12 +38,14 @@ export function send(base: string, request: Request, agent: Agent | false = fals
       incoming.on("data", (chunk) => chunks.push(chunk));
       incoming.on("error", reject);
       incoming.on("end", () => {
+        const bytes = Buffer.concat(chunks);
         const { "set-cookie": cookies = [], ...rest } = incoming.headers;
         resolve({
           status: incoming.statusCode as number,
           headers: rest as Record<string, string | undefined>,
           cookies: cookies.map(parseCookie),
-          text: Buffer.concat(chunks).toString(),
+          text: bytes.toString(),
+          bytes,
         });
       });
     });
@@ -52,6 +56,36 @@ export function send(base: string, request: Request, agent: Agent | false = fals
     if (chunked && body !== undefined) outgoing.write(body);
     outgoing.end(chunked ? undefined : body);
   });
+}
+
+/** A part of a form. `name` and `filename` are written as they are, so a test can do what no browser does. */
+export type Part = { name: string; value: string | Buffer; filename?: string; type?: string };
+
+const BOUNDARY = "----demo-boundary";
+
+/** A request with a form. `FormData` could not send broken ones. */
+export function form(path: string, parts: Part[], change = (body: Buffer) => body): Request {
+  const encoded = parts.flatMap(({ name, value, filename, type }) => [
+    `--${BOUNDARY}\r\nContent-Disposition: form-data; name="${name}"${filename === undefined ? "" : `; filename="${filename}"`}\r\n`,
+    `${type === undefined ? "" : `Content-Type: ${type}\r\n`}\r\n`,
+    value,
+    "\r\n",
+  ]);
+  const body = Buffer.concat([...encoded, `--${BOUNDARY}--\r\n`].map((part) => (typeof part === "string" ? Buffer.from(part) : part)));
+  return { method: "POST", path, headers: { "content-type": `multipart/form-data; boundary=${BOUNDARY}` }, body: change(body) };
+}
+
+/** A form with one file, `size` bytes in total. */
+export function formOfSize(path: string, size: number, chunked = false): Request {
+  const fields = [{ name: "title", value: "big" }];
+  const file = (length: number) => ({ name: "file", filename: "big.bin", type: "application/octet-stream", value: Buffer.alloc(length, 7) });
+  const overhead = (form(path, [...fields, file(0)]).body as Buffer).length;
+  return { ...form(path, [...fields, file(size - overhead)]), chunked };
+}
+
+/** What the server says about a file, or what a download consists of. */
+export function checksum(bytes: Uint8Array): { size: number; sha256: string } {
+  return { size: bytes.length, sha256: createHash("sha256").update(bytes).digest("hex") };
 }
 
 /** One event as `[name, data]`, or a comment as `[":", text]`. */

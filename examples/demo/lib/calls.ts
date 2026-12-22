@@ -1,5 +1,6 @@
 import type { Result } from "next-go-bridge/client";
 import type { api } from "./api.client";
+import { generate, sha256 } from "./files";
 
 export const runtimes = ["go", "ts"] as const;
 export type Runtime = (typeof runtimes)[number];
@@ -82,6 +83,19 @@ export async function runCalls(api: Operations): Promise<Outcome[]> {
       add("stream with an error", { received, status: error.status, message: error.message, word: error.data.word });
     }
   }
+
+  const content = generate(200_000);
+  const file = new File([content], "Größe ✓.bin", { type: "application/x-demo" });
+  const uploaded = await api.lab.upload.send({ title: "files", tags: ["a", "b"], file, photos: [new Blob(["x"]), file] });
+  add("upload", { tags: uploaded.tags, file: uploaded.file, photos: uploaded.photos.map(({ filename }) => filename) });
+  const incomplete = await api.lab.upload.send.safe({ title: "", tags: [], file });
+  add("upload with invalid input", summary(incomplete));
+
+  const { blob, filename, contentType } = await api.lab.download.open({ kind: "whole", size: 200_000, name: file.name });
+  add("download", { filename, contentType, sameContent: (await sha256(blob)) === uploaded.file.sha256 });
+  add("download with an error", summary(await api.lab.download.open.safe("domain")));
+  // The connection breaks in the middle of the file.
+  add("download that fails", summary(await api.lab.download.open.safe({ kind: "error", size: 200_000 })));
   return outcomes;
 }
 
