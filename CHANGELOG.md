@@ -2,6 +2,14 @@
 
 next-bridge is published on npm as `next-go-bridge`.
 
+## Unreleased
+
+- Uploads: `*bridge.Upload` with a `form` tag in Go, and the `form` option in TypeScript
+- Downloads: `bridge.File` and `defineFile`. The call returns `{ blob, filename, contentType }`
+- In the generated types, a Go type called `File` or `Blob` now has the name of its package in front, such as `BlogFile`
+
+See [Uploads and downloads](docs/guide/files.md).
+
 ## 0.1.0-alpha.0
 
 The first public version. The API can still change.

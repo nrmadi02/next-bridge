@@ -1,3 +1,4 @@
+import { readFile } from "node:fs/promises";
 import { expect, test } from "@playwright/test";
 
 test("a Client Component calls a route", async ({ page }) => {
@@ -45,6 +46,16 @@ test("the examples have the results that the docs describe", async ({ page }) =>
     "errors.caught": "Ann",
     "errors.dates": [{ path: issue.path, message: "the event ends before it starts" }],
     "errors.withoutData": ["REPORTS_BUSY", 503, "no data"],
+    "files.roundTrip": {
+      name: "contract.pdf",
+      size: 5,
+      attachments: 1,
+      content: "hello",
+      filename: "Résumé.pdf",
+      contentType: "application/pdf",
+    },
+    "files.missing": ["NOT_FOUND", 404],
+    "files.tooLarge": "PAYLOAD_TOO_LARGE",
     "streams.read": "Tell me a story ",
     "streams.leave": "Tell",
     "streams.before": { words: [], end: "filtered: secret", status: 422 },
@@ -79,6 +90,15 @@ test("the chat component streams, stops, and cleans up", async ({ page }) => {
   const ended = page.waitForEvent("requestfailed", { predicate: (request) => request.url().endsWith("/api/chat"), timeout: 5_000 });
   await page.getByRole("button", { name: "Close" }).click();
   await ended;
+});
+
+test("a form uploads a file, and a link downloads it", async ({ page }) => {
+  await page.goto("/documents");
+  await page.getByLabel("File").setInputFiles({ name: "contract.pdf", mimeType: "application/pdf", buffer: Buffer.from("content") });
+  await page.getByRole("button", { name: "Upload" }).click();
+  const [download] = await Promise.all([page.waitForEvent("download"), page.getByRole("link", { name: "Download" }).click()]);
+  expect(download.suggestedFilename()).toBe("Résumé.pdf");
+  expect(await readFile(await download.path(), "utf8")).toBe("content");
 });
 
 test("the options of a route limit the body and trust an origin", async ({ request }) => {

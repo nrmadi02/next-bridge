@@ -8,6 +8,7 @@
 | [Validation](validation.md) | Required fields, rules, and rules across fields |
 | [Errors](errors.md) | Your own typed errors, and the built-in ones |
 | [Streaming](streaming.md) | Send a response in chunks, stop it, and handle its errors |
+| [Uploads and downloads](files.md) | Receive files in a form, send a file, and the size limits |
 | [Go and TypeScript](go-and-typescript.md) | What is the same in both languages, and what is not |
 | [Limitations](limitations.md) | What does not work, and what is not tested |
 | [Comparison with Morph](comparison-with-morph.md) | How next-bridge differs from a similar project |

@@ -120,12 +120,12 @@ These codes are always part of the type. You do not need to list them.
 | Code | Status | When |
 |---|---|---|
 | `VALIDATION_ERROR` | 400 | The input is wrong. `data.issues` says where |
-| `BAD_REQUEST` | 400 | The body is not JSON |
+| `BAD_REQUEST` | 400 | The body is not JSON, or the form is not valid or was [cut off](files.md#size-limits) |
 | `CROSS_ORIGIN_REQUEST` | 403 | Another site sent the request |
 | `PAYLOAD_TOO_LARGE` | 413 | The body is larger than the limit |
-| `UNSUPPORTED_MEDIA_TYPE` | 415 | The body does not have the type `application/json` |
+| `UNSUPPORTED_MEDIA_TYPE` | 415 | The body does not have the type `application/json`, or `multipart/form-data` for a form |
 | `INTERNAL_SERVER_ERROR` | 500 | Any other error in the handler |
-| `NETWORK_ERROR` | | There was no complete response |
+| `NETWORK_ERROR` | | There was no complete response, for example because a [download](files.md#when-a-download-fails) broke off |
 | `INVALID_RESPONSE` | | The response is not from next-bridge, for example the page of a proxy, or a redirect |
 | `STREAM_TRUNCATED` | | A [stream](streaming.md#errors) ended too early |
 

@@ -6,7 +6,6 @@ next-bridge is an alpha version. Its API can still change.
 
 These are planned, and do not exist in this version:
 
-- File uploads and downloads, and form data. Use a normal Route Handler for them.
 - Validation in the browser, before a request is sent
 - Calls from Server Components to `route.ts` without HTTP
 - React Query and SWR
@@ -32,14 +31,14 @@ Middleware, OpenAPI, WebSockets, and the Pages Router are not planned for versio
 
 - The name of a handler function is part of your API. If you rename it, its callers break.
 - The names of all your routes are in the JavaScript that the browser downloads. Do not put a secret in a name.
-- A `route.ts` must call `defineHandler` or `defineStream` itself. A route does not appear in `api` if the file only exports a handler from another file (`export { GET } from "./handlers"`), or uses `defineHandler` through a function of your own.
+- A `route.ts` must call `defineHandler`, `defineStream`, or `defineFile` itself. A route does not appear in `api` if the file only exports a handler from another file (`export { GET } from "./handlers"`), or uses `defineHandler` through a function of your own.
 - If two TypeScript handlers call each other through `api` and return the result, TypeScript reports a circular type. Write the return type of one of them.
 
 ## Requests
 
 - A `GET` handler must not change data. Requests from other sites are only stopped for the other methods.
 - Cookie values must be [safe in a URL](calling-routes.md#cookies-and-headers).
-- With a `proxy.ts` that matches the route, a JSON body [stops at 10 MB](writing-routes.md#options), also if you raised the limit of the route.
+- With a `proxy.ts` that matches the route, a body [stops at 10 MB](files.md#size-limits), also if you raised the limit of the route.
 - Go and TypeScript have small [differences](go-and-typescript.md#differences).
 
 ## Validation in Go
@@ -56,6 +55,17 @@ Middleware, OpenAPI, WebSockets, and the Pages Router are not planned for versio
 - There is no reconnect and no resume.
 - When `next start` is asked to stop, it waits for open streams, and their handlers are not told. Your platform may stop the server by force after a while.
 - In Go, if a caller other than next-bridge sends a body that the route does not read, the handler only notices that the caller left after its first chunk.
+
+## Files
+
+- Forms must be `multipart/form-data`. That is what `api` sends, but not what an HTML form sends without `enctype`.
+- In TypeScript, a form is in memory as a whole. Go also limits a form to 1,000 parts, and to 10 MB of text.
+- Line breaks in the text fields of a form arrive as `\r\n`. Browsers and Node.js change them when they send the form.
+- Go and TypeScript can read a form differently if neither a browser nor `api` wrote it. For example, only Go accepts lines that end with `\n` instead of `\r\n`.
+- If a reverse proxy uses HTTP/1.0 to reach Next.js, a broken download [looks complete](files.md#when-a-download-fails).
+- There is no progress of uploads, and a failed download cannot be resumed.
+- A Server Component cannot pass a `Blob` to a Client Component.
+- With Cache Components, Next.js can store a `GET` file route in TypeScript that reads nothing from the request during the build, as with other routes. Call `await connection()` to prevent it.
 
 ## Setup and build
 

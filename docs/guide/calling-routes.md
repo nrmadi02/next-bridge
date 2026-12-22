@@ -72,6 +72,8 @@ A call returns the data, or throws a `BridgeError`. There are other forms:
 | `call.url(input)` | The URL. Only for `GET` routes |
 | `call.stream(input)` | The chunks of a [stream](streaming.md). A stream has only `stream` and `isError` |
 
+A [download](files.md#download-a-file) returns `{ blob, filename, contentType }`, and has no `withMeta`.
+
 ### safe
 
 <!-- source: shared/examples/calls.ts#safe -->

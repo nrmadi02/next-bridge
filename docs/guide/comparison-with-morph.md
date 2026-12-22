@@ -15,6 +15,7 @@
 
 - **Routes in TypeScript.** `route.ts` and `route.go` have the same calls, errors, and types. Morph only covers Go.
 - **Streaming.** Morph routes receive and return [JSON only](https://morphtools.dev/docs/limits#routes).
+- **Files.** For the same reason, Morph has no uploads and downloads.
 - **Errors with typed data.** Each error code can have its own data.
 - **Rules in tags.** Rules such as `min`, `max`, and `email` are in the struct, and all broken rules are reported together.
 
@@ -25,7 +26,7 @@
 | Routes in `route.go` | Yes | Yes |
 | Routes in `route.ts` | No | Yes |
 | Streaming | No | Yes |
-| Uploads and downloads | No | Not yet |
+| Uploads and downloads | No | Yes |
 | The `route.go` file | Generated from a function with a `// morph:GET` comment | Written by you, and never changed |
 | Generated client | In `morph/`, which you commit | In `.next-bridge/`, which Git ignores |
 | Data in an error | `code`, `message`, `field` | `code`, `message`, and typed `data` |
@@ -41,6 +42,6 @@
 
 ## Which one
 
-Choose Morph if all your typed routes are in Go and return JSON, and you want React Query or SWR now. Choose next-bridge if you want TypeScript and Go routes behind one client, or streams.
+Choose Morph if all your typed routes are in Go and return JSON, and you want React Query or SWR now. Choose next-bridge if you want TypeScript and Go routes behind one client, streams, or files.
 
 The support for the Go language server in next-bridge contains code from Morph, see [THIRD_PARTY_NOTICES](../../packages/next-bridge/go-scanner/THIRD_PARTY_NOTICES).

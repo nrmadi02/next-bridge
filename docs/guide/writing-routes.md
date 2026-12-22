@@ -248,7 +248,7 @@ A route is a public URL. Check in each handler who is calling, and what that use
 | Go | TypeScript | Meaning |
 |---|---|---|
 | `bridge.WithErrors(...)` | `errors` | The [errors](errors.md) of this route |
-| `bridge.MaxBodySize(bytes)` | `maxBodySize` | The largest JSON body. The default is 1 MB |
+| `bridge.MaxBodySize(bytes)` | `maxBodySize` | The largest body. The default is 1 MB for JSON, and [10 MB for a form](files.md#size-limits) |
 | `bridge.TrustedOrigins(...)` | `trustedOrigins` | Other sites that can send `POST`, `PUT`, `PATCH`, and `DELETE`. It does not set CORS headers |
 
 <!-- source: go/app/api/reports/route.go#options -->
