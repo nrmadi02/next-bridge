@@ -41,7 +41,9 @@ interface Api {
     unknown: Operation<"json", "GET", Types<{ params: { id: unknown } }>>;
   };
   media: {
-    watch: Operation<"stream", "GET", Types<{ params: { id: string }; errors: { LOCKED: undefined } }>>;
+    watch: Operation<"stream", "GET", Types<{ params: { id: string }; output: { text: string }; errors: { LOCKED: undefined } }>>;
+    ticks: Operation<"stream", "GET", Types<{ output: number }>>;
+    ask: Operation<"stream", "POST", Types<{ body: { q: string } }>>;
     download: Operation<"file", "GET", Types<{ params: { id: string } }>>;
   };
 }
@@ -146,14 +148,39 @@ export function members() {
   api.nope;
 
   api.media.watch.isError(error, "LOCKED");
-  // @ts-expect-error a stream is not a promise
+  // @ts-expect-error a stream is not callable
   api.media.watch("1");
   // @ts-expect-error not on a stream
   api.media.watch.safe;
   // @ts-expect-error not on a stream
+  api.media.watch.withMeta;
+  // @ts-expect-error not on a stream
   api.media.watch.url;
   // @ts-expect-error not on a file
   api.media.download.withMeta;
+  // @ts-expect-error not a stream
+  api.post.getById.stream;
+  // @ts-expect-error not a stream
+  api.media.download.stream;
+}
+
+export async function streams() {
+  const stream = api.media.watch.stream("1", options);
+  assert<Equal<typeof stream, AsyncIterable<{ text: string }>>>();
+  for await (const chunk of stream) assert<Equal<typeof chunk, { text: string }>>();
+  api.media.watch.stream({ id: "1" });
+  api.media.ticks.stream();
+  api.media.ticks.stream(undefined, options);
+  api.media.ask.stream({ body: { q: "x" } });
+  server.media.watch.stream("1", { forward: false });
+  // @ts-expect-error input is required
+  api.media.watch.stream();
+  // @ts-expect-error `body` is required
+  api.media.ask.stream({});
+  // @ts-expect-error options are the second argument
+  api.media.ticks.stream(options);
+  // @ts-expect-error only on the server client
+  api.media.watch.stream("1", { forward: false });
 }
 
 export async function errors() {

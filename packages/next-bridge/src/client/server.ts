@@ -49,6 +49,7 @@ export function createServerClient<Api>(
       transport: (_op, request) => {
         // React shares identical GET requests within a render unless `init` has a signal. A signal
         // inside the Request is not seen, and aborting one call would then abort the others.
+        // Streams always have their own signal, because a shared response would never be closed.
         const extra = { ...(next && { next }), ...(signal && { signal }) };
         return request.method === "GET"
           ? fetch(request.url, { ...init, headers: request.headers, ...extra })

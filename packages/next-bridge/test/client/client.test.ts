@@ -224,5 +224,5 @@ it("does not import server-only modules", () => {
     }
   };
   visit(new URL("../../src/client/index.ts", import.meta.url));
-  expect([...imported].sort()).toEqual(["./client", "./errors", "./request"]);
+  expect([...imported].sort()).toEqual(["./client", "./errors", "./request", "./response", "./stream"]);
 });

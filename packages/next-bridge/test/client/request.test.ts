@@ -155,7 +155,7 @@ describe("body", () => {
 });
 
 it("rejects kinds that are not supported yet", () => {
-  for (const op of [{ kind: "stream" }, { kind: "file" }, { input: "form" }] as const) {
+  for (const op of [{ kind: "file" }, { input: "form" }] as const) {
     expect(() => path(manifestOf({ x: op }))).toThrow(/not supported/);
   }
 });

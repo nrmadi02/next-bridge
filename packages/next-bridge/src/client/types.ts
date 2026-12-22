@@ -32,7 +32,7 @@ export type Client<Api, Options> = {
     : Client<Api[K], Options>;
 };
 
-// Calls of "stream" and "file" operations are not supported yet.
+// Calls of "file" operations are not supported yet.
 type OperationClient<
   Kind extends OperationKind,
   M extends Method,
@@ -40,7 +40,7 @@ type OperationClient<
   Options,
 > = IsErrorMember<T> &
   (Kind extends "json" ? JsonMembers<T, Options> : unknown) &
-  (Kind extends "stream" ? unknown : M extends "GET" ? UrlMember<T> : unknown);
+  (Kind extends "stream" ? StreamMember<T, Options> : M extends "GET" ? UrlMember<T> : unknown);
 
 interface JsonMembers<T extends HandlerTypes, Options> {
   /** Throws a `BridgeError` if the operation fails. */
@@ -50,6 +50,15 @@ interface JsonMembers<T extends HandlerTypes, Options> {
     ...args: [...InputArgs<T>, options?: Options]
   ): Promise<Result<T["output"], ErrorsOf<T["errors"]>>>;
   withMeta(...args: [...InputArgs<T>, options?: Options]): Promise<WithMeta<T["output"]>>;
+}
+
+interface StreamMember<T extends HandlerTypes, Options> {
+  /**
+   * Use it with `for await`. The request is sent when the loop starts, and leaving the loop closes the
+   * connection. Errors are thrown from the loop, after the chunks that came before. The result can be
+   * iterated only once.
+   */
+  stream(...args: [...InputArgs<T>, options?: Options]): AsyncIterable<T["output"]>;
 }
 
 interface IsErrorMember<T extends HandlerTypes> {

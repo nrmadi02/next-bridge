@@ -10,8 +10,8 @@ export function buildRequest(
   op: OpMeta,
   input: unknown,
 ): { path: string; body: string | undefined } {
-  if (op.kind !== "json" || op.input === "form") {
-    throw fail(op, "stream, file, and form operations are not supported by this version");
+  if (op.kind === "file" || op.input === "form") {
+    throw fail(op, "file and form operations are not supported by this version");
   }
 
   const values = toValues(op, input);
