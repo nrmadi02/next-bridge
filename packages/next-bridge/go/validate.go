@@ -58,7 +58,7 @@ func validateRequest[Req any](req *Req) error {
 		for _, in := range requestPlanOf(reflect.TypeFor[Req]()).inputs {
 			source[in.name] = in.source
 		}
-		var fromPath, fromQuery, fromBody issueList
+		var fromPath, fromQuery, fromForm, fromBody issueList
 		for _, f := range failed {
 			rule := f.Tag()
 			// The tag of alternatives such as "len=0|min=3" already has the parameters.
@@ -74,12 +74,14 @@ func validateRequest[Req any](req *Req) error {
 					target = &fromPath
 				case "query":
 					target = &fromQuery
+				case "form":
+					target = &fromForm
 				}
 			}
 			target.add(strings.Join(parts, "."), "must satisfy the rule "+rule)
 		}
 		// The same order as in bind.
-		all := issueList{slices.Concat(fromPath.list, fromQuery.list, fromBody.list)}
+		all := issueList{slices.Concat(fromPath.list, fromQuery.list, fromForm.list, fromBody.list)}
 		return all.err()
 	}
 	if v, ok := any(*req).(interface{ Validate() error }); ok {
@@ -97,7 +99,7 @@ func validateRequest[Req any](req *Req) error {
 
 // The validator library reports a path like "Req.Body.items[0].name", built from one name per
 // field. It does not say whether a field belongs to the request struct, where the name comes from
-// the `path` or `query` tag, or to a nested struct, where it comes from the `json` tag. So every
+// the `path`, `query`, or `form` tag, or to a nested struct, where it comes from the `json` tag. So every
 // field gets both names between markers, and issuePath picks the right one.
 const (
 	markStart    = "\x01"

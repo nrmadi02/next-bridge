@@ -37,6 +37,7 @@ type Emitter[Chunk any] func(chunk Chunk) error
 //
 // If a request has a body but Req has no field Body, the server only notices that the client is gone
 // after the body is read. That happens with the first chunk, or when fn reads it from [Request].
+// Fields with a `form` tag count as a Body here.
 //
 // Chunk cannot be [Empty].
 func Stream[Req, Chunk any](fn func(context.Context, Req, Emitter[Chunk]) error, opts ...Option) http.HandlerFunc {
@@ -52,7 +53,9 @@ func Stream[Req, Chunk any](fn func(context.Context, Req, Emitter[Chunk]) error,
 			if reflect.TypeFor[Chunk]() == reflect.TypeFor[Empty]() {
 				return nil, errors.New("the chunks of a stream cannot be bridge.Empty")
 			}
-			req, e, err := prepare[Req](r, &cfg, opts)
+			var files uploads
+			defer files.remove()
+			req, e, err := prepare[Req](r, &cfg, &files, opts)
 			if err != nil {
 				return nil, err
 			}
@@ -72,11 +75,7 @@ func Stream[Req, Chunk any](fn func(context.Context, Req, Emitter[Chunk]) error,
 
 // streamWriter writes the events of one response.
 type streamWriter struct {
-	w         http.ResponseWriter
-	control   *http.ResponseController
-	r         *http.Request
-	cancel    context.CancelFunc // cancels the context of r
-	unwatch   func()
+	*connection
 	meta      *ResponseMeta
 	heartbeat time.Duration
 
@@ -89,25 +88,51 @@ type streamWriter struct {
 }
 
 func newStreamWriter(w http.ResponseWriter, r *http.Request, cancel context.CancelFunc) *streamWriter {
-	s := &streamWriter{w: w, control: http.NewResponseController(w), r: r, cancel: cancel, stop: make(chan struct{})}
+	return &streamWriter{connection: newConnection(w, r, cancel), stop: make(chan struct{})}
+}
+
+// connection sends a response in several parts.
+type connection struct {
+	w       http.ResponseWriter
+	control *http.ResponseController
+	r       *http.Request
+	cancel  context.CancelFunc // cancels the context of r
+	unwatch func()             // must be called before the handler returns
+}
+
+func newConnection(w http.ResponseWriter, r *http.Request, cancel context.CancelFunc) *connection {
+	c := &connection{w: w, control: http.NewResponseController(w), r: r, cancel: cancel}
 	// A write blocks while the client does not read. If the client is gone, nothing else may end it.
 	watched := make(chan struct{})
 	unregister := context.AfterFunc(r.Context(), func() {
 		defer close(watched)
-		if s.gone() {
-			_ = s.control.SetWriteDeadline(time.Unix(1, 0)) // not every writer supports it
+		if c.gone() {
+			_ = c.control.SetWriteDeadline(time.Unix(1, 0)) // not every writer supports it
 		}
 	})
-	s.unwatch = func() {
+	c.unwatch = func() {
 		if !unregister() {
 			<-watched
 		}
 	}
-	return s
+	return c
 }
 
 // gone says whether the client is gone. After a deadline, it still waits for the response.
-func (s *streamWriter) gone() bool { return errors.Is(s.r.Context().Err(), context.Canceled) }
+func (c *connection) gone() bool { return errors.Is(c.r.Context().Err(), context.Canceled) }
+
+// write sends data without waiting for more.
+func (c *connection) write(data []byte) error {
+	_, err := c.w.Write(data)
+	if err == nil {
+		err = c.control.Flush()
+	}
+	if err == nil || errors.Is(err, http.ErrNotSupported) {
+		return nil
+	}
+	c.cancel() // the server may not know yet that the client is gone
+	return fmt.Errorf("the client is gone: %w: %w", context.Canceled, err)
+}
 
 func (s *streamWriter) emit(data []byte) error {
 	s.mu.Lock()
@@ -153,18 +178,6 @@ func (s *streamWriter) start() error {
 
 func (s *streamWriter) event(name string, data []byte) error {
 	return s.write(fmt.Appendf(nil, "event: %s\ndata: %s\n\n", name, data))
-}
-
-func (s *streamWriter) write(data []byte) error {
-	_, err := s.w.Write(data)
-	if err == nil {
-		err = s.control.Flush()
-	}
-	if err == nil || errors.Is(err, http.ErrNotSupported) {
-		return nil
-	}
-	s.cancel() // the server may not know yet that the client is gone
-	return fmt.Errorf("the client is gone: %w: %w", context.Canceled, err)
 }
 
 func (s *streamWriter) beat() {

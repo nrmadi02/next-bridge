@@ -283,9 +283,6 @@ func TestUnsupportedTypes(t *testing.T) {
 		"channel":   rejectBody[struct{ C chan int }](t, `{"C":1}`),
 		"interface": rejectBody[struct{ C fmt.Stringer }](t, `{"C":1}`),
 		"map key":   rejectBody[map[int]string](t, `{"1":"a"}`),
-		"form": reject[struct {
-			F string `form:"f"`
-		}](t, jsonRequest("POST", "/", "{}")),
 		"no struct": reject[string](t, jsonRequest("POST", "/", "{}")),
 	} {
 		if p.Status != 500 {

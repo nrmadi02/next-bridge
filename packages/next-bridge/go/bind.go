@@ -1,6 +1,7 @@
 package bridge
 
 import (
+	"cmp"
 	"encoding"
 	"encoding/json"
 	"errors"
@@ -17,11 +18,12 @@ import (
 // requestPlan says where each field of a request struct comes from.
 type requestPlan struct {
 	inputs []input
+	form   map[string]bool // the names of the form fields
 	body   *input
 }
 
 type input struct {
-	source   string // "path" or "query"; empty for the body
+	source   string // "path", "query", or "form"; empty for the body
 	name     string
 	index    []int
 	typ      reflect.Type // without its outer pointer
@@ -37,11 +39,14 @@ func requestPlanOf(t reflect.Type) *requestPlan {
 	if t.Kind() != reflect.Struct {
 		panic(fmt.Sprintf("bridge: the request type must be a struct, not %s", t))
 	}
-	plan := &requestPlan{}
+	plan := &requestPlan{form: map[string]bool{}}
 	plan.add(t, nil, false, map[reflect.Type]bool{})
-	// Path before query, so that issues are always reported in the order path, query, body.
+	if plan.body != nil && len(plan.form) > 0 {
+		panic(fmt.Sprintf("bridge: %s cannot have a field Body and fields with a `form` tag", t))
+	}
+	// So that issues are always reported in the order path, query, form, body.
 	var ordered []input
-	for _, source := range []string{"path", "query"} {
+	for _, source := range []string{"path", "query", "form"} {
 		for _, in := range plan.inputs {
 			if in.source == source {
 				ordered = append(ordered, in)
@@ -67,11 +72,15 @@ func (p *requestPlan) add(t reflect.Type, parent []int, optional bool, seen map[
 		}
 		source, tag := inputTag(sf)
 		switch {
-		case source == "form":
-			panic(fmt.Sprintf("bridge: field %s of %s: `form` is not supported yet", sf.Name, t))
 		case source != "":
 			name, options, _ := strings.Cut(tag, ",")
 			in.source, in.name = source, name
+			if in.typ == uploadType {
+				in.optional = optional // an upload is a pointer even if it is required
+			}
+			if source == "form" {
+				p.form[name] = true
+			}
 			in.optional = in.optional || hasOption(options, "omitempty") || hasOption(options, "omitzero")
 			p.inputs = append(p.inputs, in)
 		case isEmbeddedStruct(sf):
@@ -103,12 +112,20 @@ func deref(t reflect.Type) reflect.Type {
 }
 
 // bind fills the request struct v. It reports all missing and mistyped fields at once.
-func bind(v reflect.Value, r *http.Request, cfg *config) error {
+func bind(v reflect.Value, r *http.Request, cfg *config, files *uploads) error {
 	plan := requestPlanOf(v.Type())
 	var body []byte
 	if plan.body != nil {
 		var err error
-		if body, err = readJSON(r, cfg.maxBodySize); err != nil {
+		if body, err = readJSON(r, cmp.Or(cfg.maxBodySize, defaultJSONSize)); err != nil {
+			return err
+		}
+	}
+
+	var form map[string][]formValue
+	if len(plan.form) > 0 {
+		var err error
+		if form, err = readForm(r, cmp.Or(cfg.maxBodySize, defaultFormSize), plan.form, files); err != nil {
 			return err
 		}
 	}
@@ -116,14 +133,17 @@ func bind(v reflect.Value, r *http.Request, cfg *config) error {
 	var issues issueList
 	var query map[string][]string
 	for _, in := range plan.inputs {
-		if in.source == "path" {
+		switch in.source {
+		case "path":
 			bindPath(v, r, in, &issues)
-			continue
+		case "query":
+			if query == nil {
+				query = parseQuery(r.URL.RawQuery)
+			}
+			bindValues(v, query[in.name], setText, in, &issues)
+		case "form":
+			bindValues(v, form[in.name], setFormValue, in, &issues)
 		}
-		if query == nil {
-			query = parseQuery(r.URL.RawQuery)
-		}
-		bindQuery(v, query[in.name], in, &issues)
 	}
 	if plan.body != nil {
 		bindBody(v, body, plan.body, &issues)
@@ -133,7 +153,7 @@ func bind(v reflect.Value, r *http.Request, cfg *config) error {
 
 func bindPath(v reflect.Value, r *http.Request, in input, issues *issueList) {
 	if isList(in.typ) {
-		setList(fieldForWrite(v, in.index), catchAll(r, in.name), in.name, issues)
+		setList(fieldForWrite(v, in.index), catchAll(r, in.name), setText, in.name, issues)
 		return
 	}
 	// Next never matches an empty segment, so an empty value means that the folder has no such
@@ -142,29 +162,34 @@ func bindPath(v reflect.Value, r *http.Request, in input, issues *issueList) {
 	if value := r.PathValue(in.name); value != "" {
 		values = []string{value}
 	}
-	bindFirst(v, values, in, issues)
+	bindFirst(v, values, setText, in, issues)
 }
 
-func bindQuery(v reflect.Value, values []string, in input, issues *issueList) {
+// setter stores a value in a field or in an element of a list. It returns what is wrong with the
+// value, or "".
+type setter[T any] func(reflect.Value, T) string
+
+// bindValues binds the values of one key in the query or form.
+func bindValues[T any](v reflect.Value, values []T, set setter[T], in input, issues *issueList) {
 	if !isList(in.typ) {
-		bindFirst(v, values, in, issues)
+		bindFirst(v, values, set, in, issues)
 		return
 	}
 	// An empty array sends no key at all, so a missing required array is empty.
 	if len(values) > 0 || !in.optional {
-		setList(fieldForWrite(v, in.index), values, in.name, issues)
+		setList(fieldForWrite(v, in.index), values, set, in.name, issues)
 	}
 }
 
 // bindFirst uses the first value of a repeated key, like URLSearchParams.get.
-func bindFirst(v reflect.Value, values []string, in input, issues *issueList) {
+func bindFirst[T any](v reflect.Value, values []T, set setter[T], in input, issues *issueList) {
 	if len(values) == 0 {
 		if !in.optional {
 			issues.add(in.name, "is required")
 		}
 		return
 	}
-	if problem := setText(fieldForWrite(v, in.index), values[0]); problem != "" {
+	if problem := set(fieldForWrite(v, in.index), values[0]); problem != "" {
 		issues.add(in.name, problem)
 	}
 }
@@ -173,20 +198,20 @@ func isList(t reflect.Type) bool {
 	return t.Kind() == reflect.Slice && !infoOf(t).textUnmarshaler && !infoOf(t).bytes
 }
 
-func setList(v reflect.Value, values []string, name string, issues *issueList) {
+func setList[T any](v reflect.Value, values []T, set setter[T], name string, issues *issueList) {
 	if v.Kind() == reflect.Pointer {
 		v.Set(reflect.New(v.Type().Elem()))
 		v = v.Elem()
 	}
 	v.Set(reflect.MakeSlice(v.Type(), len(values), len(values)))
 	for i, value := range values {
-		if problem := setText(v.Index(i), value); problem != "" {
+		if problem := set(v.Index(i), value); problem != "" {
 			issues.add(name+"."+strconv.Itoa(i), problem)
 		}
 	}
 }
 
-// setText sets v from a path or query value. It returns what is wrong with the value, or "".
+// setText sets v from a path, query, or form value. It returns what is wrong with the value, or "".
 func setText(v reflect.Value, text string) string {
 	if v.Kind() == reflect.Pointer {
 		v.Set(reflect.New(v.Type().Elem()))

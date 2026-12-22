@@ -31,7 +31,7 @@ func (m *ResponseMeta) Status(code int) {
 }
 
 // Header returns the headers to send. Content-Type and Content-Length are always overwritten. In a
-// [Stream], so are Cache-Control and X-Accel-Buffering.
+// [Stream], so are Cache-Control and X-Accel-Buffering, and in a [File], so is Content-Disposition.
 func (m *ResponseMeta) Header() http.Header { return m.header }
 
 // SetCookie adds a Set-Cookie header. An empty Path means "/". Without a path, browsers would only

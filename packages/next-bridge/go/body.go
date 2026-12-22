@@ -22,7 +22,7 @@ func readJSON(r *http.Request, limit int64) ([]byte, error) {
 	if err != nil || len(data) == 0 {
 		return nil, err
 	}
-	if err := checkContentType(r); err != nil {
+	if err := checkContentType(r, "application/json"); err != nil {
 		return nil, err
 	}
 	// This also rejects a byte order mark.
@@ -34,23 +34,38 @@ func readJSON(r *http.Request, limit int64) ([]byte, error) {
 }
 
 func readBody(r *http.Request, limit int64) ([]byte, error) {
-	if r.Body == nil {
-		return nil, nil
+	body, err := limitBody(r, limit)
+	if body == nil || err != nil {
+		return nil, err
 	}
-	tooLarge := newError("PAYLOAD_TOO_LARGE", http.StatusRequestEntityTooLarge,
-		fmt.Sprintf("The body is larger than %d bytes", limit))
-	if r.ContentLength > limit {
-		return nil, tooLarge
-	}
-	// Without a ResponseWriter, it does not close the connection. See discardBody.
-	data, err := io.ReadAll(http.MaxBytesReader(nil, r.Body, limit))
-	if tooBig := (*http.MaxBytesError)(nil); errors.As(err, &tooBig) {
-		return nil, tooLarge
+	data, err := io.ReadAll(body)
+	if isTooLarge(err) {
+		return nil, tooLarge(limit)
 	}
 	if err != nil {
 		return nil, BadRequest("The body could not be read")
 	}
 	return data, nil
+}
+
+// limitBody returns nil if there is no body. Reading more than the limit gives an error for which
+// isTooLarge is true.
+func limitBody(r *http.Request, limit int64) (io.Reader, error) {
+	if r.Body == nil {
+		return nil, nil
+	}
+	if r.ContentLength > limit {
+		return nil, tooLarge(limit)
+	}
+	// Without a ResponseWriter, it does not close the connection. See discardBody.
+	return http.MaxBytesReader(nil, r.Body, limit), nil
+}
+
+func isTooLarge(err error) bool { return errors.As(err, new(*http.MaxBytesError)) }
+
+func tooLarge(limit int64) error {
+	return newError("PAYLOAD_TOO_LARGE", http.StatusRequestEntityTooLarge,
+		fmt.Sprintf("The body is larger than %d bytes", limit))
 }
 
 // maxDiscard limits how much of an unwanted body is read. It only costs time, not memory.
