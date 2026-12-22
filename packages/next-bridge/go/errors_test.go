@@ -147,3 +147,29 @@ func TestInternalErrors(t *testing.T) {
 		httptest.NewRequest("GET", "/", nil).WithContext(ctx))
 	equal(t, log.String(), "")
 }
+
+// Not parallel, because it changes the logger.
+func TestLogAfterDisconnect(t *testing.T) {
+	var log bytes.Buffer
+	old := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&log, nil)))
+	defer slog.SetDefault(old)
+
+	for name, c := range map[string]struct {
+		fail   func(context.Context) error
+		logged bool
+	}{
+		"caused by the disconnect": {func(ctx context.Context) error { return fmt.Errorf("query: %w", ctx.Err()) }, false},
+		"another error":            {func(context.Context) error { return errors.New("disk full") }, true},
+		"panic":                    {func(context.Context) error { panic("real bug") }, true},
+	} {
+		log.Reset()
+		ctx, cancel := context.WithCancel(context.Background())
+		cancel()
+		serve(Handle(func(ctx context.Context, _ Empty) (Empty, error) { return Empty{}, c.fail(ctx) }),
+			httptest.NewRequest("GET", "/", nil).WithContext(ctx))
+		if logged := log.Len() > 0; logged != c.logged {
+			t.Errorf("%s: logged is %v, want %v", name, logged, c.logged)
+		}
+	}
+}

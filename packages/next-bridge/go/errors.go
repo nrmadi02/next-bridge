@@ -1,6 +1,7 @@
 package bridge
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -147,8 +148,8 @@ func (e *bridgeError) reply() (*reply, error) {
 func internalError(r *http.Request, err error) *bridgeError {
 	text := err.Error()
 	level := slog.LevelError
-	if r.Context().Err() != nil {
-		level = slog.LevelDebug // the client is gone, which usually is the reason for the error
+	if r.Context().Err() != nil && errors.Is(err, context.Canceled) {
+		level = slog.LevelDebug // the client is gone, which is not a problem of the server
 	}
 	args := []any{"method", r.Method, "path", r.URL.Path, "error", text}
 	if p := (*panicError)(nil); errors.As(err, &p) {

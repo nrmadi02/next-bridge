@@ -67,11 +67,14 @@ func validateRequest[Req any](req *Req) error {
 			}
 			parts := issuePath(f.Namespace())
 			target := &fromBody
-			switch source[parts[0]] {
-			case "path":
-				target = &fromPath
-			case "query":
-				target = &fromQuery
+			// There is no path for a rule of an embedded struct, whose fields belong to the request.
+			if len(parts) > 0 {
+				switch source[parts[0]] {
+				case "path":
+					target = &fromPath
+				case "query":
+					target = &fromQuery
+				}
 			}
 			target.add(strings.Join(parts, "."), "must satisfy the rule "+rule)
 		}

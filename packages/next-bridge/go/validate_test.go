@@ -172,3 +172,16 @@ func TestValidateMethod(t *testing.T) {
 	reject[between](t, httptest.NewRequest("GET", "/?min=1&max=99", nil)).is(t, 409, "CONFLICT")
 	reject[between](t, httptest.NewRequest("GET", "/?min=1&max=98", nil)).is(t, 500, "INTERNAL_SERVER_ERROR")
 }
+
+func TestRequiredEmbeddedPointer(t *testing.T) {
+	t.Parallel()
+	type req struct {
+		*OptionalPaging `validate:"required"`
+	}
+	reject[req](t, httptest.NewRequest("GET", "/", nil)).paths(t, "")
+	capture[req](t, httptest.NewRequest("GET", "/?page=1", nil))
+}
+
+type OptionalPaging struct {
+	Page int `query:"page"`
+}
