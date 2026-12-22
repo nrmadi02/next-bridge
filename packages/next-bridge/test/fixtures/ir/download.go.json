@@ -1,0 +1,108 @@
+{
+  "scan": {
+    "version": 1,
+    "routes": [
+      {
+        "runtime": "go",
+        "kind": "file",
+        "method": "GET",
+        "path": "/api/documents/[id]/file",
+        "namespace": [
+          "documents",
+          "file"
+        ],
+        "name": "download",
+        "params": [
+          {
+            "name": "id",
+            "catchAll": false
+          }
+        ],
+        "input": "query",
+        "body": false,
+        "source": {
+          "file": "app/api/documents/[id]/file/route.go",
+          "line": 21
+        },
+        "go": {
+          "request": {
+            "kind": "request",
+            "path": [
+              {
+                "name": "id",
+                "type": {
+                  "kind": "string"
+                },
+                "pointer": false,
+                "request": {
+                  "optional": false,
+                  "nullable": false
+                },
+                "validate": []
+              }
+            ],
+            "query": [
+              {
+                "name": "inline",
+                "type": {
+                  "kind": "boolean"
+                },
+                "pointer": false,
+                "request": {
+                  "optional": true,
+                  "nullable": false
+                },
+                "validate": []
+              }
+            ],
+            "form": [],
+            "body": null
+          },
+          "response": {
+            "kind": "file"
+          },
+          "errors": [
+            {
+              "code": "LOCKED",
+              "status": 423,
+              "data": {
+                "kind": "empty"
+              },
+              "source": {
+                "file": "internal/shop/shop.go",
+                "line": 15
+              }
+            }
+          ]
+        }
+      }
+    ],
+    "types": {},
+    "diagnostics": [],
+    "watch": [
+      "internal/shop"
+    ]
+  },
+  "manifest": {
+    "version": 1,
+    "basePath": "",
+    "trailingSlash": false,
+    "operations": {
+      "documents.file.download": {
+        "kind": "file",
+        "method": "GET",
+        "segments": [
+          "api",
+          "documents",
+          {
+            "name": "id",
+            "catchAll": false
+          },
+          "file"
+        ],
+        "input": "query",
+        "body": false
+      }
+    }
+  }
+}

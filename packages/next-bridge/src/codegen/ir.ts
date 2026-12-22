@@ -124,9 +124,9 @@ export type TypeRef =
   | { kind: "empty" }
   /** Only as `RouteIR.go.request`, which is always "request" or "empty". */
   | RequestType
-  /** `*bridge.Upload`, only in `RequestType.form`. Reserved for stage 4. */
+  /** `*bridge.Upload`, only in `RequestType.form`, directly or as the items of an array. TS `File | Blob`. */
   | { kind: "upload" }
-  /** `bridge.FileResult`, only as `RouteIR.go.response`. Reserved for stage 4. */
+  /** `bridge.FileResult`, only as `RouteIR.go.response` if `RouteIR.kind` is "file". TS `Blob`. */
   | { kind: "file" };
 
 export type IntegerFormat =
@@ -189,7 +189,7 @@ export type StructField = InputField & { response: Presence };
  * | field promoted from embedded *T    | also optional       | also optional       |
  *
  * Path, query, and form values cannot be null, so they are never nullable. The path field of an
- * optional catch-all is optional.
+ * optional catch-all is optional. A `*bridge.Upload` is only optional with omitempty or omitzero.
  */
 export type Presence = { optional: boolean; nullable: boolean };
 
@@ -329,7 +329,7 @@ export type Transport = (op: OpMeta, request: Request) => Promise<Response>;
 /**
  * The types of one handler, as seen by the caller. `params`, `query`, and `form` are `{}` if unused.
  * `body` is `undefined` if unused, and includes `undefined` if it is optional. `output` is the JSON
- * result, or one chunk of a stream. `errors` maps domain error codes to their data; built-in codes are
+ * result, one chunk of a stream, or `Blob` for a file. `errors` maps domain error codes to their data; built-in codes are
  * added by the client.
  */
 export type HandlerTypes = {
@@ -341,7 +341,7 @@ export type HandlerTypes = {
   errors: object;
 };
 
-/** Implemented by the results of `defineHandler` and `defineStream`. The property never exists at runtime. */
+/** Implemented by the results of `defineHandler`, `defineStream`, and `defineFile`. The property never exists at runtime. */
 export type TypedHandler<T extends HandlerTypes = HandlerTypes> = { readonly __types?: T };
 
 /** `TypesOf<typeof import("../../app/api/post/[id]/route")["PATCH"]>` */

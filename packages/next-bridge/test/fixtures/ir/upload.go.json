@@ -1,0 +1,175 @@
+{
+  "scan": {
+    "version": 1,
+    "routes": [
+      {
+        "runtime": "go",
+        "kind": "json",
+        "method": "POST",
+        "path": "/api/documents",
+        "namespace": [
+          "documents"
+        ],
+        "name": "upload",
+        "params": [],
+        "input": "form",
+        "body": false,
+        "source": {
+          "file": "app/api/documents/route.go",
+          "line": 27
+        },
+        "go": {
+          "request": {
+            "kind": "request",
+            "path": [],
+            "query": [],
+            "form": [
+              {
+                "name": "cover",
+                "type": {
+                  "kind": "upload"
+                },
+                "pointer": true,
+                "request": {
+                  "optional": false,
+                  "nullable": false
+                },
+                "validate": []
+              },
+              {
+                "name": "attachments",
+                "type": {
+                  "kind": "array",
+                  "items": {
+                    "kind": "upload"
+                  }
+                },
+                "pointer": false,
+                "request": {
+                  "optional": false,
+                  "nullable": false
+                },
+                "validate": [
+                  {
+                    "rule": "max",
+                    "param": "5"
+                  }
+                ]
+              },
+              {
+                "name": "preview",
+                "type": {
+                  "kind": "upload"
+                },
+                "pointer": true,
+                "request": {
+                  "optional": true,
+                  "nullable": false
+                },
+                "validate": []
+              },
+              {
+                "name": "title",
+                "type": {
+                  "kind": "string"
+                },
+                "pointer": false,
+                "request": {
+                  "optional": false,
+                  "nullable": false
+                },
+                "validate": [
+                  {
+                    "rule": "min",
+                    "param": "1"
+                  }
+                ]
+              },
+              {
+                "name": "note",
+                "type": {
+                  "kind": "string"
+                },
+                "pointer": true,
+                "request": {
+                  "optional": true,
+                  "nullable": false
+                },
+                "validate": []
+              }
+            ],
+            "body": null
+          },
+          "response": {
+            "kind": "ref",
+            "id": "example.com/app/app/api/documents.Document"
+          },
+          "errors": []
+        }
+      }
+    ],
+    "types": {
+      "example.com/app/app/api/documents.Document": {
+        "name": "Document",
+        "package": "example.com/app/app/api/documents",
+        "type": {
+          "kind": "struct",
+          "fields": [
+            {
+              "name": "id",
+              "type": {
+                "kind": "string"
+              },
+              "pointer": false,
+              "request": {
+                "optional": false,
+                "nullable": false
+              },
+              "validate": [],
+              "response": {
+                "optional": false,
+                "nullable": false
+              }
+            },
+            {
+              "name": "files",
+              "type": {
+                "kind": "integer",
+                "format": "int32"
+              },
+              "pointer": false,
+              "request": {
+                "optional": false,
+                "nullable": false
+              },
+              "validate": [],
+              "response": {
+                "optional": false,
+                "nullable": false
+              }
+            }
+          ]
+        }
+      }
+    },
+    "diagnostics": [],
+    "watch": []
+  },
+  "manifest": {
+    "version": 1,
+    "basePath": "",
+    "trailingSlash": false,
+    "operations": {
+      "documents.upload": {
+        "kind": "json",
+        "method": "POST",
+        "segments": [
+          "api",
+          "documents"
+        ],
+        "input": "form",
+        "body": false
+      }
+    }
+  }
+}

@@ -27,6 +27,10 @@ func (s *routeScanner) request(route *RouteIR, handler *types.Func, t types.Type
 		return true
 	}
 	t = types.Unalias(t)
+	if kind := ownKind(t); kind == "upload" || kind == "file" {
+		s.reportFile(kind, at)
+		return false
+	}
 	fields, ok := t.Underlying().(*types.Struct)
 	if !ok {
 		s.report(at, "error", "invalid-handler",
@@ -45,7 +49,9 @@ func (s *routeScanner) request(route *RouteIR, handler *types.Func, t types.Type
 	s.checkRules(t, at)
 	seen := map[string]bool{}
 	for _, in := range inputs {
-		s.checkDirection(in.v.Type(), in.at, seen)
+		if in.source != "form" || !isUpload(in.v.Type()) && !isUploads(in.v.Type()) {
+			s.checkDirection(in.v.Type(), in.at, seen)
+		}
 	}
 
 	s.checkPath(route, request, inputs, at)
@@ -115,6 +121,8 @@ func (s *routeScanner) inputs(t *types.Struct, optional bool, at site, seen map[
 				break
 			}
 		}
+		leaf, _ := peel(v.Type(), nil)
+		kind := ownKind(leaf)
 		embedded, isStruct := types.Unalias(deref(v.Type())).Underlying().(*types.Struct)
 		switch {
 		case source != "":
@@ -127,8 +135,17 @@ func (s *routeScanner) inputs(t *types.Struct, optional bool, at site, seen map[
 			}
 			field := s.field(v, parts[0], parts[1:], tag, false, at)
 			field.Request.Optional = field.Request.Optional || optional
-			s.checkText(v, field.Type, source, at)
+			switch {
+			case source == "form" && (isUpload(v.Type()) || isUploads(v.Type())):
+				s.checkUploadRules(v, field.Validate, at)
+			case kind == "upload" || kind == "file":
+				s.reportFile(kind, at)
+			default:
+				s.checkText(v, field.Type, source, at)
+			}
 			found = append(found, input{field, source, at, v})
+		case v.Exported() && v.Name() != "Body" && (kind == "upload" || kind == "file"):
+			s.reportFile(kind, at)
 		case v.Embedded() && isStruct:
 			s.checkEmbedded(v, at)
 			if id := s.typeID(deref(v.Type())); !seen[id] {

@@ -411,6 +411,52 @@ describe("defineStream", () => {
   });
 });
 
+describe("defineFile", () => {
+  const sdk = `import { defineFile } from "next-go-bridge/server";`;
+  const scan = (...lines: string[]) => scanTsSource(file, [sdk, ...lines].join("\n"));
+  const handler = `async function download() { return { body: "" }; }`;
+
+  it.each([
+    ["a named import", sdk, "defineFile"],
+    ["an alias", `import { defineFile as f } from "next-go-bridge/server";`, "f"],
+    ["a namespace import", `import * as bridge from "next-go-bridge/server";`, "bridge.defineFile"],
+  ])("supports %s", (_, line, builder) => {
+    const result = scanTsSource(file, `${line}\nexport const POST = ${builder}({ form: f, handler: ${handler} });`);
+    expect(result.diagnostics).toEqual([]);
+    expect(result.routes).toMatchObject([{ kind: "file", method: "POST", name: "download", input: "form", source: { line: 2 } }]);
+  });
+
+  it.each([
+    ["an async generator", ``, `async function* download() {}`],
+    ["a generator", ``, `function* download() {}`],
+    ["a declared generator", `async function* download() {}`, `download`],
+  ])("reports %s", (_, code, handler) => {
+    const { routes, diagnostics } = scan(code, `export const GET = defineFile({`, `  handler: ${handler},`, `});`);
+    expect(routes).toEqual([]);
+    expect(diagnostics).toMatchObject([{ severity: "error", code: "invalid-handler", file, line: 4 }]);
+    expect(diagnostics[0]!.message).toContain("cannot be used in defineFile");
+    expect(diagnostics[0]!.hint).toContain("ReadableStream");
+  });
+
+  it("reports a handler without a name", () => {
+    const { routes, diagnostics } = scan(`export const GET = defineFile({ handler: async () => {} });`);
+    expect(routes).toEqual([]);
+    expect(diagnostics).toMatchObject([{ code: "anonymous-handler", line: 2 }]);
+  });
+
+  it.each([
+    ["a wrapper", `export const GET = withAuth(defineFile({ handler: ${handler} }));`, "GET = defineFile({ ... })"],
+    ["options from a variable", `export const GET = defineFile(options);`, "defineFile({ ... })"],
+    ["an unsupported method", `export const HEAD = defineFile({ handler: ${handler} });`, "without defineFile"],
+  ])("names defineFile in the hint for %s", (_, code, hint) => {
+    const { routes, diagnostics } = scan(code);
+    expect(routes).toEqual([]);
+    expect(diagnostics).toMatchObject([{ code: "invalid-handler", line: 2 }]);
+    expect(diagnostics[0]!.hint).toContain(hint);
+    expect(diagnostics[0]!.message + diagnostics[0]!.hint).not.toMatch(/defineHandler|defineStream/);
+  });
+});
+
 describe("schemas", () => {
   const options = (...lines: string[]) =>
     route(

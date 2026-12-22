@@ -176,7 +176,7 @@ class GoTypes {
         return type.values.map(quote).join(" | ") || "never";
       case "array": {
         const items = this.print(type.items, direction, indent);
-        const isUnion = type.items.kind === "nullable" || type.items.kind === "enum";
+        const isUnion = ["nullable", "enum", "upload"].includes(type.items.kind);
         return isUnion ? `(${items})[]` : `${items}[]`;
       }
       case "map":
@@ -188,9 +188,11 @@ class GoTypes {
         return this.fields(type.fields, direction, indent);
       case "ref":
         return this.names.get(this.keyOf(type.id, direction))!;
-      case "request":
       case "upload":
+        return "File | Blob";
       case "file":
+        return "Blob";
+      case "request":
         throw new Error(`next-bridge: a Go type of kind "${type.kind}" is not supported here.`);
     }
   }
@@ -244,8 +246,8 @@ function childrenOf(type: TypeRef): TypeRef[] {
 // Names of Go types
 // ---------------------------------------------------------------------------
 
-/** Names that types.d.ts already uses. */
-const takenNames = ["Api", "Operation", "TypesOf"];
+/** Names that types.d.ts already uses, including the globals `File` and `Blob`. */
+const takenNames = ["Api", "Operation", "TypesOf", "File", "Blob"];
 
 /**
  * `Post`, or `BlogPost` with as many folders of its package as needed if several types are called

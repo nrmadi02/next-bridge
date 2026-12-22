@@ -124,9 +124,9 @@ describe("names of Go types", () => {
   });
 
   it("avoids names that TypeScript or the generated file uses", () => {
-    const ids = ["m/x.Api", "m/x.Operation", "m/x.TypesOf", "m/x.number", "m/x.delete", "2024.Api"];
+    const ids = ["m/x.Api", "m/x.Operation", "m/x.TypesOf", "m/x.File", "m/x.Blob", "m/x.number", "m/x.delete", "2024.Api"];
     const output = typesOf(ids.map((id) => define(id, struct())), ids.map(ref));
-    expect(namesIn(output)).toEqual(["Delete", "Number", "XApi", "XOperation", "XTypesOf", "_2024Api"]);
+    expect(namesIn(output)).toEqual(["Delete", "Number", "XApi", "XBlob", "XFile", "XOperation", "XTypesOf", "_2024Api"]);
   });
 
   it("uses the same prefix for both versions of a type", () => {

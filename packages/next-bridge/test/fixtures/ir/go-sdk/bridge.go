@@ -4,6 +4,8 @@ package bridge
 
 import (
 	"context"
+	"io"
+	"mime/multipart"
 	"net/http"
 )
 
@@ -23,6 +25,8 @@ func DefineError[T any](code string, status int) ErrorDef[T] { panic("stub") }
 
 func WithErrors(errs ...DomainError) Option { panic("stub") }
 
+func MaxBodySize(bytes int64) Option { panic("stub") }
+
 func Handle[Req, Res any](fn func(context.Context, Req) (Res, error), opts ...Option) http.HandlerFunc {
 	panic("stub")
 }
@@ -30,5 +34,25 @@ func Handle[Req, Res any](fn func(context.Context, Req) (Res, error), opts ...Op
 type Emitter[Chunk any] func(chunk Chunk) error
 
 func Stream[Req, Chunk any](fn func(context.Context, Req, Emitter[Chunk]) error, opts ...Option) http.HandlerFunc {
+	panic("stub")
+}
+
+type Upload struct {
+	Filename    string
+	ContentType string
+	Size        int64
+	header      *multipart.FileHeader
+}
+
+func (*Upload) Open() (multipart.File, error) { panic("stub") }
+
+type FileResult struct {
+	Filename    string
+	ContentType string
+	Body        io.Reader
+	Inline      bool
+}
+
+func File[Req any](fn func(context.Context, Req) (FileResult, error), opts ...Option) http.HandlerFunc {
 	panic("stub")
 }

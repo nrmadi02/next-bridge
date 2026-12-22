@@ -57,7 +57,11 @@ export async function scanTs(root: string, files: string[]): Promise<ScanResult>
 
 const sdkModule = "next-go-bridge/server";
 /** The functions that make an operation, with its kind. */
-const builders = { defineHandler: "json", defineStream: "stream" } as const satisfies Record<string, OperationKind>;
+const builders = {
+  defineHandler: "json",
+  defineStream: "stream",
+  defineFile: "file",
+} as const satisfies Record<string, OperationKind>;
 type Builder = keyof typeof builders;
 const methods: readonly string[] = ["GET", "POST", "PUT", "PATCH", "DELETE"] satisfies Method[];
 /** Methods that Next routes but next-bridge does not support. */
@@ -187,12 +191,14 @@ export function scanTsSource(file: string, code: string): Pick<ScanResult, "rout
       );
       continue;
     }
-    if (builder === "defineHandler" && fn?.generator) {
+    if (builder !== "defineStream" && fn?.generator) {
       report(
         "invalid-handler",
         lineOf(handler!),
-        `The handler of ${method} is a generator, so it cannot be used in defineHandler.`,
-        "Use defineStream with an async generator to send a stream, or return one result.",
+        `The handler of ${method} is a generator, so it cannot be used in ${builder}.`,
+        builder === "defineFile"
+          ? 'Return one result, such as "{ body }". The body can be a ReadableStream.'
+          : "Use defineStream with an async generator to send a stream, or return one result.",
       );
       continue;
     }

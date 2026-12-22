@@ -65,6 +65,9 @@ func (c *converter) siteOf(obj types.Object, fallback site) site {
 func (c *converter) ref(t types.Type, rules []ValidateRule, at site) *TypeRef {
 	t = types.Unalias(t)
 	if pointer, ok := t.(*types.Pointer); ok {
+		if isUpload(t) {
+			return &TypeRef{Kind: "upload"} // the SDK never leaves an element nil
+		}
 		return &TypeRef{Kind: "nullable", Type: c.ref(pointer.Elem(), rules, at)}
 	}
 	if kind := ownKind(t); kind != "" {
@@ -324,7 +327,7 @@ func (c *converter) field(v *types.Var, name string, options []string, tag refle
 	field := Field{Name: name, Type: c.ref(t, rules, at), Pointer: pointer, Validate: rules}
 
 	omitempty, omitzero := slices.Contains(options, "omitempty"), slices.Contains(options, "omitzero")
-	field.Request = Presence{Optional: pointer || omitempty || omitzero, Nullable: pointer && isJSON}
+	field.Request = Presence{Optional: pointer && !isUpload(v.Type()) || omitempty || omitzero, Nullable: pointer && isJSON}
 	if isJSON {
 		_, isBasic := t.Underlying().(*types.Basic)
 		field.Quoted = isBasic && ownKind(t) == "" && !isNumber(t) && slices.Contains(options, "string")
@@ -368,6 +371,10 @@ func (c *converter) warnRules(v *types.Var, field Field, at site) {
 		}
 	}
 	own := ownRules(field.Validate)
+	if ownKind(leaf) == "upload" {
+		// These are meant to run when the file is missing.
+		own = slices.DeleteFunc(slices.Clone(own), isRule(conditionalRules...))
+	}
 	if field.Request.Optional && len(own) > 0 && own[0].Rule != "-" && !slices.ContainsFunc(own, isRule(omitRules...)) {
 		c.report(at, "warning", "validate-without-omitempty",
 			fmt.Sprintf("Field %s is optional, but its validate rules also run when it is missing.", v.Name()),
@@ -409,6 +416,10 @@ func (c *converter) checkDirection(t types.Type, at site, seen map[string]bool) 
 		return
 	}
 	if kind := ownKind(t); kind != "" {
+		if kind == "upload" || kind == "file" {
+			c.reportFile(kind, at)
+			return
+		}
 		has, needs, signature := "UnmarshalText", "MarshalText", "func() ([]byte, error)"
 		if c.inRequest {
 			has, needs, signature = "MarshalText", "UnmarshalText", "func([]byte) error"
@@ -447,6 +458,20 @@ func (c *converter) checkDirection(t types.Type, at site, seen map[string]bool) 
 		c.checkEmbedded(v, at)
 		c.checkDirection(v.Type(), at, seen)
 	}
+}
+
+// reportFile reports an Upload or FileResult in the wrong place. The message has to be the same for
+// every check that finds it, because equal diagnostics are merged.
+func (c *converter) reportFile(kind string, at site) {
+	if kind == "upload" {
+		c.report(at, "error", "unsupported-type",
+			"bridge.Upload can only be a form field of the type *bridge.Upload or []*bridge.Upload.",
+			"Use one of these types with a tag such as form:\"file\" in the request struct. To send a file, use bridge.File.")
+		return
+	}
+	c.report(at, "error", "unsupported-type",
+		"bridge.FileResult can only be the result of a function that is passed to bridge.File.",
+		"Return it from the function itself, as (bridge.FileResult, error), and pass that function to bridge.File.")
 }
 
 // checkEmbedded reports an embedded pointer that the SDK cannot set, because Go does not allow
@@ -518,8 +543,13 @@ func ownKind(t types.Type) string {
 	case *types.Pointer:
 		return ""
 	}
-	if isNamed(t, "time", "Time") {
+	switch {
+	case isNamed(t, "time", "Time"):
 		return "time"
+	case isNamed(t, sdkPath, "Upload"):
+		return "upload"
+	case isNamed(t, sdkPath, "FileResult"):
+		return "file"
 	}
 	if hasMethod(t, "MarshalJSON", "func() ([]byte, error)") || hasMethod(t, "UnmarshalJSON", "func([]byte) error") {
 		return "unknown"
@@ -570,6 +600,17 @@ func isRawMessage(t types.Type) bool {
 func isNumber(t types.Type) bool { return isNamed(t, "encoding/json", "Number") }
 
 func isEmpty(t types.Type) bool { return isNamed(types.Unalias(t), sdkPath, "Empty") }
+
+// isUpload reports whether t is *bridge.Upload.
+func isUpload(t types.Type) bool {
+	return isPointer(t) && isNamed(types.Unalias(deref(t)), sdkPath, "Upload")
+}
+
+// isUploads reports whether t is []*bridge.Upload.
+func isUploads(t types.Type) bool {
+	slice, ok := t.Underlying().(*types.Slice)
+	return ok && isUpload(slice.Elem())
+}
 
 func isString(t types.Type) bool {
 	basic, ok := t.Underlying().(*types.Basic)

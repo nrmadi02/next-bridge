@@ -1,0 +1,67 @@
+{
+  "scan": {
+    "version": 1,
+    "routes": [
+      {
+        "runtime": "ts",
+        "kind": "file",
+        "method": "GET",
+        "path": "/api/documents/[id]/file",
+        "namespace": [
+          "documents",
+          "file"
+        ],
+        "params": [
+          {
+            "name": "id",
+            "catchAll": false
+          }
+        ],
+        "name": "download",
+        "input": "query",
+        "body": false,
+        "source": {
+          "file": "app/api/documents/[id]/file/route.ts",
+          "line": 5
+        },
+        "ts": {
+          "schemas": {
+            "params": {
+              "from": "inline",
+              "line": 6
+            },
+            "query": {
+              "from": "inline",
+              "line": 7
+            }
+          }
+        }
+      }
+    ],
+    "types": {},
+    "diagnostics": [],
+    "watch": []
+  },
+  "manifest": {
+    "version": 1,
+    "basePath": "",
+    "trailingSlash": false,
+    "operations": {
+      "documents.file.download": {
+        "kind": "file",
+        "method": "GET",
+        "segments": [
+          "api",
+          "documents",
+          {
+            "name": "id",
+            "catchAll": false
+          },
+          "file"
+        ],
+        "input": "query",
+        "body": false
+      }
+    }
+  }
+}

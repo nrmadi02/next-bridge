@@ -403,7 +403,8 @@ func TestStreams(t *testing.T) {
 	var got []string
 	for _, route := range scanApp(t).Routes {
 		if route.Path != "/api/streams/chunks" {
-			if route.Kind != "json" {
+			if route.Kind != "json" && !strings.HasPrefix(route.Path, "/api/files/") && !strings.HasPrefix(route.Path, "/api/builders/") &&
+				route.Path != "/api/uploads/invalid" {
 				t.Errorf("%s %s has the kind %s", route.Method, route.Path, route.Kind)
 			}
 			continue
@@ -422,11 +423,59 @@ func TestStreams(t *testing.T) {
 	}
 }
 
+func TestFiles(t *testing.T) {
+	t.Parallel()
+	var got []string
+	for _, route := range scanApp(t).Routes {
+		if route.Path == "/api/files/more" || route.Path == "/api/builders/file" {
+			got = append(got, fmt.Sprintf("%s %s %s %s %s %v %d", route.Kind, route.Method, route.Name, ts(route.Go.Response, true),
+				route.Input, route.Body, len(route.Go.Errors)))
+		}
+	}
+	slices.Sort(got)
+	want := []string{
+		"file DELETE fileBody file query true 0",
+		"file GET get file form true 0",
+		"file GET plain file none false 0",
+		"file PATCH alias file none false 1",
+		"file PATCH fileForm file form false 0",
+		"file POST both file form true 0",
+		"file POST convert file form false 0",
+		"file PUT query file form false 0",
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("got %q, want %q", got, want)
+	}
+}
+
+func TestUploads(t *testing.T) {
+	t.Parallel()
+	want := []string{
+		"one: upload pointer", "required: upload pointer", "empty?: upload pointer", "zero?: upload pointer", "alias: upload pointer",
+		"many: upload[]", "few: upload[]", "maybe?: upload[]", "named: app/api/uploads.Files", "either?: upload pointer", "link: string",
+		"skipped: upload pointer", "embedded?: upload pointer",
+	}
+	var got []string
+	for _, f := range operation(t, "save").Go.Request.(*RequestType).Form {
+		text := tsField(f, false)
+		if f.Pointer {
+			text += " pointer"
+		}
+		got = append(got, text)
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("got %q, want %q", got, want)
+	}
+	if got := ts(scanApp(t).Types["example.com/app/app/api/uploads.Files"].Type, false); got != "upload[]" {
+		t.Errorf("Files is %s", got)
+	}
+}
+
 // TestSDKNames checks that a diagnostic names the function that the code uses.
 func TestSDKNames(t *testing.T) {
 	t.Parallel()
-	const both = "bridge.Handle or bridge.Stream"
-	names := regexp.MustCompile(both + `|bridge\.(Handle|Stream)\b`)
+	const all = "bridge.Handle, bridge.Stream, or bridge.File"
+	names := regexp.MustCompile(all + `|bridge\.(Handle|Stream|File)\b`)
 	seen := 0
 	for _, d := range scanApp(t).Diagnostics {
 		var want string
@@ -435,17 +484,19 @@ func TestSDKNames(t *testing.T) {
 			want = "bridge.Handle"
 		case "app/api/streams", "app/api/streams/chunks":
 			want = "bridge.Stream"
+		case "app/api/files", "app/api/files/more":
+			want = "bridge.File"
 		default:
 			continue
 		}
 		for _, got := range names.FindAllString(d.Message+" "+d.Hint, -1) {
 			seen++
-			if got != want && !(got == both && strings.Contains(d.Message, "exactly one call")) {
+			if got != want && !(got == all && strings.Contains(d.Message, "exactly one call")) {
 				t.Errorf("%s:%d names %s, want %s: %s %s", d.File, d.Line, got, want, d.Message, d.Hint)
 			}
 		}
 	}
-	if seen < 10 {
+	if seen < 16 {
 		t.Errorf("only %d names found", seen)
 	}
 }

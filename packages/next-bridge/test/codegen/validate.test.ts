@@ -24,21 +24,23 @@ function go(file: string, name: string, line = 10, method: RouteIR["method"] = "
 }
 
 /** A TS route scanned from source. `options` starts at line 4, after `export const` on line 3. */
-function ts(file: string, name: string, options: string[] = [], method = "GET"): RouteIR {
+function ts(file: string, name: string, options: string[] = [], method = "GET", builder = "defineHandler"): RouteIR {
   const { routes, diagnostics } = scanTsSource(
     file,
     [
-      `import { defineHandler } from "next-go-bridge/server";`,
+      `import { ${builder} } from "next-go-bridge/server";`,
       ``,
-      `export const ${method} = defineHandler({`,
+      `export const ${method} = ${builder}({`,
       ...options,
-      `handler: async function ${name}() {},`,
+      `handler: async function${builder === "defineStream" ? "*" : ""} ${name}() {},`,
       `});`,
     ].join("\n"),
   );
   expect(diagnostics).toEqual([]);
   return routes[0]!;
 }
+
+const builders = ["defineHandler", "defineStream", "defineFile"];
 
 const brief = (diagnostics: Diagnostic[]) => diagnostics.map(({ code, file, line }) => ({ code, file, line }));
 
@@ -261,8 +263,8 @@ describe("validate", () => {
 
   // 6. duplicate-input-name is not visible in TS syntax; the types of `defineHandler` reject it.
 
-  it("7. reports query-with-form (TS)", () => {
-    expect(only([ts("app/api/post/route.ts", "find", ["query: q,", "form: f,"], "POST")])).toEqual({
+  it.each(builders)("7. reports query-with-form for %s", (builder) => {
+    expect(only([ts("app/api/post/route.ts", "find", ["query: q,", "form: f,"], "POST", builder)])).toEqual({
       severity: "error",
       code: "query-with-form",
       message: `"query" and "form" cannot be used in the same operation.`,
@@ -272,9 +274,9 @@ describe("validate", () => {
     });
   });
 
-  describe("8. body-not-allowed (TS)", () => {
+  describe.each(builders)("8. body-not-allowed for %s", (builder) => {
     it.each(["body", "form"])("reports %s on GET", (option) => {
-      expect(only([ts("app/api/post/route.ts", "find", ["// comment", `${option}: schema,`])])).toEqual({
+      expect(only([ts("app/api/post/route.ts", "find", ["// comment", `${option}: schema,`], "GET", builder)])).toEqual({
         severity: "error",
         code: "body-not-allowed",
         message: `A GET operation cannot have "${option}".`,
@@ -285,7 +287,7 @@ describe("validate", () => {
     });
 
     it("reports body together with form", () => {
-      expect(only([ts("app/api/post/route.ts", "save", ["form: f,", "body: b,"], "POST")])).toEqual({
+      expect(only([ts("app/api/post/route.ts", "save", ["form: f,", "body: b,"], "POST", builder)])).toEqual({
         severity: "error",
         code: "body-not-allowed",
         message: `"body" and "form" cannot be used in the same operation.`,
@@ -296,8 +298,8 @@ describe("validate", () => {
     });
 
     it.each(["POST", "PUT", "PATCH", "DELETE"])("allows body or form on %s", (method) => {
-      expect(validate([ts("app/api/a/route.ts", "save", ["body: b,"], method)])).toEqual([]);
-      expect(validate([ts("app/api/a/route.ts", "save", ["form: f,"], method)])).toEqual([]);
+      expect(validate([ts("app/api/a/route.ts", "save", ["body: b,"], method, builder)])).toEqual([]);
+      expect(validate([ts("app/api/a/route.ts", "save", ["form: f,"], method, builder)])).toEqual([]);
     });
   });
 

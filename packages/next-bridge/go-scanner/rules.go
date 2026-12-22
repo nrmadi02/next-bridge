@@ -44,6 +44,19 @@ var structuralRules = []string{"dive", "keys", "endkeys", "omitempty", "omitnil"
 
 var omitRules = []string{"omitempty", "omitnil", "omitzero"}
 
+// conditionalRules look at other fields to decide whether a value must be there.
+var conditionalRules = strings.Fields(`
+	required_if required_unless required_with required_with_all required_without required_without_all
+	excluded_if excluded_unless excluded_with excluded_with_all excluded_without excluded_without_all skip_unless
+`)
+
+// uploadRules are the rules for a *bridge.Upload, and uploadsRules the ones for a []*bridge.Upload.
+// The validator sees a struct and a slice, on which most other rules panic or always fail.
+var (
+	uploadRules  = slices.Concat(conditionalRules, omitRules, []string{"required", "structonly", "nostructlevel"})
+	uploadsRules = slices.Concat(conditionalRules, omitRules, strings.Fields("required len min max eq ne lt lte gt gte"))
+)
+
 func parseRules(tag string) []ValidateRule {
 	rules := []ValidateRule{}
 	if tag == "" {
@@ -184,5 +197,42 @@ func (c *converter) checkRules(t types.Type, at site) {
 			}
 			c.checkRules(field.Type(), at)
 		}
+	}
+}
+
+// checkUploadRules reports rules of a *bridge.Upload or []*bridge.Upload that do not work there.
+// Rules that do not exist at all are left to checkRules.
+func (c *converter) checkUploadRules(v *types.Var, rules []ValidateRule, at site) {
+	if len(rules) > 0 && rules[0].Rule == "-" {
+		return
+	}
+	check := func(rules []ValidateRule, allowed []string, subject, hint string) {
+		for _, rule := range rules {
+			alternatives := rule.AnyOf
+			if alternatives == nil {
+				alternatives = []ValidateRule{rule}
+			}
+			for _, rule := range alternatives {
+				known := knownRules[rule.Rule] || slices.Contains(structuralRules, rule.Rule)
+				if known && !slices.Contains(allowed, rule.Rule) {
+					c.report(at, "error", "unknown-validate-rule",
+						"Field "+v.Name()+" has the validate rule \""+rule.Rule+"\", which does not work on "+subject+".", hint)
+				}
+			}
+		}
+	}
+	const file, inMethod = "an uploaded file", "check the size or type of a file in a Validate() error method."
+	if isUpload(v.Type()) {
+		check(rules, uploadRules, file, "Use required or omitempty, and "+inMethod)
+		return
+	}
+	own := ownRules(rules)
+	// "unique" only works with the name of a field, because the files themselves are never equal.
+	isUnique := func(rule ValidateRule) bool {
+		return rule.Rule == "unique" && rule.Param != nil && slices.Contains([]string{"Filename", "ContentType", "Size"}, *rule.Param)
+	}
+	check(slices.DeleteFunc(slices.Clone(own), isUnique), uploadsRules, "a list of files", "Use a length rule such as max=5, and "+inMethod)
+	if len(own) < len(rules) { // after "dive"
+		check(rules[len(own)+1:], uploadRules, file, "Use only length rules before dive, and "+inMethod)
 	}
 }

@@ -1,0 +1,52 @@
+{
+  "scan": {
+    "version": 1,
+    "routes": [
+      {
+        "runtime": "ts",
+        "kind": "json",
+        "method": "POST",
+        "path": "/api/documents",
+        "namespace": [
+          "documents"
+        ],
+        "params": [],
+        "name": "upload",
+        "input": "form",
+        "body": false,
+        "source": {
+          "file": "app/api/documents/route.ts",
+          "line": 4
+        },
+        "ts": {
+          "schemas": {
+            "form": {
+              "from": "inline",
+              "line": 5
+            }
+          }
+        }
+      }
+    ],
+    "types": {},
+    "diagnostics": [],
+    "watch": []
+  },
+  "manifest": {
+    "version": 1,
+    "basePath": "",
+    "trailingSlash": false,
+    "operations": {
+      "documents.upload": {
+        "kind": "json",
+        "method": "POST",
+        "segments": [
+          "api",
+          "documents"
+        ],
+        "input": "form",
+        "body": false
+      }
+    }
+  }
+}

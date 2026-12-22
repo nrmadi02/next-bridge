@@ -136,7 +136,7 @@ func (s *routeScanner) scanFunc(decl *ast.FuncDecl) {
 		return
 	case len(calls) != 1 || uses != 1:
 		s.report(source, "error", "invalid-handler",
-			fmt.Sprintf("%s must contain exactly one call of bridge.Handle or bridge.Stream.", method),
+			fmt.Sprintf("%s must contain exactly one call of bridge.Handle, bridge.Stream, or bridge.File.", method),
 			"Move the condition into the handler function.")
 		return
 	}
@@ -155,7 +155,8 @@ func (s *routeScanner) scanFunc(decl *ast.FuncDecl) {
 		return
 	}
 	at := s.at(handler.Pos())
-	if builder == "Stream" {
+	switch builder {
+	case "Stream":
 		emitter := signature.Params().At(2).Type().Underlying().(*types.Signature)
 		chunk := emitter.Params().At(0).Type()
 		if isEmpty(chunk) {
@@ -164,7 +165,9 @@ func (s *routeScanner) scanFunc(decl *ast.FuncDecl) {
 				"Use another chunk type, such as a struct. The end of the stream is sent without a chunk.")
 		}
 		route.Go.Response = s.output(chunk, fmt.Sprintf("A chunk of %s", handler.Name()), at)
-	} else {
+	case "File":
+		route.Go.Response = &TypeRef{Kind: "file"}
+	default:
 		response := signature.Results().At(0).Type()
 		route.Go.Response = s.output(response, fmt.Sprintf("The response of %s", handler.Name()), at)
 	}
@@ -183,7 +186,7 @@ func (s *routeScanner) output(t types.Type, subject string, at site) *TypeRef {
 }
 
 // builders maps the SDK functions that make an operation to its kind.
-var builders = map[string]string{"Handle": "json", "Stream": "stream"}
+var builders = map[string]string{"Handle": "json", "Stream": "stream", "File": "file"}
 
 // builderOf returns the name of obj if it is one of the builders, or "".
 func builderOf(obj types.Object) string {
