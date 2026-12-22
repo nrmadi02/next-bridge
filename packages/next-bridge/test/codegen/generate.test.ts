@@ -1,0 +1,130 @@
+import { mkdir, readFile, readdir, rm, stat, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import { afterAll, describe, expect, it } from "vitest";
+import { emit } from "../../src/codegen/emit";
+import { generate } from "../../src/codegen/index";
+import { copyApp, edit, goldenText, loadScan, removeTemporaryFolders, tsc, writeTsconfig } from "./helpers";
+
+const generated = ".next-bridge/generated";
+const goPost = "internal/blog/blog.go";
+const tsPost = "app/api/ts/posts/[id]/route.ts";
+
+async function readGenerated(root: string): Promise<Record<string, string>> {
+  const names = ["types.d.ts", "manifest.client.ts", "manifest.server.ts"];
+  expect((await readdir(join(root, generated))).sort()).toEqual([...names].sort());
+  const contents = await Promise.all(names.map((name) => readFile(join(root, generated, name), "utf8")));
+  return Object.fromEntries(names.map((name, index) => [name, contents[index]!]));
+}
+
+async function modified(root: string): Promise<bigint[]> {
+  const names = (await readdir(join(root, generated))).sort();
+  return Promise.all(names.map(async (name) => (await stat(join(root, generated, name), { bigint: true })).mtimeNs));
+}
+
+afterAll(removeTemporaryFolders);
+
+describe("generate", { timeout: 120_000 }, () => {
+  it("generates an app with both runtimes, and tsc accepts its callers", async () => {
+    const root = await copyApp();
+    const result = await generate({ root });
+    expect(result).toEqual({ diagnostics: [], watch: ["internal/blog", "internal/shop"] });
+    const files = await readGenerated(root);
+    await expect(goldenText(files)).toMatchFileSnapshot("golden/app.txt");
+    // Includes calls that must fail, marked with @ts-expect-error.
+    expect(await tsc(root)).toEqual([]);
+
+    const before = await modified(root);
+    await generate({ root });
+    expect(await modified(root)).toEqual(before);
+
+    await generate({ root, basePath: "/docs", trailingSlash: true });
+    const changed = await modified(root);
+    expect(changed.filter((time, index) => time !== before[index])).toHaveLength(1);
+    expect((await readGenerated(root))["manifest.client.ts"]).toContain('basePath: "/docs",\n  trailingSlash: true,');
+  });
+
+  it("generates valid declarations, which skipLibCheck would not verify", async () => {
+    const root = await copyApp();
+    await generate({ root });
+    const cases = ["type-table", "nested-body", "query-array", "domain-error", "catch-all", "optional-catch-all", "no-input"];
+    for (const name of cases) {
+      const folder = join(root, "lib/ir", name);
+      await mkdir(folder, { recursive: true });
+      const output = emit(await loadScan(`${name}.go`), { basePath: "", trailingSlash: false });
+      for (const [file, content] of Object.entries(output)) await writeFile(join(folder, file), content);
+    }
+    // Proves that declarations are checked at all.
+    await writeFile(join(root, "lib/ir/broken.d.ts"), "export type Broken = Missing;\n");
+    await writeTsconfig(root, { skipLibCheck: false });
+    // Next itself has errors in its declarations.
+    const errors = (await tsc(root)).filter((error) => !error.startsWith("../"));
+    expect(errors).toEqual(["lib/ir/broken.d.ts(1,22): error TS2304: Cannot find name 'Missing'."]);
+  });
+
+  it("makes tsc fail in callers when a Go field is renamed", async () => {
+    const root = await copyApp();
+    await edit(root, goPost, 'json:"title"', 'json:"headline"');
+    expect((await generate({ root })).diagnostics).toEqual([]);
+    const errors = await tsc(root);
+    expect(errors.join("\n")).toMatch(/lib\/caller\.ts\(\d+,\d+\): error TS2339: Property 'title' does not exist/);
+    expect(errors.filter((error) => !error.startsWith("lib/caller.ts"))).toEqual([]);
+  });
+
+  it("makes tsc fail when the keys of a params schema do not match the folders", async () => {
+    const schemas: [schema: string, valid: boolean][] = [
+      ["z.object({ slug: z.string() })", false],
+      ["z.object({ id: z.string(), slug: z.string() })", false],
+      ["z.object({})", false],
+      ["z.union([z.object({ id: z.string() }), z.object({ slug: z.string() })])", false],
+      ["z.object({ id: z.string() })", true],
+      ["z.looseObject({ id: z.string() })", true],
+      ["z.record(z.string(), z.string())", true],
+      ["z.any()", true],
+    ];
+    const root = await copyApp();
+    await Promise.all(["app/api", "lib"].map((folder) => rm(join(root, folder), { recursive: true })));
+    for (const [index, [schema]] of schemas.entries()) {
+      const folder = join(root, `app/api/case${index}/[id]`);
+      await mkdir(folder, { recursive: true });
+      await writeFile(
+        join(folder, "route.ts"),
+        `import { defineHandler } from "next-bridge/server";
+         import { z } from "zod";
+         export const GET = defineHandler({ params: ${schema}, handler: async function read() {} });`,
+      );
+    }
+    expect((await generate({ root })).diagnostics).toEqual([]);
+    const errors = await tsc(root);
+    const reported = errors.map((error) => {
+      expect(error).toMatch(/^\.next-bridge\/generated\/manifest\.client\.ts.*the keys of the .* folders: .*id/);
+      return Number(/GET \/api\/case(\d+)\/\[id\]/.exec(error)?.[1]);
+    });
+    expect(reported).toEqual(schemas.flatMap(([, valid], index) => (valid ? [] : [index])));
+  });
+
+  it("keeps the last output if there is an error", async () => {
+    const root = await copyApp();
+    await generate({ root });
+    const before = [await readGenerated(root), await modified(root)];
+
+    await edit(root, goPost, "Title     string", "Title     Missing");
+    await edit(root, tsPost, "async function getById(", "async function (");
+    await edit(root, "app/api/ts/relay/route.ts", "async function send(", "async function then(");
+    const { diagnostics } = await generate({ root });
+    // From the Go scanner, the TS scanner, and validation, sorted by file.
+    expect(diagnostics.map(({ file, code }) => [file, code])).toEqual([
+      ["app/api/ts/posts/[id]/route.ts", "anonymous-handler"],
+      ["app/api/ts/relay/route.ts", "reserved-name"],
+      ["internal/blog/blog.go", "invalid-source"],
+    ]);
+    expect([await readGenerated(root), await modified(root)]).toEqual(before);
+  });
+
+  it("writes output if there are only warnings", async () => {
+    const root = await copyApp();
+    await edit(root, goPost, "Total int ", "Total int64 ");
+    const { diagnostics } = await generate({ root });
+    expect(diagnostics.map(({ severity, code }) => [severity, code])).toEqual([["warning", "int64-precision"]]);
+    await readGenerated(root);
+  });
+});
