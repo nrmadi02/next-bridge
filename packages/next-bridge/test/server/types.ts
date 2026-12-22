@@ -1,0 +1,236 @@
+// Checked by `pnpm typecheck`. Every @ts-expect-error is a mistake that defineHandler must reject.
+import * as v from "valibot";
+import { z } from "zod";
+import type { TypesOf } from "../../src/codegen/ir";
+import { defineError, defineHandler, ErrNotFound, type Jsonify } from "../../src/server/index";
+
+type Equal<A, B> = (<T>() => T extends A ? 1 : 2) extends <T>() => T extends B ? 1 : 2 ? true : false;
+const assert = <T extends true>(_value?: T) => {};
+
+const ErrLocked = defineError("LOCKED", 423);
+const ErrStock = defineError<{ available: number }>()("INSUFFICIENT_STOCK", 409);
+
+// ---------------------------------------------------------------------------
+// Jsonify
+// ---------------------------------------------------------------------------
+
+type Tree = { at: Date; children: Tree[]; parent?: Tree };
+type Json = string | number | boolean | null | Json[] | { [key: string]: Json };
+class Money {
+  constructor(
+    readonly amount: number,
+    readonly currency: string,
+  ) {}
+  toJSON(): { amount: string; at: Date } {
+    return { amount: `${this.amount} ${this.currency}`, at: new Date() };
+  }
+}
+class User {
+  name = "";
+  createdAt = new Date();
+  greet(): string {
+    return this.name;
+  }
+}
+interface Post {
+  id: string;
+  status: "draft" | "published";
+  author: { id: string } | null;
+  createdAt: Date;
+  publishedAt?: Date;
+}
+
+assert<Equal<Jsonify<Date>, string>>();
+assert<Equal<Jsonify<string | number | boolean | null>, string | number | boolean | null>>();
+assert<Equal<Jsonify<undefined>, undefined>>();
+assert<Equal<Jsonify<void>, undefined>>();
+assert<Equal<Jsonify<unknown>, unknown>>();
+assert<Equal<Jsonify<any>, any>>();
+assert<Equal<Jsonify<never>, never>>();
+assert<Equal<Jsonify<bigint>, never>>();
+assert<Equal<Jsonify<{ n: bigint }>, { n: never }>>();
+assert<Equal<Jsonify<{ a: unknown; b: any; c?: unknown }>, { a: unknown; b: any; c?: unknown }>>();
+assert<Equal<Jsonify<{ a: string | undefined; b?: Date; c: undefined }>, { a?: string; b?: string }>>();
+assert<Equal<Jsonify<{ a: 1; f(): void; g: () => void; h: typeof Date; [Symbol.iterator]: 1 }>, { a: 1 }>>();
+assert<Equal<Jsonify<{ a: string | (() => void) }>, { a?: string }>>();
+assert<Equal<Jsonify<User>, { name: string; createdAt: string }>>();
+assert<Equal<Jsonify<Money>, { amount: string; at: string }>>();
+assert<Equal<Jsonify<{ price: Money; site: URL }>, { price: { amount: string; at: string }; site: string }>>();
+assert<Equal<Jsonify<[Date, number, undefined]>, [string, number, null]>>();
+// An optional element may also be passed as `undefined`, which arrives as null.
+assert<Equal<Jsonify<[a: Date, b?: number]>, [a: string, b?: number | null]>>();
+assert<Equal<Jsonify<readonly Date[]>, readonly string[]>>();
+assert<Equal<Jsonify<(Date | undefined)[]>, (string | null)[]>>();
+assert<Equal<Jsonify<unknown[]>, unknown[]>>();
+assert<Equal<Jsonify<any[]>, any[]>>();
+assert<
+  Equal<Jsonify<{ ok: true; at: Date } | { ok: false; why?: string }>, { ok: true; at: string } | { ok: false; why?: string }>
+>();
+assert<Equal<Jsonify<Record<string, Date>>, { [x: string]: string }>>();
+assert<Equal<Jsonify<{ m: Map<string, number>; s: Set<number> }>, { m: {}; s: {} }>>();
+assert<
+  Equal<
+    Jsonify<Post>,
+    { id: string; status: "draft" | "published"; author: { id: string } | null; createdAt: string; publishedAt?: string }
+  >
+>();
+assert<Equal<Jsonify<Tree>["children"][number]["children"][number]["at"], string>>();
+assert<Equal<NonNullable<Jsonify<Tree>["parent"]>["at"], string>>();
+declare const json: Json;
+const sameJson: Jsonify<Json> = json;
+
+// ---------------------------------------------------------------------------
+// TypesOf
+// ---------------------------------------------------------------------------
+
+const full = defineHandler({
+  params: z.object({ id: z.string() }),
+  query: z.object({ page: z.string().transform(Number), tags: z.array(z.string()).optional() }),
+  body: z.object({ title: z.string().default("x"), at: z.string().transform((value) => new Date(value)) }),
+  arrays: ["tags"],
+  errors: [ErrLocked, ErrStock],
+  handler: async function update({ params, query, body, request, res }) {
+    assert<Equal<typeof params, { id: string }>>();
+    assert<Equal<typeof query, { page: number; tags?: string[] | undefined }>>();
+    assert<Equal<typeof body, { title: string; at: Date }>>();
+    assert<Equal<typeof request.cookies extends { get: any } ? true : false, true>>();
+    res.status(201);
+    return { id: params.id, at: body.at, note: undefined as string | undefined };
+  },
+});
+// The caller sees schema inputs and JSON output.
+assert<
+  Equal<
+    TypesOf<typeof full>,
+    {
+      params: { id: string };
+      query: { page: string; tags?: string[] | undefined };
+      form: {};
+      body: { title?: string | undefined; at: string };
+      output: { id: string; at: string; note?: string };
+      errors: { LOCKED: undefined; INSUFFICIENT_STOCK: { available: number } };
+    }
+  >
+>();
+
+const empty = defineHandler({ handler: async function signOut() {} });
+assert<
+  Equal<TypesOf<typeof empty>, { params: {}; query: {}; form: {}; body: undefined; output: undefined; errors: {} }>
+>();
+
+const valibot = defineHandler({
+  params: v.object({ id: v.string() }),
+  query: v.object({ tags: v.optional(v.array(v.string())), page: v.pipe(v.string(), v.transform(Number)) }),
+  body: v.optional(v.object({ title: v.string() })),
+  arrays: ["tags"],
+  handler: async function read({ query, body }) {
+    assert<Equal<typeof query.page, number>>();
+    return body?.title ?? null;
+  },
+});
+assert<Equal<TypesOf<typeof valibot>["query"], { tags?: string[] | undefined; page: string }>>();
+assert<Equal<TypesOf<typeof valibot>["body"], { title: string } | undefined>>();
+assert<Equal<TypesOf<typeof valibot>["output"], string | null>>();
+
+// A synchronous handler, and one that is declared elsewhere and takes only what it needs.
+async function show({ params }: { params: { slug?: string[] | undefined } }): Promise<string[]> {
+  return params.slug ?? [];
+}
+const declared = defineHandler({ params: z.object({ slug: z.array(z.string()).optional() }), handler: show });
+assert<Equal<TypesOf<typeof declared>["output"], string[]>>();
+
+const throws = defineHandler({
+  errors: [ErrStock],
+  handler: async function reserve() {
+    if (Math.random() > 1) throw ErrNotFound.new("Gone");
+    throw ErrStock.new({ available: 2 }, "Not enough stock");
+  },
+});
+assert<Equal<TypesOf<typeof throws>["output"], never>>();
+
+// A loose schema has an index signature, which is not a collision.
+defineHandler({
+  params: z.object({ id: z.string() }),
+  query: z.looseObject({ sort: z.string() }),
+  handler: async function loose() {},
+});
+// `unknown` input: whether it is an array cannot be known, so listing it is allowed but not required.
+defineHandler({
+  query: z.object({ page: z.coerce.number(), ids: z.preprocess((value) => value, z.array(z.string())) }),
+  arrays: ["ids"],
+  handler: async function coerce() {},
+});
+
+// ---------------------------------------------------------------------------
+// Rejected
+// ---------------------------------------------------------------------------
+
+// @ts-expect-error "id" is in both params and query
+defineHandler({
+  params: z.object({ id: z.string() }),
+  query: z.object({ id: z.string(), sort: z.string() }),
+  handler: async function collision() {},
+});
+
+// @ts-expect-error the same with Valibot
+defineHandler({
+  params: v.object({ id: v.string() }),
+  query: v.object({ id: v.string() }),
+  handler: async function collision() {},
+});
+
+// @ts-expect-error "id" is only in one member of the union
+defineHandler({
+  params: z.object({ id: z.string() }),
+  query: z.union([z.object({ id: z.string() }), z.object({ sort: z.string() })]),
+  handler: async function collision() {},
+});
+
+// @ts-expect-error "body" in query collides with the JSON body
+defineHandler({
+  query: z.object({ body: z.string() }),
+  body: z.object({ title: z.string() }),
+  handler: async function collision() {},
+});
+
+// @ts-expect-error "tags" is an array, so it must be in arrays
+defineHandler({
+  query: z.object({ tags: z.array(z.string()), page: z.string() }),
+  handler: async function missingArrays() {},
+});
+
+defineHandler({
+  query: z.object({ tags: z.array(z.string()).optional(), ids: z.array(z.string()) }),
+  // @ts-expect-error "ids" is missing
+  arrays: ["tags"],
+  handler: async function incompleteArrays() {},
+});
+
+// @ts-expect-error the same with Valibot
+defineHandler({
+  query: v.object({ tags: v.optional(v.array(v.string())) }),
+  handler: async function missingArrays() {},
+});
+
+defineHandler({
+  query: z.object({ page: z.string() }),
+  // @ts-expect-error "page" is not an array
+  arrays: ["page"],
+  handler: async function wrongArrays() {},
+});
+
+defineHandler({
+  // @ts-expect-error "query" does not exist without a query schema
+  handler: async function noSchema({ query }) {
+    return query;
+  },
+});
+
+// @ts-expect-error data is required
+ErrStock.new("Not enough stock");
+// @ts-expect-error data has the wrong type
+ErrStock.new({ available: "2" }, "Not enough stock");
+// @ts-expect-error this error has no data
+ErrLocked.new({ by: "a" }, "Locked");
+
+export { sameJson };
