@@ -1,0 +1,210 @@
+{
+  "scan": {
+    "version": 1,
+    "routes": [
+      {
+        "runtime": "go",
+        "kind": "json",
+        "method": "PATCH",
+        "path": "/api/stock-items/[sku]",
+        "namespace": [
+          "stockItems"
+        ],
+        "name": "reserve",
+        "params": [
+          {
+            "name": "sku",
+            "catchAll": false
+          }
+        ],
+        "input": "none",
+        "body": true,
+        "source": {
+          "file": "app/api/(shop)/stock-items/[sku]/route.go",
+          "line": 27
+        },
+        "go": {
+          "request": {
+            "kind": "request",
+            "path": [
+              {
+                "name": "sku",
+                "type": {
+                  "kind": "string"
+                },
+                "pointer": false,
+                "request": {
+                  "optional": false,
+                  "nullable": false
+                },
+                "validate": []
+              }
+            ],
+            "query": [],
+            "form": [],
+            "body": {
+              "name": "body",
+              "type": {
+                "kind": "struct",
+                "fields": [
+                  {
+                    "name": "quantity",
+                    "type": {
+                      "kind": "integer",
+                      "format": "int32"
+                    },
+                    "pointer": false,
+                    "request": {
+                      "optional": false,
+                      "nullable": false
+                    },
+                    "validate": [
+                      {
+                        "rule": "min",
+                        "param": "1"
+                      }
+                    ],
+                    "response": {
+                      "optional": false,
+                      "nullable": false
+                    }
+                  }
+                ]
+              },
+              "pointer": false,
+              "request": {
+                "optional": false,
+                "nullable": false
+              },
+              "validate": []
+            }
+          },
+          "response": {
+            "kind": "ref",
+            "id": "example.com/app/app/api/(shop)/stock-items/[sku].Stock"
+          },
+          "errors": [
+            {
+              "code": "INSUFFICIENT_STOCK",
+              "status": 409,
+              "data": {
+                "kind": "ref",
+                "id": "example.com/app/internal/shop.StockErrData"
+              },
+              "source": {
+                "file": "internal/shop/shop.go",
+                "line": 13
+              }
+            },
+            {
+              "code": "LOCKED",
+              "status": 423,
+              "data": {
+                "kind": "empty"
+              },
+              "source": {
+                "file": "internal/shop/shop.go",
+                "line": 15
+              }
+            }
+          ]
+        }
+      }
+    ],
+    "types": {
+      "example.com/app/internal/shop.StockErrData": {
+        "name": "StockErrData",
+        "package": "example.com/app/internal/shop",
+        "type": {
+          "kind": "struct",
+          "fields": [
+            {
+              "name": "available",
+              "type": {
+                "kind": "integer",
+                "format": "int32"
+              },
+              "pointer": false,
+              "request": {
+                "optional": false,
+                "nullable": false
+              },
+              "validate": [],
+              "response": {
+                "optional": false,
+                "nullable": false
+              }
+            }
+          ]
+        }
+      },
+      "example.com/app/app/api/(shop)/stock-items/[sku].Stock": {
+        "name": "Stock",
+        "package": "example.com/app/app/api/(shop)/stock-items/[sku]",
+        "type": {
+          "kind": "struct",
+          "fields": [
+            {
+              "name": "sku",
+              "type": {
+                "kind": "string"
+              },
+              "pointer": false,
+              "request": {
+                "optional": false,
+                "nullable": false
+              },
+              "validate": [],
+              "response": {
+                "optional": false,
+                "nullable": false
+              }
+            },
+            {
+              "name": "available",
+              "type": {
+                "kind": "integer",
+                "format": "int32"
+              },
+              "pointer": false,
+              "request": {
+                "optional": false,
+                "nullable": false
+              },
+              "validate": [],
+              "response": {
+                "optional": false,
+                "nullable": false
+              }
+            }
+          ]
+        }
+      }
+    },
+    "diagnostics": [],
+    "watch": [
+      "internal/shop"
+    ]
+  },
+  "manifest": {
+    "version": 1,
+    "basePath": "",
+    "trailingSlash": false,
+    "operations": {
+      "stockItems.reserve": {
+        "kind": "json",
+        "method": "PATCH",
+        "segments": [
+          "api",
+          "stock-items",
+          {
+            "name": "sku",
+            "catchAll": false
+          }
+        ],
+        "input": "none",
+        "body": true
+      }
+    }
+  }
+}

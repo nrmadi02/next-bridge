@@ -1,0 +1,61 @@
+{
+  "scan": {
+    "version": 1,
+    "routes": [
+      {
+        "runtime": "ts",
+        "kind": "json",
+        "method": "GET",
+        "path": "/api/post/[id]",
+        "namespace": [
+          "post"
+        ],
+        "name": "getById",
+        "params": [
+          {
+            "name": "id",
+            "catchAll": false
+          }
+        ],
+        "input": "none",
+        "body": false,
+        "source": {
+          "file": "app/api/post/[id]/route.ts",
+          "line": 5
+        },
+        "ts": {
+          "schemas": {
+            "params": {
+              "from": "inline",
+              "line": 6
+            }
+          }
+        }
+      }
+    ],
+    "types": {},
+    "diagnostics": [],
+    "watch": []
+  },
+  "manifest": {
+    "version": 1,
+    "basePath": "",
+    "trailingSlash": false,
+    "operations": {
+      "post.getById": {
+        "kind": "json",
+        "method": "GET",
+        "segments": [
+          "api",
+          "post",
+          {
+            "name": "id",
+            "catchAll": false
+          }
+        ],
+        "input": "none",
+        "body": false
+      }
+    }
+  }
+}

@@ -1,0 +1,55 @@
+{
+  "scan": {
+    "version": 1,
+    "routes": [
+      {
+        "runtime": "ts",
+        "kind": "json",
+        "method": "POST",
+        "path": "/api/orders",
+        "namespace": [
+          "orders"
+        ],
+        "name": "create",
+        "params": [],
+        "input": "none",
+        "body": true,
+        "source": {
+          "file": "app/api/orders/route.ts",
+          "line": 4
+        },
+        "ts": {
+          "schemas": {
+            "body": {
+              "from": "import",
+              "specifier": "./schema",
+              "export": "default",
+              "members": [],
+              "line": 5
+            }
+          }
+        }
+      }
+    ],
+    "types": {},
+    "diagnostics": [],
+    "watch": []
+  },
+  "manifest": {
+    "version": 1,
+    "basePath": "",
+    "trailingSlash": false,
+    "operations": {
+      "orders.create": {
+        "kind": "json",
+        "method": "POST",
+        "segments": [
+          "api",
+          "orders"
+        ],
+        "input": "none",
+        "body": true
+      }
+    }
+  }
+}

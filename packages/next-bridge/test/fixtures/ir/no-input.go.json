@@ -1,0 +1,53 @@
+{
+  "scan": {
+    "version": 1,
+    "routes": [
+      {
+        "runtime": "go",
+        "kind": "json",
+        "method": "DELETE",
+        "path": "/api/session",
+        "namespace": [
+          "session"
+        ],
+        "name": "signOut",
+        "params": [],
+        "input": "none",
+        "body": false,
+        "source": {
+          "file": "app/api/session/route.go",
+          "line": 14
+        },
+        "go": {
+          "request": {
+            "kind": "empty"
+          },
+          "response": {
+            "kind": "empty"
+          },
+          "errors": []
+        }
+      }
+    ],
+    "types": {},
+    "diagnostics": [],
+    "watch": []
+  },
+  "manifest": {
+    "version": 1,
+    "basePath": "",
+    "trailingSlash": false,
+    "operations": {
+      "session.signOut": {
+        "kind": "json",
+        "method": "DELETE",
+        "segments": [
+          "api",
+          "session"
+        ],
+        "input": "none",
+        "body": false
+      }
+    }
+  }
+}

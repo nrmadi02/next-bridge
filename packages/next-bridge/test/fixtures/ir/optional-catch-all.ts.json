@@ -1,0 +1,61 @@
+{
+  "scan": {
+    "version": 1,
+    "routes": [
+      {
+        "runtime": "ts",
+        "kind": "json",
+        "method": "GET",
+        "path": "/api/docs/[[...slug]]",
+        "namespace": [
+          "docs"
+        ],
+        "name": "show",
+        "params": [
+          {
+            "name": "slug",
+            "catchAll": "optional"
+          }
+        ],
+        "input": "none",
+        "body": false,
+        "source": {
+          "file": "app/api/docs/[[...slug]]/route.ts",
+          "line": 4
+        },
+        "ts": {
+          "schemas": {
+            "params": {
+              "from": "inline",
+              "line": 5
+            }
+          }
+        }
+      }
+    ],
+    "types": {},
+    "diagnostics": [],
+    "watch": []
+  },
+  "manifest": {
+    "version": 1,
+    "basePath": "",
+    "trailingSlash": false,
+    "operations": {
+      "docs.show": {
+        "kind": "json",
+        "method": "GET",
+        "segments": [
+          "api",
+          "docs",
+          {
+            "name": "slug",
+            "catchAll": "optional"
+          }
+        ],
+        "input": "none",
+        "body": false
+      }
+    }
+  }
+}

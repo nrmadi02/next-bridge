@@ -1,0 +1,265 @@
+{
+  "scan": {
+    "version": 1,
+    "routes": [
+      {
+        "runtime": "go",
+        "kind": "json",
+        "method": "GET",
+        "path": "/api/post/[id]",
+        "namespace": [
+          "post"
+        ],
+        "name": "getById",
+        "params": [
+          {
+            "name": "id",
+            "catchAll": false
+          }
+        ],
+        "input": "none",
+        "body": false,
+        "source": {
+          "file": "app/api/post/[id]/route.go",
+          "line": 19
+        },
+        "go": {
+          "request": {
+            "kind": "request",
+            "path": [
+              {
+                "name": "id",
+                "type": {
+                  "kind": "string"
+                },
+                "pointer": false,
+                "request": {
+                  "optional": false,
+                  "nullable": false
+                },
+                "validate": [
+                  {
+                    "rule": "uuid"
+                  }
+                ]
+              }
+            ],
+            "query": [],
+            "form": [],
+            "body": null
+          },
+          "response": {
+            "kind": "ref",
+            "id": "example.com/app/internal/blog.Post"
+          },
+          "errors": []
+        }
+      }
+    ],
+    "types": {
+      "example.com/app/internal/blog.Status": {
+        "name": "Status",
+        "package": "example.com/app/internal/blog",
+        "type": {
+          "kind": "enum",
+          "values": [
+            "draft",
+            "published"
+          ]
+        }
+      },
+      "example.com/app/internal/blog.Author": {
+        "name": "Author",
+        "package": "example.com/app/internal/blog",
+        "type": {
+          "kind": "struct",
+          "fields": [
+            {
+              "name": "id",
+              "type": {
+                "kind": "string"
+              },
+              "pointer": false,
+              "request": {
+                "optional": false,
+                "nullable": false
+              },
+              "validate": [],
+              "response": {
+                "optional": false,
+                "nullable": false
+              }
+            },
+            {
+              "name": "name",
+              "type": {
+                "kind": "string"
+              },
+              "pointer": false,
+              "request": {
+                "optional": false,
+                "nullable": false
+              },
+              "validate": [],
+              "response": {
+                "optional": false,
+                "nullable": false
+              }
+            }
+          ]
+        }
+      },
+      "example.com/app/internal/blog.Post": {
+        "name": "Post",
+        "package": "example.com/app/internal/blog",
+        "type": {
+          "kind": "struct",
+          "fields": [
+            {
+              "name": "id",
+              "type": {
+                "kind": "string"
+              },
+              "pointer": false,
+              "request": {
+                "optional": false,
+                "nullable": false
+              },
+              "validate": [],
+              "response": {
+                "optional": false,
+                "nullable": false
+              }
+            },
+            {
+              "name": "title",
+              "type": {
+                "kind": "string"
+              },
+              "pointer": false,
+              "request": {
+                "optional": false,
+                "nullable": false
+              },
+              "validate": [],
+              "response": {
+                "optional": false,
+                "nullable": false
+              }
+            },
+            {
+              "name": "status",
+              "type": {
+                "kind": "ref",
+                "id": "example.com/app/internal/blog.Status"
+              },
+              "pointer": false,
+              "request": {
+                "optional": false,
+                "nullable": false
+              },
+              "validate": [],
+              "response": {
+                "optional": false,
+                "nullable": false
+              }
+            },
+            {
+              "name": "author",
+              "type": {
+                "kind": "ref",
+                "id": "example.com/app/internal/blog.Author"
+              },
+              "pointer": true,
+              "request": {
+                "optional": true,
+                "nullable": true
+              },
+              "validate": [],
+              "response": {
+                "optional": false,
+                "nullable": true
+              }
+            },
+            {
+              "name": "tags",
+              "type": {
+                "kind": "array",
+                "items": {
+                  "kind": "string"
+                }
+              },
+              "pointer": false,
+              "request": {
+                "optional": false,
+                "nullable": false
+              },
+              "validate": [],
+              "response": {
+                "optional": false,
+                "nullable": false
+              }
+            },
+            {
+              "name": "createdAt",
+              "type": {
+                "kind": "time"
+              },
+              "pointer": false,
+              "request": {
+                "optional": false,
+                "nullable": false
+              },
+              "validate": [],
+              "response": {
+                "optional": false,
+                "nullable": false
+              }
+            },
+            {
+              "name": "publishedAt",
+              "type": {
+                "kind": "time"
+              },
+              "pointer": true,
+              "request": {
+                "optional": true,
+                "nullable": true
+              },
+              "validate": [],
+              "response": {
+                "optional": true,
+                "nullable": false
+              }
+            }
+          ]
+        }
+      }
+    },
+    "diagnostics": [],
+    "watch": [
+      "internal/blog"
+    ]
+  },
+  "manifest": {
+    "version": 1,
+    "basePath": "",
+    "trailingSlash": false,
+    "operations": {
+      "post.getById": {
+        "kind": "json",
+        "method": "GET",
+        "segments": [
+          "api",
+          "post",
+          {
+            "name": "id",
+            "catchAll": false
+          }
+        ],
+        "input": "none",
+        "body": false
+      }
+    }
+  }
+}

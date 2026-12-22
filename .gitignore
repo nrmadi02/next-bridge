@@ -1,0 +1,9 @@
+node_modules/
+dist/
+.next/
+.next-bridge/
+*.tsbuildinfo
+*.tgz
+test-results/
+playwright-report/
+.DS_Store

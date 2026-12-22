@@ -1,0 +1,115 @@
+{
+  "scan": {
+    "version": 1,
+    "routes": [
+      {
+        "runtime": "go",
+        "kind": "json",
+        "method": "GET",
+        "path": "/api/files/[...path]",
+        "namespace": [
+          "files"
+        ],
+        "name": "read",
+        "params": [
+          {
+            "name": "path",
+            "catchAll": "required"
+          }
+        ],
+        "input": "none",
+        "body": false,
+        "source": {
+          "file": "app/api/files/[...path]/route.go",
+          "line": 22
+        },
+        "go": {
+          "request": {
+            "kind": "request",
+            "path": [
+              {
+                "name": "path",
+                "type": {
+                  "kind": "array",
+                  "items": {
+                    "kind": "string"
+                  }
+                },
+                "pointer": false,
+                "request": {
+                  "optional": false,
+                  "nullable": false
+                },
+                "validate": []
+              }
+            ],
+            "query": [],
+            "form": [],
+            "body": null
+          },
+          "response": {
+            "kind": "nullable",
+            "type": {
+              "kind": "ref",
+              "id": "example.com/app/app/api/files/[...path].FileInfo"
+            }
+          },
+          "errors": []
+        }
+      }
+    ],
+    "types": {
+      "example.com/app/app/api/files/[...path].FileInfo": {
+        "name": "FileInfo",
+        "package": "example.com/app/app/api/files/[...path]",
+        "type": {
+          "kind": "struct",
+          "fields": [
+            {
+              "name": "segments",
+              "type": {
+                "kind": "array",
+                "items": {
+                  "kind": "string"
+                }
+              },
+              "pointer": false,
+              "request": {
+                "optional": false,
+                "nullable": false
+              },
+              "validate": [],
+              "response": {
+                "optional": false,
+                "nullable": false
+              }
+            }
+          ]
+        }
+      }
+    },
+    "diagnostics": [],
+    "watch": []
+  },
+  "manifest": {
+    "version": 1,
+    "basePath": "/docs",
+    "trailingSlash": true,
+    "operations": {
+      "files.read": {
+        "kind": "json",
+        "method": "GET",
+        "segments": [
+          "api",
+          "files",
+          {
+            "name": "path",
+            "catchAll": "required"
+          }
+        ],
+        "input": "none",
+        "body": false
+      }
+    }
+  }
+}

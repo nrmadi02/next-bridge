@@ -1,0 +1,70 @@
+{
+  "scan": {
+    "version": 1,
+    "routes": [
+      {
+        "runtime": "ts",
+        "kind": "json",
+        "method": "PATCH",
+        "path": "/api/stock-items/[sku]",
+        "namespace": [
+          "stockItems"
+        ],
+        "name": "reserve",
+        "params": [
+          {
+            "name": "sku",
+            "catchAll": false
+          }
+        ],
+        "input": "none",
+        "body": true,
+        "source": {
+          "file": "app/api/(shop)/stock-items/[sku]/route.ts",
+          "line": 6
+        },
+        "ts": {
+          "schemas": {
+            "params": {
+              "from": "inline",
+              "line": 7
+            },
+            "body": {
+              "from": "import",
+              "specifier": "@/lib/schemas",
+              "export": "stock",
+              "members": [
+                "reserve"
+              ],
+              "line": 8
+            }
+          }
+        }
+      }
+    ],
+    "types": {},
+    "diagnostics": [],
+    "watch": []
+  },
+  "manifest": {
+    "version": 1,
+    "basePath": "",
+    "trailingSlash": false,
+    "operations": {
+      "stockItems.reserve": {
+        "kind": "json",
+        "method": "PATCH",
+        "segments": [
+          "api",
+          "stock-items",
+          {
+            "name": "sku",
+            "catchAll": false
+          }
+        ],
+        "input": "none",
+        "body": true
+      }
+    }
+  }
+}

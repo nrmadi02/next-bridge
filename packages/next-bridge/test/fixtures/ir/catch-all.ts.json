@@ -1,0 +1,61 @@
+{
+  "scan": {
+    "version": 1,
+    "routes": [
+      {
+        "runtime": "ts",
+        "kind": "json",
+        "method": "GET",
+        "path": "/api/files/[...path]",
+        "namespace": [
+          "files"
+        ],
+        "name": "read",
+        "params": [
+          {
+            "name": "path",
+            "catchAll": "required"
+          }
+        ],
+        "input": "none",
+        "body": false,
+        "source": {
+          "file": "app/api/files/[...path]/route.ts",
+          "line": 6
+        },
+        "ts": {
+          "schemas": {
+            "params": {
+              "from": "inline",
+              "line": 7
+            }
+          }
+        }
+      }
+    ],
+    "types": {},
+    "diagnostics": [],
+    "watch": []
+  },
+  "manifest": {
+    "version": 1,
+    "basePath": "/docs",
+    "trailingSlash": true,
+    "operations": {
+      "files.read": {
+        "kind": "json",
+        "method": "GET",
+        "segments": [
+          "api",
+          "files",
+          {
+            "name": "path",
+            "catchAll": "required"
+          }
+        ],
+        "input": "none",
+        "body": false
+      }
+    }
+  }
+}

@@ -1,0 +1,78 @@
+{
+  "name": "next-bridge",
+  "version": "0.0.0",
+  "description": "Call Next.js Route Handlers written in Go or TypeScript as typed functions.",
+  "license": "MIT",
+  "author": "nrmadi02",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/nrmadi02/next-bridge.git",
+    "directory": "packages/next-bridge"
+  },
+  "type": "module",
+  "sideEffects": false,
+  "engines": {
+    "node": ">=20.9.0"
+  },
+  "exports": {
+    "./server": {
+      "types": "./dist/server/index.d.ts",
+      "default": "./dist/server/index.js"
+    },
+    "./client": {
+      "types": "./dist/client/index.d.ts",
+      "default": "./dist/client/index.js"
+    },
+    "./client/server": {
+      "types": "./dist/client/server.d.ts",
+      "default": "./dist/client/server.js"
+    },
+    "./config": {
+      "types": "./dist/config/index.d.ts",
+      "default": "./dist/config/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist",
+    "go",
+    "go-scanner",
+    "!go/**/*_test.go",
+    "!go-scanner/**/*_test.go",
+    "!go-scanner/**/testdata"
+  ],
+  "scripts": {
+    "build": "tsdown",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit",
+    "test:go": "pnpm run \"/^test:go:/\"",
+    "test:go:sdk": "go -C go vet ./... && go -C go test -race ./...",
+    "test:go:scanner": "go -C go-scanner vet ./... && go -C go-scanner test -race ./...",
+    "vuln:go": "pnpm run \"/^vuln:go:/\"",
+    "vuln:go:sdk": "go -C go run golang.org/x/vuln/cmd/govulncheck@v1.10.0 ./...",
+    "vuln:go:scanner": "go -C go-scanner run golang.org/x/vuln/cmd/govulncheck@v1.10.0 ./..."
+  },
+  "dependencies": {
+    "@babel/parser": "7.29.17",
+    "@babel/types": "7.29.17",
+    "@standard-schema/spec": "1.1.0",
+    "server-only": "0.0.1"
+  },
+  "peerDependencies": {
+    "next": ">=16.5.0 <17"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.7",
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0",
+    "next": "16.5.3",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "tsdown": "0.23.8",
+    "typescript": "5.9.3",
+    "valibot": "1.6.0",
+    "vite": "8.4.1",
+    "vitest": "5.1.2",
+    "zod": "4.6.7"
+  }
+}

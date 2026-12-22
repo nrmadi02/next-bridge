@@ -1,0 +1,28 @@
+// Package bridge is a stub with the public API that the fixtures use. It lets the fixture app
+// type-check without the real SDK. It is never run.
+package bridge
+
+import (
+	"context"
+	"net/http"
+)
+
+type Empty struct{}
+
+type Option interface{ option() }
+
+type DomainError interface{ domainError() }
+
+type ErrorDef[T any] struct{}
+
+func (ErrorDef[T]) domainError() {}
+
+func (ErrorDef[T]) New(data T, message string) error { panic("stub") }
+
+func DefineError[T any](code string, status int) ErrorDef[T] { panic("stub") }
+
+func WithErrors(errs ...DomainError) Option { panic("stub") }
+
+func Handle[Req, Res any](fn func(context.Context, Req) (Res, error), opts ...Option) http.HandlerFunc {
+	panic("stub")
+}

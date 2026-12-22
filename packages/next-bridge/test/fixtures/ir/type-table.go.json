@@ -1,0 +1,948 @@
+{
+  "scan": {
+    "version": 1,
+    "routes": [
+      {
+        "runtime": "go",
+        "kind": "json",
+        "method": "PUT",
+        "path": "/api/types",
+        "namespace": [
+          "types"
+        ],
+        "name": "echo",
+        "params": [],
+        "input": "none",
+        "body": true,
+        "source": {
+          "file": "app/api/types/route.go",
+          "line": 85
+        },
+        "go": {
+          "request": {
+            "kind": "request",
+            "path": [],
+            "query": [],
+            "form": [],
+            "body": {
+              "name": "body",
+              "type": {
+                "kind": "ref",
+                "id": "example.com/app/app/api/types.Table"
+              },
+              "pointer": false,
+              "request": {
+                "optional": false,
+                "nullable": false
+              },
+              "validate": []
+            }
+          },
+          "response": {
+            "kind": "ref",
+            "id": "example.com/app/app/api/types.Table"
+          },
+          "errors": []
+        }
+      }
+    ],
+    "types": {
+      "example.com/app/internal/blog.Status": {
+        "name": "Status",
+        "package": "example.com/app/internal/blog",
+        "type": {
+          "kind": "enum",
+          "values": [
+            "draft",
+            "published"
+          ]
+        }
+      },
+      "example.com/app/internal/audit.Entry": {
+        "name": "Entry",
+        "package": "example.com/app/internal/audit",
+        "type": {
+          "kind": "struct",
+          "fields": [
+            {
+              "name": "actor",
+              "type": {
+                "kind": "string"
+              },
+              "pointer": false,
+              "request": {
+                "optional": false,
+                "nullable": false
+              },
+              "validate": [],
+              "response": {
+                "optional": false,
+                "nullable": false
+              }
+            }
+          ]
+        }
+      },
+      "example.com/app/internal/billing.Entry": {
+        "name": "Entry",
+        "package": "example.com/app/internal/billing",
+        "type": {
+          "kind": "struct",
+          "fields": [
+            {
+              "name": "cents",
+              "type": {
+                "kind": "integer",
+                "format": "int32"
+              },
+              "pointer": false,
+              "request": {
+                "optional": false,
+                "nullable": false
+              },
+              "validate": [],
+              "response": {
+                "optional": false,
+                "nullable": false
+              }
+            }
+          ]
+        }
+      },
+      "example.com/app/app/api/types.Inner": {
+        "name": "Inner",
+        "package": "example.com/app/app/api/types",
+        "type": {
+          "kind": "struct",
+          "fields": [
+            {
+              "name": "value",
+              "type": {
+                "kind": "string"
+              },
+              "pointer": false,
+              "request": {
+                "optional": false,
+                "nullable": false
+              },
+              "validate": [],
+              "response": {
+                "optional": false,
+                "nullable": false
+              }
+            }
+          ]
+        }
+      },
+      "example.com/app/app/api/types.Node": {
+        "name": "Node",
+        "package": "example.com/app/app/api/types",
+        "type": {
+          "kind": "struct",
+          "fields": [
+            {
+              "name": "label",
+              "type": {
+                "kind": "string"
+              },
+              "pointer": false,
+              "request": {
+                "optional": false,
+                "nullable": false
+              },
+              "validate": [],
+              "response": {
+                "optional": false,
+                "nullable": false
+              }
+            },
+            {
+              "name": "children",
+              "type": {
+                "kind": "array",
+                "items": {
+                  "kind": "ref",
+                  "id": "example.com/app/app/api/types.Node"
+                }
+              },
+              "pointer": false,
+              "request": {
+                "optional": false,
+                "nullable": false
+              },
+              "validate": [],
+              "response": {
+                "optional": false,
+                "nullable": false
+              }
+            }
+          ]
+        }
+      },
+      "example.com/app/app/api/types.Box[example.com/app/internal/blog.Status]": {
+        "name": "Box",
+        "package": "example.com/app/app/api/types",
+        "typeArgs": [
+          {
+            "kind": "ref",
+            "id": "example.com/app/internal/blog.Status"
+          }
+        ],
+        "type": {
+          "kind": "struct",
+          "fields": [
+            {
+              "name": "content",
+              "type": {
+                "kind": "ref",
+                "id": "example.com/app/internal/blog.Status"
+              },
+              "pointer": false,
+              "request": {
+                "optional": false,
+                "nullable": false
+              },
+              "validate": [],
+              "response": {
+                "optional": false,
+                "nullable": false
+              }
+            }
+          ]
+        }
+      },
+      "example.com/app/app/api/types.Table": {
+        "name": "Table",
+        "package": "example.com/app/app/api/types",
+        "type": {
+          "kind": "struct",
+          "fields": [
+            {
+              "name": "id",
+              "type": {
+                "kind": "string"
+              },
+              "pointer": false,
+              "request": {
+                "optional": false,
+                "nullable": false
+              },
+              "validate": [],
+              "response": {
+                "optional": false,
+                "nullable": false
+              }
+            },
+            {
+              "name": "hint",
+              "type": {
+                "kind": "string"
+              },
+              "pointer": false,
+              "request": {
+                "optional": true,
+                "nullable": false
+              },
+              "validate": [],
+              "response": {
+                "optional": true,
+                "nullable": false
+              }
+            },
+            {
+              "name": "str",
+              "type": {
+                "kind": "string"
+              },
+              "pointer": false,
+              "request": {
+                "optional": false,
+                "nullable": false
+              },
+              "validate": [],
+              "response": {
+                "optional": false,
+                "nullable": false
+              }
+            },
+            {
+              "name": "flag",
+              "type": {
+                "kind": "boolean"
+              },
+              "pointer": false,
+              "request": {
+                "optional": false,
+                "nullable": false
+              },
+              "validate": [],
+              "response": {
+                "optional": false,
+                "nullable": false
+              }
+            },
+            {
+              "name": "int32",
+              "type": {
+                "kind": "integer",
+                "format": "int32"
+              },
+              "pointer": false,
+              "request": {
+                "optional": false,
+                "nullable": false
+              },
+              "validate": [],
+              "response": {
+                "optional": false,
+                "nullable": false
+              }
+            },
+            {
+              "name": "float64",
+              "type": {
+                "kind": "float",
+                "format": "float64"
+              },
+              "pointer": false,
+              "request": {
+                "optional": false,
+                "nullable": false
+              },
+              "validate": [],
+              "response": {
+                "optional": false,
+                "nullable": false
+              }
+            },
+            {
+              "name": "int",
+              "type": {
+                "kind": "integer",
+                "format": "int"
+              },
+              "pointer": false,
+              "request": {
+                "optional": false,
+                "nullable": false
+              },
+              "validate": [],
+              "response": {
+                "optional": false,
+                "nullable": false
+              }
+            },
+            {
+              "name": "int64",
+              "type": {
+                "kind": "integer",
+                "format": "int64"
+              },
+              "pointer": false,
+              "request": {
+                "optional": false,
+                "nullable": false
+              },
+              "validate": [],
+              "response": {
+                "optional": false,
+                "nullable": false
+              }
+            },
+            {
+              "name": "uint64",
+              "type": {
+                "kind": "integer",
+                "format": "uint64"
+              },
+              "pointer": false,
+              "request": {
+                "optional": false,
+                "nullable": false
+              },
+              "validate": [],
+              "response": {
+                "optional": false,
+                "nullable": false
+              }
+            },
+            {
+              "name": "int64String",
+              "type": {
+                "kind": "integer",
+                "format": "int64"
+              },
+              "pointer": false,
+              "quoted": true,
+              "request": {
+                "optional": false,
+                "nullable": false
+              },
+              "validate": [],
+              "response": {
+                "optional": false,
+                "nullable": false
+              }
+            },
+            {
+              "name": "time",
+              "type": {
+                "kind": "time"
+              },
+              "pointer": false,
+              "request": {
+                "optional": false,
+                "nullable": false
+              },
+              "validate": [],
+              "response": {
+                "optional": false,
+                "nullable": false
+              }
+            },
+            {
+              "name": "bytes",
+              "type": {
+                "kind": "bytes"
+              },
+              "pointer": false,
+              "request": {
+                "optional": false,
+                "nullable": false
+              },
+              "validate": [],
+              "response": {
+                "optional": false,
+                "nullable": false
+              }
+            },
+            {
+              "name": "slice",
+              "type": {
+                "kind": "array",
+                "items": {
+                  "kind": "string"
+                }
+              },
+              "pointer": false,
+              "request": {
+                "optional": false,
+                "nullable": false
+              },
+              "validate": [],
+              "response": {
+                "optional": false,
+                "nullable": false
+              }
+            },
+            {
+              "name": "map",
+              "type": {
+                "kind": "map",
+                "values": {
+                  "kind": "ref",
+                  "id": "example.com/app/app/api/types.Inner"
+                }
+              },
+              "pointer": false,
+              "request": {
+                "optional": false,
+                "nullable": false
+              },
+              "validate": [],
+              "response": {
+                "optional": false,
+                "nullable": false
+              }
+            },
+            {
+              "name": "ptr",
+              "type": {
+                "kind": "string"
+              },
+              "pointer": true,
+              "request": {
+                "optional": true,
+                "nullable": true
+              },
+              "validate": [],
+              "response": {
+                "optional": false,
+                "nullable": true
+              }
+            },
+            {
+              "name": "ptrOmitempty",
+              "type": {
+                "kind": "string"
+              },
+              "pointer": true,
+              "request": {
+                "optional": true,
+                "nullable": true
+              },
+              "validate": [
+                {
+                  "rule": "omitempty"
+                },
+                {
+                  "rule": "min",
+                  "param": "3"
+                }
+              ],
+              "response": {
+                "optional": true,
+                "nullable": false
+              }
+            },
+            {
+              "name": "ptrOmitzero",
+              "type": {
+                "kind": "ref",
+                "id": "example.com/app/app/api/types.Inner"
+              },
+              "pointer": true,
+              "request": {
+                "optional": true,
+                "nullable": true
+              },
+              "validate": [],
+              "response": {
+                "optional": true,
+                "nullable": false
+              }
+            },
+            {
+              "name": "strOmitempty",
+              "type": {
+                "kind": "string"
+              },
+              "pointer": false,
+              "request": {
+                "optional": true,
+                "nullable": false
+              },
+              "validate": [],
+              "response": {
+                "optional": true,
+                "nullable": false
+              }
+            },
+            {
+              "name": "objOmitempty",
+              "type": {
+                "kind": "ref",
+                "id": "example.com/app/app/api/types.Inner"
+              },
+              "pointer": false,
+              "request": {
+                "optional": true,
+                "nullable": false
+              },
+              "validate": [],
+              "response": {
+                "optional": false,
+                "nullable": false
+              }
+            },
+            {
+              "name": "timeOmitempty",
+              "type": {
+                "kind": "time"
+              },
+              "pointer": false,
+              "request": {
+                "optional": true,
+                "nullable": false
+              },
+              "validate": [],
+              "response": {
+                "optional": false,
+                "nullable": false
+              }
+            },
+            {
+              "name": "objOmitzero",
+              "type": {
+                "kind": "ref",
+                "id": "example.com/app/app/api/types.Inner"
+              },
+              "pointer": false,
+              "request": {
+                "optional": true,
+                "nullable": false
+              },
+              "validate": [],
+              "response": {
+                "optional": true,
+                "nullable": false
+              }
+            },
+            {
+              "name": "any",
+              "type": {
+                "kind": "unknown"
+              },
+              "pointer": false,
+              "request": {
+                "optional": false,
+                "nullable": false
+              },
+              "validate": [],
+              "response": {
+                "optional": false,
+                "nullable": false
+              }
+            },
+            {
+              "name": "raw",
+              "type": {
+                "kind": "unknown"
+              },
+              "pointer": false,
+              "request": {
+                "optional": false,
+                "nullable": false
+              },
+              "validate": [],
+              "response": {
+                "optional": false,
+                "nullable": false
+              }
+            },
+            {
+              "name": "text",
+              "type": {
+                "kind": "text"
+              },
+              "pointer": false,
+              "request": {
+                "optional": false,
+                "nullable": false
+              },
+              "validate": [],
+              "response": {
+                "optional": false,
+                "nullable": false
+              }
+            },
+            {
+              "name": "custom",
+              "type": {
+                "kind": "unknown"
+              },
+              "pointer": false,
+              "request": {
+                "optional": false,
+                "nullable": false
+              },
+              "validate": [],
+              "response": {
+                "optional": false,
+                "nullable": false
+              }
+            },
+            {
+              "name": "role",
+              "type": {
+                "kind": "enum",
+                "values": [
+                  "admin",
+                  "team lead"
+                ]
+              },
+              "pointer": false,
+              "request": {
+                "optional": false,
+                "nullable": false
+              },
+              "validate": [
+                {
+                  "rule": "oneof",
+                  "param": "admin 'team lead'"
+                }
+              ],
+              "response": {
+                "optional": false,
+                "nullable": false
+              }
+            },
+            {
+              "name": "roles",
+              "type": {
+                "kind": "array",
+                "items": {
+                  "kind": "enum",
+                  "values": [
+                    "a",
+                    "b"
+                  ]
+                }
+              },
+              "pointer": false,
+              "request": {
+                "optional": false,
+                "nullable": false
+              },
+              "validate": [
+                {
+                  "rule": "dive"
+                },
+                {
+                  "rule": "oneof",
+                  "param": "a b"
+                }
+              ],
+              "response": {
+                "optional": false,
+                "nullable": false
+              }
+            },
+            {
+              "name": "status",
+              "type": {
+                "kind": "ref",
+                "id": "example.com/app/internal/blog.Status"
+              },
+              "pointer": false,
+              "request": {
+                "optional": false,
+                "nullable": false
+              },
+              "validate": [],
+              "response": {
+                "optional": false,
+                "nullable": false
+              }
+            },
+            {
+              "name": "statusOneof",
+              "type": {
+                "kind": "enum",
+                "values": [
+                  "draft"
+                ]
+              },
+              "pointer": false,
+              "request": {
+                "optional": false,
+                "nullable": false
+              },
+              "validate": [
+                {
+                  "rule": "oneof",
+                  "param": "draft"
+                }
+              ],
+              "response": {
+                "optional": false,
+                "nullable": false
+              }
+            },
+            {
+              "name": "ptrItems",
+              "type": {
+                "kind": "array",
+                "items": {
+                  "kind": "nullable",
+                  "type": {
+                    "kind": "ref",
+                    "id": "example.com/app/app/api/types.Inner"
+                  }
+                }
+              },
+              "pointer": false,
+              "request": {
+                "optional": false,
+                "nullable": false
+              },
+              "validate": [],
+              "response": {
+                "optional": false,
+                "nullable": false
+              }
+            },
+            {
+              "name": "fixed",
+              "type": {
+                "kind": "array",
+                "items": {
+                  "kind": "float",
+                  "format": "float32"
+                },
+                "length": 3
+              },
+              "pointer": false,
+              "request": {
+                "optional": false,
+                "nullable": false
+              },
+              "validate": [],
+              "response": {
+                "optional": false,
+                "nullable": false
+              }
+            },
+            {
+              "name": "tree",
+              "type": {
+                "kind": "ref",
+                "id": "example.com/app/app/api/types.Node"
+              },
+              "pointer": false,
+              "request": {
+                "optional": false,
+                "nullable": false
+              },
+              "validate": [],
+              "response": {
+                "optional": false,
+                "nullable": false
+              }
+            },
+            {
+              "name": "audit",
+              "type": {
+                "kind": "ref",
+                "id": "example.com/app/internal/audit.Entry"
+              },
+              "pointer": false,
+              "request": {
+                "optional": false,
+                "nullable": false
+              },
+              "validate": [],
+              "response": {
+                "optional": false,
+                "nullable": false
+              }
+            },
+            {
+              "name": "billing",
+              "type": {
+                "kind": "ref",
+                "id": "example.com/app/internal/billing.Entry"
+              },
+              "pointer": false,
+              "request": {
+                "optional": false,
+                "nullable": false
+              },
+              "validate": [],
+              "response": {
+                "optional": false,
+                "nullable": false
+              }
+            },
+            {
+              "name": "generic",
+              "type": {
+                "kind": "ref",
+                "id": "example.com/app/app/api/types.Box[example.com/app/internal/blog.Status]"
+              },
+              "pointer": false,
+              "request": {
+                "optional": false,
+                "nullable": false
+              },
+              "validate": [],
+              "response": {
+                "optional": false,
+                "nullable": false
+              }
+            },
+            {
+              "name": "either",
+              "type": {
+                "kind": "string"
+              },
+              "pointer": false,
+              "request": {
+                "optional": false,
+                "nullable": false
+              },
+              "validate": [
+                {
+                  "anyOf": [
+                    {
+                      "rule": "len",
+                      "param": "0"
+                    },
+                    {
+                      "rule": "min",
+                      "param": "3"
+                    }
+                  ]
+                },
+                {
+                  "rule": "excludes",
+                  "param": ","
+                }
+              ],
+              "response": {
+                "optional": false,
+                "nullable": false
+              }
+            }
+          ]
+        }
+      }
+    },
+    "diagnostics": [
+      {
+        "severity": "warning",
+        "code": "int64-precision",
+        "message": "Field Int64 is an int64, which can lose precision as a TypeScript number.",
+        "hint": "Add \",string\" to the json tag to send it as a string.",
+        "file": "app/api/types/route.go",
+        "line": 46
+      },
+      {
+        "severity": "warning",
+        "code": "int64-precision",
+        "message": "Field Uint64 is a uint64, which can lose precision as a TypeScript number.",
+        "hint": "Add \",string\" to the json tag to send it as a string.",
+        "file": "app/api/types/route.go",
+        "line": 47
+      },
+      {
+        "severity": "warning",
+        "code": "custom-json-marshaler",
+        "message": "Type billing.Amount has custom JSON methods, so its TypeScript type is unknown.",
+        "hint": "Implement encoding.TextMarshaler instead if the value is a string.",
+        "file": "app/api/types/route.go",
+        "line": 63
+      },
+      {
+        "severity": "warning",
+        "code": "enum-without-oneof",
+        "message": "Field Status accepts any string at runtime, although its TypeScript type is a union.",
+        "hint": "Add validate:\"oneof=draft published\".",
+        "file": "app/api/types/route.go",
+        "line": 66
+      }
+    ],
+    "watch": [
+      "internal/audit",
+      "internal/billing",
+      "internal/blog"
+    ]
+  },
+  "manifest": {
+    "version": 1,
+    "basePath": "",
+    "trailingSlash": false,
+    "operations": {
+      "types.echo": {
+        "kind": "json",
+        "method": "PUT",
+        "segments": [
+          "api",
+          "types"
+        ],
+        "input": "none",
+        "body": true
+      }
+    }
+  }
+}

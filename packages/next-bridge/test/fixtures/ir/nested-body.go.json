@@ -1,0 +1,459 @@
+{
+  "scan": {
+    "version": 1,
+    "routes": [
+      {
+        "runtime": "go",
+        "kind": "json",
+        "method": "POST",
+        "path": "/api/orders",
+        "namespace": [
+          "orders"
+        ],
+        "name": "create",
+        "params": [],
+        "input": "none",
+        "body": true,
+        "source": {
+          "file": "app/api/orders/route.go",
+          "line": 47
+        },
+        "go": {
+          "request": {
+            "kind": "request",
+            "path": [],
+            "query": [],
+            "form": [],
+            "body": {
+              "name": "body",
+              "type": {
+                "kind": "struct",
+                "fields": [
+                  {
+                    "name": "items",
+                    "type": {
+                      "kind": "array",
+                      "items": {
+                        "kind": "ref",
+                        "id": "example.com/app/app/api/orders.Item"
+                      }
+                    },
+                    "pointer": false,
+                    "request": {
+                      "optional": false,
+                      "nullable": false
+                    },
+                    "validate": [
+                      {
+                        "rule": "min",
+                        "param": "1"
+                      },
+                      {
+                        "rule": "dive"
+                      }
+                    ],
+                    "response": {
+                      "optional": false,
+                      "nullable": false
+                    }
+                  },
+                  {
+                    "name": "shipping",
+                    "type": {
+                      "kind": "ref",
+                      "id": "example.com/app/app/api/orders.Address"
+                    },
+                    "pointer": false,
+                    "request": {
+                      "optional": false,
+                      "nullable": false
+                    },
+                    "validate": [],
+                    "response": {
+                      "optional": false,
+                      "nullable": false
+                    }
+                  },
+                  {
+                    "name": "coupon",
+                    "type": {
+                      "kind": "string"
+                    },
+                    "pointer": true,
+                    "request": {
+                      "optional": true,
+                      "nullable": true
+                    },
+                    "validate": [
+                      {
+                        "rule": "omitempty"
+                      },
+                      {
+                        "rule": "len",
+                        "param": "8"
+                      }
+                    ],
+                    "response": {
+                      "optional": false,
+                      "nullable": true
+                    }
+                  },
+                  {
+                    "name": "note",
+                    "type": {
+                      "kind": "string"
+                    },
+                    "pointer": false,
+                    "request": {
+                      "optional": true,
+                      "nullable": false
+                    },
+                    "validate": [
+                      {
+                        "rule": "omitempty"
+                      },
+                      {
+                        "rule": "max",
+                        "param": "500"
+                      }
+                    ],
+                    "response": {
+                      "optional": true,
+                      "nullable": false
+                    }
+                  },
+                  {
+                    "name": "labels",
+                    "type": {
+                      "kind": "map",
+                      "values": {
+                        "kind": "string"
+                      }
+                    },
+                    "pointer": false,
+                    "request": {
+                      "optional": true,
+                      "nullable": false
+                    },
+                    "validate": [],
+                    "response": {
+                      "optional": true,
+                      "nullable": false
+                    }
+                  }
+                ]
+              },
+              "pointer": false,
+              "request": {
+                "optional": false,
+                "nullable": false
+              },
+              "validate": []
+            }
+          },
+          "response": {
+            "kind": "ref",
+            "id": "example.com/app/app/api/orders.Order"
+          },
+          "errors": []
+        }
+      }
+    ],
+    "types": {
+      "example.com/app/app/api/orders.Item": {
+        "name": "Item",
+        "package": "example.com/app/app/api/orders",
+        "type": {
+          "kind": "struct",
+          "fields": [
+            {
+              "name": "sku",
+              "type": {
+                "kind": "string"
+              },
+              "pointer": false,
+              "request": {
+                "optional": false,
+                "nullable": false
+              },
+              "validate": [
+                {
+                  "rule": "min",
+                  "param": "1"
+                }
+              ],
+              "response": {
+                "optional": false,
+                "nullable": false
+              }
+            },
+            {
+              "name": "quantity",
+              "type": {
+                "kind": "integer",
+                "format": "int32"
+              },
+              "pointer": false,
+              "request": {
+                "optional": false,
+                "nullable": false
+              },
+              "validate": [
+                {
+                  "rule": "min",
+                  "param": "1"
+                },
+                {
+                  "rule": "max",
+                  "param": "99"
+                }
+              ],
+              "response": {
+                "optional": false,
+                "nullable": false
+              }
+            }
+          ]
+        }
+      },
+      "example.com/app/app/api/orders.Address": {
+        "name": "Address",
+        "package": "example.com/app/app/api/orders",
+        "type": {
+          "kind": "struct",
+          "fields": [
+            {
+              "name": "line",
+              "type": {
+                "kind": "string"
+              },
+              "pointer": false,
+              "request": {
+                "optional": false,
+                "nullable": false
+              },
+              "validate": [
+                {
+                  "rule": "min",
+                  "param": "1"
+                }
+              ],
+              "response": {
+                "optional": false,
+                "nullable": false
+              }
+            },
+            {
+              "name": "country",
+              "type": {
+                "kind": "enum",
+                "values": [
+                  "ID",
+                  "SG"
+                ]
+              },
+              "pointer": false,
+              "request": {
+                "optional": false,
+                "nullable": false
+              },
+              "validate": [
+                {
+                  "rule": "oneof",
+                  "param": "ID SG"
+                }
+              ],
+              "response": {
+                "optional": false,
+                "nullable": false
+              }
+            },
+            {
+              "name": "geo",
+              "type": {
+                "kind": "struct",
+                "fields": [
+                  {
+                    "name": "lat",
+                    "type": {
+                      "kind": "float",
+                      "format": "float64"
+                    },
+                    "pointer": false,
+                    "request": {
+                      "optional": false,
+                      "nullable": false
+                    },
+                    "validate": [
+                      {
+                        "rule": "min",
+                        "param": "-90"
+                      },
+                      {
+                        "rule": "max",
+                        "param": "90"
+                      }
+                    ],
+                    "response": {
+                      "optional": false,
+                      "nullable": false
+                    }
+                  },
+                  {
+                    "name": "lng",
+                    "type": {
+                      "kind": "float",
+                      "format": "float64"
+                    },
+                    "pointer": false,
+                    "request": {
+                      "optional": false,
+                      "nullable": false
+                    },
+                    "validate": [
+                      {
+                        "rule": "min",
+                        "param": "-180"
+                      },
+                      {
+                        "rule": "max",
+                        "param": "180"
+                      }
+                    ],
+                    "response": {
+                      "optional": false,
+                      "nullable": false
+                    }
+                  }
+                ]
+              },
+              "pointer": true,
+              "request": {
+                "optional": true,
+                "nullable": true
+              },
+              "validate": [],
+              "response": {
+                "optional": false,
+                "nullable": true
+              }
+            }
+          ]
+        }
+      },
+      "example.com/app/app/api/orders.Order": {
+        "name": "Order",
+        "package": "example.com/app/app/api/orders",
+        "type": {
+          "kind": "struct",
+          "fields": [
+            {
+              "name": "id",
+              "type": {
+                "kind": "string"
+              },
+              "pointer": false,
+              "request": {
+                "optional": false,
+                "nullable": false
+              },
+              "validate": [],
+              "response": {
+                "optional": false,
+                "nullable": false
+              }
+            },
+            {
+              "name": "items",
+              "type": {
+                "kind": "array",
+                "items": {
+                  "kind": "ref",
+                  "id": "example.com/app/app/api/orders.Item"
+                }
+              },
+              "pointer": false,
+              "request": {
+                "optional": false,
+                "nullable": false
+              },
+              "validate": [],
+              "response": {
+                "optional": false,
+                "nullable": false
+              }
+            },
+            {
+              "name": "shipping",
+              "type": {
+                "kind": "ref",
+                "id": "example.com/app/app/api/orders.Address"
+              },
+              "pointer": false,
+              "request": {
+                "optional": false,
+                "nullable": false
+              },
+              "validate": [],
+              "response": {
+                "optional": false,
+                "nullable": false
+              }
+            },
+            {
+              "name": "note",
+              "type": {
+                "kind": "string"
+              },
+              "pointer": false,
+              "request": {
+                "optional": true,
+                "nullable": false
+              },
+              "validate": [],
+              "response": {
+                "optional": true,
+                "nullable": false
+              }
+            },
+            {
+              "name": "shippedAt",
+              "type": {
+                "kind": "time"
+              },
+              "pointer": true,
+              "request": {
+                "optional": true,
+                "nullable": true
+              },
+              "validate": [],
+              "response": {
+                "optional": false,
+                "nullable": true
+              }
+            }
+          ]
+        }
+      }
+    },
+    "diagnostics": [],
+    "watch": []
+  },
+  "manifest": {
+    "version": 1,
+    "basePath": "",
+    "trailingSlash": false,
+    "operations": {
+      "orders.create": {
+        "kind": "json",
+        "method": "POST",
+        "segments": [
+          "api",
+          "orders"
+        ],
+        "input": "none",
+        "body": true
+      }
+    }
+  }
+}

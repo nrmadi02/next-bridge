@@ -1,0 +1,122 @@
+[
+  {
+    "file": "app/api/route.ts",
+    "path": "/api",
+    "namespace": [],
+    "params": []
+  },
+  {
+    "file": "app/api/health/route.go",
+    "path": "/api/health",
+    "namespace": [
+      "health"
+    ],
+    "params": []
+  },
+  {
+    "file": "src/app/api/health/route.ts",
+    "path": "/api/health",
+    "namespace": [
+      "health"
+    ],
+    "params": []
+  },
+  {
+    "file": "app/api/user-profile/route.go",
+    "path": "/api/user-profile",
+    "namespace": [
+      "userProfile"
+    ],
+    "params": []
+  },
+  {
+    "file": "app/api/user_profile/route.go",
+    "path": "/api/user_profile",
+    "namespace": [
+      "user_profile"
+    ],
+    "params": []
+  },
+  {
+    "file": "app/api/feed.json/route.ts",
+    "path": "/api/feed.json",
+    "namespace": [
+      "feedJson"
+    ],
+    "params": []
+  },
+  {
+    "file": "app/api/v1/users/route.go",
+    "path": "/api/v1/users",
+    "namespace": [
+      "v1",
+      "users"
+    ],
+    "params": []
+  },
+  {
+    "file": "app/api/(v1)/users/route.go",
+    "path": "/api/users",
+    "namespace": [
+      "users"
+    ],
+    "params": []
+  },
+  {
+    "file": "app/api/post/[id]/comments/[commentId]/route.go",
+    "path": "/api/post/[id]/comments/[commentId]",
+    "namespace": [
+      "post",
+      "comments"
+    ],
+    "params": [
+      {
+        "name": "id",
+        "catchAll": false
+      },
+      {
+        "name": "commentId",
+        "catchAll": false
+      }
+    ]
+  },
+  {
+    "file": "app/api/post/[post-id]/route.ts",
+    "path": "/api/post/[post-id]",
+    "namespace": [
+      "post"
+    ],
+    "params": [
+      {
+        "name": "post-id",
+        "catchAll": false
+      }
+    ]
+  },
+  {
+    "file": "app/api/files/[...path]/route.go",
+    "path": "/api/files/[...path]",
+    "namespace": [
+      "files"
+    ],
+    "params": [
+      {
+        "name": "path",
+        "catchAll": "required"
+      }
+    ]
+  },
+  {
+    "file": "app/api/docs/[[...slug]]/route.go",
+    "path": "/api/docs/[[...slug]]",
+    "namespace": [
+      "docs"
+    ],
+    "params": [
+      {
+        "name": "slug",
+        "catchAll": "optional"
+      }
+    ]
+  }
+]

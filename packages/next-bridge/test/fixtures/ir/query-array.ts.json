@@ -1,0 +1,55 @@
+{
+  "scan": {
+    "version": 1,
+    "routes": [
+      {
+        "runtime": "ts",
+        "kind": "json",
+        "method": "GET",
+        "path": "/api/post",
+        "namespace": [
+          "post"
+        ],
+        "name": "list",
+        "params": [],
+        "input": "query",
+        "body": false,
+        "source": {
+          "file": "app/api/post/route.ts",
+          "line": 9
+        },
+        "ts": {
+          "schemas": {
+            "query": {
+              "from": "import",
+              "specifier": "./schema",
+              "export": "listQuery",
+              "members": [],
+              "line": 10
+            }
+          }
+        }
+      }
+    ],
+    "types": {},
+    "diagnostics": [],
+    "watch": []
+  },
+  "manifest": {
+    "version": 1,
+    "basePath": "",
+    "trailingSlash": false,
+    "operations": {
+      "post.list": {
+        "kind": "json",
+        "method": "GET",
+        "segments": [
+          "api",
+          "post"
+        ],
+        "input": "query",
+        "body": false
+      }
+    }
+  }
+}
