@@ -219,7 +219,7 @@ func setText(v reflect.Value, text string) string {
 	}
 	if infoOf(v.Type()).textUnmarshaler {
 		if err := v.Addr().Interface().(encoding.TextUnmarshaler).UnmarshalText([]byte(text)); err != nil {
-			return err.Error()
+			return shortMessage(err)
 		}
 		return ""
 	}
@@ -383,4 +383,15 @@ func unescapeQuery(s string) string {
 		out = append(out, s[i])
 	}
 	return strings.ToValidUTF8(string(out), "\uFFFD")
+}
+
+// shortMessage cuts a message that may quote the input, so that a large request does not get an even
+// larger response.
+func shortMessage(err error) string {
+	const limit = 200
+	text := err.Error()
+	if len(text) <= limit {
+		return text
+	}
+	return strings.ToValidUTF8(text[:limit], "") + "..." // the cut can split a character
 }

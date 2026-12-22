@@ -260,3 +260,21 @@ test("form cannot be combined with query or body", () => {
   // @ts-expect-error
   expect(() => defineHandler({ form, body: z.object({}), handler })).toThrow(TypeError);
 });
+
+test("many different names do not block the server", async () => {
+  const names = Array.from({ length: 50_000 }, (_, i) => `n${i}`);
+  const body = `${names.map((name) => part(`name="${name}"`, "")).join("")}--B--\r\n`;
+  const handler = defineHandler({
+    form: z.object({ n0: z.string(), n1: z.array(z.string()) }),
+    arrays: ["n1"],
+    handler: async function upload({ form }) {
+      return form;
+    },
+  });
+  const started = performance.now();
+  await new Response(body, { headers: { "content-type": TYPE } }).formData();
+  const parsing = performance.now() - started;
+  const response = await call(handler, raw(body));
+  expect(await response.json()).toEqual({ n0: "", n1: [""] });
+  expect(performance.now() - started - parsing).toBeLessThan(5 * parsing + 500);
+});

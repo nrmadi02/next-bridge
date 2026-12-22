@@ -175,7 +175,7 @@ describe("headers", () => {
     expect(await disposition("a.pdf", false)).toBe('attachment; filename="a.pdf"');
   });
 
-  test.each(["text/plain\u0085", "text/plain\r\nx: 1", "text/plain\n", "\ttext/plain", "text/\0plain", "text/plain\x7f", "text/日"])(
+  test.each(["text/plain\u0085", "text/plain\r\nx: 1", "text/plain\n", "\ttext/plain", "text/\0plain", "text/plain\x7f", "text/日", "text/é"])(
     "content type %j is an error, and the source is closed",
     async (contentType) => {
       const { body, state } = source([bytes("a")], "wait");

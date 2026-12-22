@@ -169,7 +169,7 @@ func (d *decoder) value(v reflect.Value, quoted bool) []issue {
 			return d.mismatch("a string")
 		}
 		if err := v.Addr().Interface().(encoding.TextUnmarshaler).UnmarshalText([]byte(text)); err != nil {
-			return d.issue(err.Error())
+			return d.issue(shortMessage(err))
 		}
 		return nil
 	case info.bytes:
@@ -198,7 +198,7 @@ func (d *decoder) value(v reflect.Value, quoted bool) []issue {
 // standard leaves a value to encoding/json, for types that decide about their JSON themselves.
 func (d *decoder) standard(v reflect.Value) []issue {
 	if err := json.Unmarshal(d.skip(), v.Addr().Interface()); err != nil {
-		return d.issue(err.Error())
+		return d.issue(shortMessage(err))
 	}
 	return nil
 }

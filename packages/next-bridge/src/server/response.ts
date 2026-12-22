@@ -82,7 +82,7 @@ export function createResponse(): ResponseState {
         throw new TypeError(`A response with status ${status} has no body, so it cannot be a file.`);
       }
       // Headers would silently remove a line break at the start or end.
-      if (contentType && /[\x00-\x1f\x7f-\x9f]/.test(contentType)) {
+      if (contentType && /[^\x20-\x7e]/.test(contentType)) {
         throw new TypeError(`Invalid content type: ${JSON.stringify(contentType)}`);
       }
       headers.delete("content-length");

@@ -132,6 +132,7 @@ func TestFileErrorBeforeFirstByte(t *testing.T) {
 	}{
 		"error of the handler": {strings.NewReader("x"), func(*FileResult, *ResponseMeta) error { return NotFound("") }, 404},
 		"content type":         {strings.NewReader("x"), func(f *FileResult, _ *ResponseMeta) error { f.ContentType = "a\r\nX: y"; return nil }, 500},
+		"content type, é":      {strings.NewReader("x"), func(f *FileResult, _ *ResponseMeta) error { f.ContentType = "text/é"; return nil }, 500},
 		"204":                  {strings.NewReader("x"), func(_ *FileResult, m *ResponseMeta) error { m.Status(204); return nil }, 500},
 		"205":                  {strings.NewReader("x"), func(_ *FileResult, m *ResponseMeta) error { m.Status(205); return nil }, 500},
 		"read":                 {iotest.ErrReader(broken), nil, 500},

@@ -214,7 +214,7 @@ type cutOff struct{}
 func (cutOff) Read([]byte) (int, error) { return 0, io.ErrUnexpectedEOF }
 
 func invalidForm(err error) error {
-	return BadRequest("The form is incomplete or not valid: " + err.Error() + ". If proxy.ts matches this route, " +
+	return BadRequest("The form is incomplete or not valid: " + shortMessage(err) + ". If proxy.ts matches this route, " +
 		"Next.js cuts off bodies that are larger than experimental.proxyClientMaxBodySize, which is 10 MB by default")
 }
 
@@ -251,6 +251,9 @@ func parseDisposition(header string) (name, filename string, isFile, ok bool) {
 		case "filename":
 			filename = decodeFormName.Replace(value[strings.LastIndexByte(value, '/')+1:])
 			isFile = true
+		case "filename*":
+			// RFC 7578 forbids it, and browsers do not send it.
+			return "", "", false, false
 		}
 	}
 	return name, filename, isFile, ok

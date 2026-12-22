@@ -3,16 +3,20 @@ package bridge
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/netip"
 	"os"
 	"runtime"
 	"strconv"
 	"strings"
 	"testing"
+	"time"
+	"unicode/utf8"
 )
 
 const mb = 1 << 20
@@ -355,12 +359,42 @@ func TestInvalidForm(t *testing.T) {
 	t.Parallel()
 	for _, disposition := range []string{
 		"", "; name", `; name="file`, `; name="file"x`, `; filename="a"`, `; name="file"; filename="a"b"`,
+		`; name="file"; filename*=UTF-8''a.txt`, `; name="file"; filename="a.txt"; FileName*=UTF-8''a.txt`,
 	} {
 		r := formRequest(rawPart{disposition, "", "x"})
 		reject[single](t, r).is(t, 400, "BAD_REQUEST")
 	}
 	reject[single](t, formRequestOf("/", "--XX\r\n\r\nx\r\n--XX--\r\n")).is(t, 400, "BAD_REQUEST")
 	reject[single](t, formRequestOf("/", "--XX\r\nContent-Disposition: attachment; name=\"file\"\r\n\r\nx\r\n--XX--\r\n")).is(t, 400, "BAD_REQUEST")
+}
+
+// Some errors quote the input, and quoting can make it several times as long.
+func TestLongInputIsNotRepeated(t *testing.T) {
+	t.Parallel()
+	type form struct {
+		At time.Time `form:"at"`
+	}
+	type body struct {
+		Body struct {
+			At   time.Time  `json:"at"`
+			Addr netip.Addr `json:"addr"`
+		}
+	}
+	long := strings.Repeat("\u00e9\x01", 50_000)
+	quoted := string(must(json.Marshal(long)))
+	for name, p := range map[string]problem{
+		"form value":          reject[form](t, formRequest(text("at", long))),
+		"part header":         reject[form](t, formRequestOf("/", "--XX\r\n"+strings.Repeat("a", 50_000)+"\r\n\r\nx\r\n--XX--\r\n")),
+		"body, UnmarshalJSON": reject[body](t, jsonRequest("POST", "/", `{"at":`+quoted+`,"addr":"::1"}`)),
+		"body, UnmarshalText": reject[body](t, jsonRequest("POST", "/", `{"at":"2026-01-01T00:00:00Z","addr":`+quoted+`}`)),
+	} {
+		if p.Status != 400 || len(p.Message)+len(p.Data) > 2_000 {
+			t.Errorf("%s: status %d with %d bytes", name, p.Status, len(p.Message)+len(p.Data))
+		}
+		if !utf8.Valid(p.Data) || strings.Contains(string(p.Data), "\uFFFD") {
+			t.Errorf("%s: a character was cut in two: %s", name, p.Data)
+		}
+	}
 }
 
 func TestFormNames(t *testing.T) {

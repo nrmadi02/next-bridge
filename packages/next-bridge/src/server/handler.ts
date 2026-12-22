@@ -122,11 +122,17 @@ async function validateFields(
   fields: URLSearchParams | FormData,
   arrays: readonly string[],
 ): Promise<Validated> {
+  // One pass, because get() and getAll() search all fields, which is slow for a form with many names.
+  const values = new Map<string, unknown>();
+  const lists = new Map(arrays.map((name) => [name, [] as unknown[]]));
+  for (const [name, field] of fields) {
+    const list = lists.get(name);
+    list?.push(field);
+    if (!values.has(name)) values.set(name, list ?? field);
+  }
   // fromEntries defines own properties, so a name like "__proto__" is harmless.
-  const value: Record<string, unknown> = Object.fromEntries(
-    [...new Set(fields.keys())].map((name) => [name, arrays.includes(name) ? fields.getAll(name) : fields.get(name)]),
-  );
-  const missing = arrays.filter((name) => !fields.has(name));
+  const value: Record<string, unknown> = Object.fromEntries(values);
+  const missing = arrays.filter((name) => !values.has(name));
   const result = await validate(schema, value, "");
   if (!result.issues || missing.length === 0) return result;
 

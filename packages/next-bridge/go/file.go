@@ -8,7 +8,6 @@ import (
 	"io"
 	"net/http"
 	"strings"
-	"unicode"
 )
 
 // FileResult is the file that a [File] handler sends.
@@ -107,8 +106,8 @@ func (f *FileResult) check(status int) error {
 		return errors.New("the Body of a bridge.FileResult must not be nil")
 	case status == http.StatusNoContent || status == http.StatusResetContent:
 		return fmt.Errorf("a file cannot have the status %d, because it has no body", status)
-	case strings.ContainsFunc(f.ContentType, unicode.IsControl):
-		return fmt.Errorf("the content type %q contains control characters", f.ContentType)
+	case strings.ContainsFunc(f.ContentType, func(c rune) bool { return c < ' ' || c > '~' }):
+		return fmt.Errorf("the content type %q has characters other than printable ASCII", f.ContentType)
 	}
 	return nil
 }
