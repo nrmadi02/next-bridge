@@ -35,6 +35,9 @@ type Emitter[Chunk any] func(chunk Chunk) error
 // Later errors are sent as the last event of the stream, with the same content. A slow handler
 // should wait for ctx.Done() too, which is closed as soon as the client is gone.
 //
+// If a request has a body but Req has no field Body, the server only notices that the client is gone
+// after the body is read. That happens with the first chunk, or when fn reads it from [Request].
+//
 // Chunk cannot be [Empty].
 func Stream[Req, Chunk any](fn func(context.Context, Req, Emitter[Chunk]) error, opts ...Option) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {

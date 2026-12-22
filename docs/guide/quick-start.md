@@ -27,7 +27,7 @@ If `init` does not recognize the form of your `next.config`, it prints the chang
 
 Commit the changed files.
 
-The paths in this guide are for an app with an `app` folder in its root. If your app has a `src` folder, as `create-next-app` makes it, put `src/` in front of `app` and `lib`. The imports stay the same.
+The paths in this guide are for an app with an `app` folder in its root. If your app has a `src` folder, put `src/` in front of `app` and `lib`. The imports stay the same.
 
 ## 2. Write a route
 

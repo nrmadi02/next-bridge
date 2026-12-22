@@ -147,3 +147,5 @@ In TypeScript, `notFound()`, `forbidden()`, and `unauthorized()` from `next/navi
 ## Other errors
 
 Any other error, a panic in Go, and an error that the route does not list become `INTERNAL_SERVER_ERROR`. The server writes the details to its log. The caller only gets them if `NODE_ENV` is `development`.
+
+In Go, this includes a panic in the handler, but not in a goroutine that you start yourself. Such a panic ends the Go server with all its requests, as in every Go program. Call `recover` in the goroutine.

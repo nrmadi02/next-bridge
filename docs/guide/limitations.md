@@ -54,6 +54,8 @@ Middleware, OpenAPI, WebSockets, and the Pages Router are not planned for versio
 - In TypeScript, `finally` runs only after the current `await` has ended. [Pass `signal`](streaming.md#stop-work-on-the-server) to slow operations.
 - `dynamic = "force-static"` [freezes](streaming.md#static-streams) a `GET` stream in TypeScript during the build.
 - There is no reconnect and no resume.
+- When `next start` is asked to stop, it waits for open streams, and their handlers are not told. Your platform may stop the server by force after a while.
+- In Go, if a caller other than next-bridge sends a body that the route does not read, the handler only notices that the caller left after its first chunk.
 
 ## Setup and build
 
