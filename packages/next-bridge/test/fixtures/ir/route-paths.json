@@ -118,5 +118,26 @@
         "catchAll": "optional"
       }
     ]
+  },
+  {
+    "file": "app/api/@panel/reports/route.ts",
+    "path": "/api/reports",
+    "namespace": [
+      "reports"
+    ],
+    "params": []
+  },
+  {
+    "file": "app/api/%5Finternal/[id]/route.go",
+    "path": "/api/_internal/[id]",
+    "namespace": [
+      "_internal"
+    ],
+    "params": [
+      {
+        "name": "id",
+        "catchAll": false
+      }
+    ]
   }
 ]
