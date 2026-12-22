@@ -207,7 +207,7 @@ async function testApp(name, tarball) {
     const response = await fetch(`${url}/server`, { signal: AbortSignal.timeout(60_000) });
     const html = await response.text();
     assert.equal(response.status, 200, html);
-    assert.ok(html.includes("Go got a b, TypeScript got a b"), `the page has no result of the calls:\n${html}`);
+    assert.ok(html.includes("Go got a b, TypeScript got a b, the streams got 6"), `the page has no result of the calls:\n${html}`);
     await run(`${mode}: call with api.client`, process.execPath, ["--disable-warning=ExperimentalWarning", join(here, "call-client.mjs"), url]);
   }
 
