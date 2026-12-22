@@ -1,17 +1,19 @@
 #!/usr/bin/env node
 import { parseArgs } from "node:util";
 import { gen } from "./gen";
+import { init } from "./init";
 
 const usage = `Usage: next-bridge <command>
 
 Run it in the folder with next.config.
 
 Commands:
+  init   Set up next-bridge in the app. Safe to run again
   gen    Generate the types and the client from the route files
 `;
 
 /** Each command gets the app folder and returns whether it succeeded. */
-const commands: Record<string, (root: string) => Promise<boolean>> = { gen };
+const commands: Record<string, (root: string) => Promise<boolean>> = { init, gen };
 
 async function main(): Promise<boolean> {
   let name: string | undefined;

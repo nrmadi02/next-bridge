@@ -127,6 +127,14 @@ async function runScanner({ scanner, goRoot }: Scanner, root: string, files: str
 }
 
 /**
+ * For `init`: the scanner is also the packages driver of the editor. Later, every scan of a Go route
+ * compiles it if needed.
+ */
+export async function prepareScanner(root: string): Promise<void> {
+  await buildScanner(join(resolve(root), ".next-bridge/cache"), "The editor support");
+}
+
+/**
  * Compiles the scanner, unless `cache` has a binary made from the same source by the same Go version.
  * `route` is only named in the error for a missing Go installation.
  */
