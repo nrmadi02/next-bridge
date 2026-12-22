@@ -4,6 +4,7 @@ import { type AddressInfo, connect } from "node:net";
 /**
  * Forwards everything to `target`, but ends each event stream after `events` events, like a proxy with a
  * time limit does. `clean` ends the response as if it were complete; otherwise the connection breaks.
+ * It breaks a moment after the last event, because a browser drops what the page has not read by then.
  */
 export async function startCuttingProxy(target: string, events: number, clean: boolean) {
   const { hostname, port } = new URL(target);
@@ -15,16 +16,20 @@ export async function startCuttingProxy(target: string, events: number, clean: b
       if (!response.headers["content-type"]?.startsWith("text/event-stream")) return void response.pipe(outgoing);
 
       let text = "";
+      let cut = false;
       response.setEncoding("utf8").on("data", (chunk) => {
-        if (outgoing.writableEnded) return;
+        if (cut) return;
         text += chunk;
         const end = text.split("\n\n", events).join("\n\n").length + 2;
         if (text.split("\n\n").length <= events) return void outgoing.write(chunk);
-        outgoing.write(chunk.slice(0, chunk.length - (text.length - end)), () => {
-          if (clean) outgoing.end();
-          else outgoing.destroy();
+        cut = true;
+        outgoing.write(chunk.slice(0, chunk.length - (text.length - end)));
+        if (clean) {
+          outgoing.end();
           upstream.destroy();
-        });
+        } else {
+          setTimeout(() => outgoing.destroy(), 1000); // "close" then destroys `upstream`.
+        }
       });
       response.on("error", () => {});
     });

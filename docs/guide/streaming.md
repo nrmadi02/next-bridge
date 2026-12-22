@@ -201,7 +201,7 @@ try {
 }
 ```
 
-`STREAM_TRUNCATED` means that the connection ended before the stream was complete, for example because the server stopped. The chunks so far are correct, but some are missing.
+`STREAM_TRUNCATED` means that the connection ended before the stream was complete, for example because the server stopped. The chunks so far are correct, but some are missing. That can include chunks that the server sent just before the break: a browser drops what your code has not read yet.
 
 There is no reconnect and no resume. If you call `stream()` again, the handler starts from the beginning.
 
