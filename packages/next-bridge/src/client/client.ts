@@ -1,5 +1,6 @@
 import type { Manifest, OpMeta, Transport } from "../codegen/ir";
 import { BridgeError } from "./errors";
+import { readFile } from "./file";
 import { buildRequest, fail } from "./request";
 import { invalidResponse, parseResponse } from "./response";
 import { createStream } from "./stream";
@@ -42,6 +43,8 @@ export type Sent = {
   response: Response;
   /** Reads the whole body. */
   text: () => Promise<string>;
+  /** Reads the whole body. An incomplete one is an error. */
+  blob: () => Promise<Blob>;
   /**
    * What to throw when reading the body fails: `toBridgeError()`, unless the call was aborted or the
    * error belongs to the framework.
@@ -72,12 +75,14 @@ function buildOperation<Options extends CallOptions>(
   op: OpMeta,
   prepare: Prepare<Options>,
 ) {
-  /** Sends the request. Everything that JSON calls and streams have in common happens here. */
+  /** Sends the request. Everything that all kinds of operations have in common happens here. */
   const send = async (input: unknown, options: Options | undefined): Promise<Sent> => {
     const { path, body } = buildRequest(manifest, op, input);
     const call = await prepare(op, options);
     const headers = new Headers(call.headers);
-    if (body !== undefined && !headers.has("content-type")) {
+    // Only the runtime knows the boundary of a form.
+    if (body instanceof FormData) headers.delete("content-type");
+    else if (body !== undefined && !headers.has("content-type")) {
       headers.set("content-type", "application/json");
     }
     const signal = options?.signal ?? null;
@@ -120,14 +125,15 @@ function buildOperation<Options extends CallOptions>(
 
     await call.onResponse?.(response);
 
-    const text = async (): Promise<string> => {
-      try {
-        return await response.text();
-      } catch (error) {
-        throw networkError(error, response.status);
-      }
+    const bodyFailed = (cause: unknown) => {
+      throw networkError(cause, response.status);
     };
-    return { response, text, interrupted };
+    return {
+      response,
+      text: () => response.text().catch(bodyFailed),
+      blob: () => response.blob().catch(bodyFailed),
+      interrupted,
+    };
   };
 
   const isError = (error: unknown, code: string): boolean =>
@@ -145,8 +151,9 @@ function buildOperation<Options extends CallOptions>(
     return { data, status: response.status, headers: response.headers };
   };
 
+  const isFile = op.kind === "file";
   const run = async (input?: unknown, options?: Options): Promise<unknown> =>
-    (await withMeta(input, options)).data;
+    isFile ? readFile(op, await send(input, options)) : (await withMeta(input, options)).data;
 
   const safe = async (
     input?: unknown,
@@ -165,5 +172,5 @@ function buildOperation<Options extends CallOptions>(
     return buildRequest(manifest, op, input).path;
   };
 
-  return Object.assign(run, { safe, withMeta, isError, url });
+  return Object.assign(run, { safe, isError, url }, isFile ? undefined : { withMeta });
 }

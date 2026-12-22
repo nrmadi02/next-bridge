@@ -154,8 +154,64 @@ describe("body", () => {
   });
 });
 
-it("rejects kinds that are not supported yet", () => {
-  for (const op of [{ kind: "file" }, { input: "form" }] as const) {
-    expect(() => path(manifestOf({ x: op }))).toThrow(/not supported/);
-  }
+describe("form", () => {
+  const manifest = manifestOf({
+    "post.upload": {
+      method: "POST",
+      segments: ["api", { name: "id", catchAll: false }],
+      input: "form",
+    },
+  });
+  const entries = (input?: unknown) => [...(build(manifest, input).body as FormData).entries()];
+
+  it("has every field except the params", () => {
+    const { path, body } = build({ ...manifest, basePath: "/docs" }, { id: "1", album: "a b", body: "x" });
+    expect(path).toBe("/docs/api/1");
+    expect([...(body as FormData)]).toEqual([
+      ["album", "a b"],
+      ["body", "x"],
+    ]);
+  });
+
+  it("is sent even without fields", () => {
+    expect(entries("1")).toEqual([]);
+    expect(entries({ id: "1", album: undefined, tags: [] })).toEqual([]);
+  });
+
+  it("uses the text rules of the query for scalars and dates", () => {
+    const input = { id: "1", n: 0, b: false, big: 9007199254740993n, at: new Date(0), empty: "" };
+    expect(entries(input)).toEqual([
+      ["n", "0"],
+      ["b", "false"],
+      ["big", "9007199254740993"],
+      ["at", "1970-01-01T00:00:00.000Z"],
+      ["empty", ""],
+    ]);
+  });
+
+  it("keeps files and repeats the key of arrays", async () => {
+    const a = new File(["a"], "é.txt", { type: "text/plain" });
+    const sent = entries({ id: "1", photos: [a, new Blob(["b"])], tags: ["x", 2] });
+    expect(sent.map(([name]) => name)).toEqual(["photos", "photos", "tags", "tags"]);
+    const [first, second] = sent.map(([, value]) => value as File);
+    expect(first).toMatchObject({ name: "é.txt", type: "text/plain" });
+    expect(await first?.text()).toBe("a");
+    expect(second?.name).toBe("blob");
+    expect(await second?.text()).toBe("b");
+    expect(sent.slice(2).map(([, value]) => value)).toEqual(["x", "2"]);
+  });
+
+  it.each([null, Number.NaN, {}, new Date("x"), [["a"]], [undefined], [null], () => 1])(
+    "rejects %s",
+    (value) => {
+      expect(() => entries({ id: "1", photo: value })).toThrow(TypeError);
+      expect(() => entries({ id: "1", photo: value })).toThrow(
+        /post\.upload: form field "photo" must be a file, string/,
+      );
+    },
+  );
+
+  it("does not accept a file in the query", () => {
+    expect(() => path(list, { q: new Blob([]) })).toThrow(/query parameter "q" must be a string/);
+  });
 });

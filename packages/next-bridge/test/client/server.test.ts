@@ -1,6 +1,6 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { createServerClient } from "../../src/client/server";
-import { fixture, json, rejection, TestServer } from "./helpers";
+import { fixture, json, manifestOf, rejection, TestServer } from "./helpers";
 
 const next = vi.hoisted(() => ({ headers: vi.fn(), cookies: vi.fn() }));
 vi.mock("next/headers", () => next);
@@ -335,5 +335,68 @@ describe("next build", () => {
       throw dynamic;
     });
     expect(await rejection(api.post.getById.safe("1", { forward: false }))).toBe(dynamic);
+  });
+});
+
+describe("files", () => {
+  const files: any = createServerClient(
+    manifestOf({
+      upload: { method: "POST", input: "form" },
+      download: { kind: "file" },
+      convert: { kind: "file", method: "POST", input: "form" },
+    }),
+  );
+  const bytes = new Uint8Array(200_000).map((_, i) => i * 7);
+  const input = { file: new File([bytes], "é.bin", { type: "image/png" }), tags: ["a", "b"] };
+  const expectUpload = async () => {
+    const form = await server.last.form();
+    expect(form.getAll("tags")).toEqual(["a", "b"]);
+    const file = form.get("file") as File;
+    expect(file).toMatchObject({ name: "é.bin", type: "image/png" });
+    expect(Buffer.from(await file.arrayBuffer()).equals(bytes)).toBe(true);
+  };
+  const attachment = { "content-disposition": "attachment", "set-cookie": "a=1; Path=/" };
+
+  it("forwards headers and applies cookies for uploads and downloads", async () => {
+    server.handle = (response) => json(response, 200, 1, attachment);
+    const headers = { "Content-Type": "application/json" };
+    for (const call of [
+      () => files.upload(input, { headers }),
+      () => files.convert(input, { headers }),
+      () => files.download(),
+    ]) {
+      setCookie.mockClear();
+      await call();
+      expect(server.last.headers).toMatchObject({ cookie: incoming.cookie, authorization: "Bearer t" });
+      expect(setCookie.mock.calls).toEqual([["a", "1", { path: "/" }]]);
+      if (server.last.method === "POST") await expectUpload();
+    }
+  });
+
+  it("survives Next's patched fetch, with and without its cache key", async () => {
+    const { createPatchedFetcher } = await import("next/dist/server/lib/patch-fetch.js");
+    const { IncrementalCache } = await import("next/dist/server/lib/incremental-cache/index.js");
+    const generateCacheKey = vi.fn(IncrementalCache.prototype.generateCacheKey);
+    const incrementalCache = {
+      generateCacheKey,
+      lock: async () => () => {},
+      get: async () => null,
+      set: async () => {},
+      resetRequestCache() {},
+    };
+    const patched = createPatchedFetcher(fetch as any, {
+      workAsyncStorage: { getStore: () => ({ route: "/", incrementalCache }) } as any,
+      workUnitAsyncStorage: { getStore: () => undefined } as any,
+    });
+    vi.stubGlobal("fetch", patched);
+    server.handle = (response) => json(response, 200, 1, attachment);
+    for (const options of [undefined, { forward: false, cache: "force-cache" }]) {
+      expect(await files.upload(input, options)).toBe(1);
+      await expectUpload();
+      expect(await (await files.convert(input, options)).blob.text()).toBe("1");
+      await expectUpload();
+      expect(await (await files.download(undefined, options)).blob.text()).toBe("1");
+    }
+    expect(generateCacheKey).toHaveBeenCalledTimes(3);
   });
 });

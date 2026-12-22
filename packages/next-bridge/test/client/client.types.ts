@@ -1,6 +1,6 @@
 // Checked by `pnpm typecheck`. Never executed.
-import { BridgeError, createClient, type ValidationIssue } from "../../src/client";
-import { createServerClient } from "../../src/client/server";
+import { BridgeError, createClient, type FileDownload, type ValidationIssue } from "../../src/client";
+import { createServerClient, type FileDownload as ServerFileDownload } from "../../src/client/server";
 import type { Manifest, Operation } from "../../src/codegen/ir";
 import type { Types } from "./helpers";
 
@@ -44,7 +44,19 @@ interface Api {
     watch: Operation<"stream", "GET", Types<{ params: { id: string }; output: { text: string }; errors: { LOCKED: undefined } }>>;
     ticks: Operation<"stream", "GET", Types<{ output: number }>>;
     ask: Operation<"stream", "POST", Types<{ body: { q: string } }>>;
-    download: Operation<"file", "GET", Types<{ params: { id: string } }>>;
+    download: Operation<"file", "GET", Types<{ params: { id: string }; output: Blob; errors: { LOCKED: undefined } }>>;
+    export: Operation<"file", "POST", Types<{ form: { template: File | Blob }; output: Blob }>>;
+    avatar: Operation<
+      "json",
+      "POST",
+      Types<{ params: { id: string }; form: { avatar: File | Blob; album?: string }; output: Post }>
+    >;
+    gallery: Operation<
+      "json",
+      "POST",
+      Types<{ params: { id: string }; form: { photos?: (File | Blob)[] } }>
+    >;
+    transcribe: Operation<"stream", "POST", Types<{ form: { audio: File }; output: string }>>;
   };
 }
 declare const manifest: Manifest<Api>;
@@ -181,6 +193,43 @@ export async function streams() {
   api.media.ticks.stream(options);
   // @ts-expect-error only on the server client
   api.media.watch.stream("1", { forward: false });
+}
+
+export async function files() {
+  const file = await api.media.download("1", options);
+  assert<Equal<typeof file, FileDownload>>();
+  assert<Equal<FileDownload, { blob: Blob; filename: string | undefined; contentType: string }>>();
+  assert<Equal<ServerFileDownload, FileDownload>>();
+  const result = await api.media.download.safe({ id: "1" });
+  if (result.ok) assert<Equal<typeof result.data, FileDownload>>();
+  else if (result.error.code === "LOCKED") assert<Equal<typeof result.error.data, undefined>>();
+  api.media.download.isError(error, "LOCKED");
+  server.media.download("1", { forward: false });
+  // @ts-expect-error input is required
+  api.media.download();
+  // @ts-expect-error not a GET operation
+  api.media.export.url;
+
+  const blob = new Blob([]);
+  const post = await api.media.avatar({ id: "1", avatar: new File([], "a"), album: "x" }, options);
+  assert<Equal<typeof post, Post>>();
+  api.media.avatar.safe({ id: "1", avatar: blob });
+  api.media.export({ template: blob });
+  api.media.transcribe.stream({ audio: new File([], "a") });
+  api.media.gallery("1");
+  api.media.gallery({ id: "1", photos: [blob] });
+  // @ts-expect-error `avatar` is required
+  api.media.avatar({ id: "1" });
+  // @ts-expect-error `avatar` is required
+  api.media.avatar("1");
+  // @ts-expect-error not a file
+  api.media.avatar({ id: "1", avatar: "x" });
+  // @ts-expect-error unknown field
+  api.media.avatar({ id: "1", avatar: blob, nope: 1 });
+  // @ts-expect-error an array of files
+  api.media.gallery({ id: "1", photos: blob });
+  // @ts-expect-error the schema wants a File
+  api.media.transcribe.stream({ audio: blob });
 }
 
 export async function errors() {

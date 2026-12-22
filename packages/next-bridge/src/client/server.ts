@@ -8,7 +8,7 @@ import type { Client, ServerCallOptions } from "./types";
 
 export { BridgeError } from "./errors";
 export type { BuiltInErrors, ValidationIssue } from "./errors";
-export type { Client, Result, ServerCallOptions, WithMeta } from "./types";
+export type { Client, FileDownload, Result, ServerCallOptions, WithMeta } from "./types";
 
 const FORWARDED_HEADERS = ["cookie", "authorization", "x-request-id", "accept-language"];
 

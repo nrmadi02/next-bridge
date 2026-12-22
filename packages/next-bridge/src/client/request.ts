@@ -1,21 +1,19 @@
 import type { NextOptions, OpMeta, RouteParam } from "../codegen/ir";
 
 /**
- * Splits the input of a call into a URL path with query, and a JSON body.
- * Wrong usage throws a `TypeError`. Missing query or body fields are left to the server, because the
+ * Splits the input of a call into a URL path with query, and a body, which is JSON or a form.
+ * Wrong usage throws a `TypeError`. Missing query, form, or body fields are left to the server, because the
  * manifest does not say which ones are required.
  */
 export function buildRequest(
   config: NextOptions,
   op: OpMeta,
   input: unknown,
-): { path: string; body: string | undefined } {
-  if (op.kind === "file" || op.input === "form") {
-    throw fail(op, "file and form operations are not supported by this version");
-  }
-
+): { path: string; body: string | FormData | undefined } {
   const values = toValues(op, input);
   const path = config.basePath + buildPath(config, op, values);
+
+  if (op.input === "form") return { path, body: buildForm(op, values) };
 
   let body: string | undefined;
   if (op.body && values.get("body") !== undefined) {
@@ -73,23 +71,37 @@ function encodeSegment(op: OpMeta, name: string, value: unknown): string {
 
 function buildQuery(op: OpMeta, values: Map<string, unknown>): string {
   const query = new URLSearchParams();
-  const params = new Set(paramsOf(op).map((param) => param.name));
-  for (const [name, value] of values) {
-    if (value === undefined || params.has(name) || (op.body && name === "body")) continue;
-    for (const item of Array.isArray(value) ? Array.from(value) : [value]) {
-      query.append(name, toText(op, `query parameter "${name}"`, item));
-    }
+  for (const [name, value] of fieldsOf(op, values)) {
+    query.append(name, toText(op, `query parameter "${name}"`, value));
   }
   return query.toString();
 }
 
+function buildForm(op: OpMeta, values: Map<string, unknown>): FormData {
+  const form = new FormData();
+  for (const [name, value] of fieldsOf(op, values)) {
+    if (value instanceof Blob) form.append(name, value);
+    else form.append(name, toText(op, `form field "${name}"`, value, "a file, string"));
+  }
+  return form;
+}
+
+/** The values that belong to neither the path nor the JSON body. An array gives one entry per element. */
+function* fieldsOf(op: OpMeta, values: Map<string, unknown>): Generator<[string, unknown]> {
+  const params = new Set(paramsOf(op).map((param) => param.name));
+  for (const [name, value] of values) {
+    if (value === undefined || params.has(name) || (op.body && name === "body")) continue;
+    for (const item of Array.isArray(value) ? Array.from(value) : [value]) yield [name, item];
+  }
+}
+
 /** Dates become ISO strings, as in JSON. Values without a faithful text form are rejected. */
-function toText(op: OpMeta, what: string, value: unknown): string {
+function toText(op: OpMeta, what: string, value: unknown, allowed = "a string"): string {
   if (isScalar(value) && (typeof value !== "number" || Number.isFinite(value))) {
     return String(value);
   }
   if (value instanceof Date && !Number.isNaN(value.getTime())) return value.toISOString();
-  throw fail(op, `${what} must be a string, finite number, boolean, or date, got ${describe(value)}`);
+  throw fail(op, `${what} must be ${allowed}, finite number, boolean, or date, got ${describe(value)}`);
 }
 
 function isScalar(value: unknown): value is string | number | boolean | bigint {

@@ -25,6 +25,14 @@ export type Result<Data, Error> = { ok: true; data: Data } | { ok: false; error:
 
 export type WithMeta<Data> = { data: Data; status: number; headers: Headers };
 
+/** The result of a file operation. */
+export type FileDownload = {
+  blob: Blob;
+  /** `undefined` if the server gave none. It is not checked, so do not use it as a path. */
+  filename: string | undefined;
+  contentType: string;
+};
+
 /** The nested object of operations. `Options` is the type of the second argument of a call. */
 export type Client<Api, Options> = {
   [K in keyof Api]: Api[K] extends Operation<infer Kind, infer M, infer T>
@@ -32,23 +40,26 @@ export type Client<Api, Options> = {
     : Client<Api[K], Options>;
 };
 
-// Calls of "file" operations are not supported yet.
 type OperationClient<
   Kind extends OperationKind,
   M extends Method,
   T extends HandlerTypes,
   Options,
 > = IsErrorMember<T> &
-  (Kind extends "json" ? JsonMembers<T, Options> : unknown) &
+  (Kind extends "json" ? CallMembers<T, T["output"], Options> & MetaMember<T, Options> : unknown) &
+  (Kind extends "file" ? CallMembers<T, FileDownload, Options> : unknown) &
   (Kind extends "stream" ? StreamMember<T, Options> : M extends "GET" ? UrlMember<T> : unknown);
 
-interface JsonMembers<T extends HandlerTypes, Options> {
+interface CallMembers<T extends HandlerTypes, Output, Options> {
   /** Throws a `BridgeError` if the operation fails. */
-  (...args: [...InputArgs<T>, options?: Options]): Promise<T["output"]>;
+  (...args: [...InputArgs<T>, options?: Options]): Promise<Output>;
   /** Returns a `BridgeError` instead of throwing it. Cancellation and wrong usage still throw. */
   safe(
     ...args: [...InputArgs<T>, options?: Options]
-  ): Promise<Result<T["output"], ErrorsOf<T["errors"]>>>;
+  ): Promise<Result<Output, ErrorsOf<T["errors"]>>>;
+}
+
+interface MetaMember<T extends HandlerTypes, Options> {
   withMeta(...args: [...InputArgs<T>, options?: Options]): Promise<WithMeta<T["output"]>>;
 }
 
@@ -98,7 +109,9 @@ type InputArgs<T extends HandlerTypes> = [keyof Input<T>] extends [never]
     ? [input?: Input<T>]
     : [input: Input<T> | ShortInput<T>];
 
-type Input<T extends HandlerTypes> = Simplify<T["params"] & T["query"] & BodyInput<T["body"]>>;
+type Input<T extends HandlerTypes> = Simplify<
+  T["params"] & T["query"] & T["form"] & BodyInput<T["body"]>
+>;
 
 /** `any` and `unknown` include `undefined`, but do not mean that the body is optional. */
 type BodyInput<Body> = unknown extends Body
@@ -110,7 +123,9 @@ type BodyInput<Body> = unknown extends Body
       : { body: Body };
 
 /** The value of the only path param, if it is not a catch-all and nothing else is required. */
-type ShortInput<T extends HandlerTypes> = {} extends T["query"] & BodyInput<T["body"]>
+type ShortInput<T extends HandlerTypes> = {} extends T["query"] &
+  T["form"] &
+  BodyInput<T["body"]>
   ? [keyof T["params"]] extends [never]
     ? never
     : IsUnion<keyof T["params"]> extends true

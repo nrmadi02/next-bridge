@@ -25,7 +25,10 @@ export function manifestOf(
   };
 }
 
-export type Received = Pick<IncomingMessage, "method" | "url" | "headers"> & { body: string };
+export type Received = Pick<IncomingMessage, "method" | "url" | "headers"> & {
+  body: string;
+  form: () => Promise<FormData>;
+};
 type Handler = (response: ServerResponse, request: Received) => void;
 
 /** A real HTTP server. `handle` is replaced by each test; `requests` lists what arrived. */
@@ -36,10 +39,13 @@ export class TestServer {
 
   async start(): Promise<void> {
     this.#server = createServer(async (request, response) => {
-      let body = "";
-      for await (const chunk of request) body += chunk;
+      const chunks: Buffer[] = [];
+      for await (const chunk of request) chunks.push(chunk);
+      const bytes = Buffer.concat(chunks);
       const { method, url, headers } = request;
-      const received = { method, url, headers, body };
+      const form = () =>
+        new Response(bytes, { headers: { "content-type": headers["content-type"] ?? "" } }).formData();
+      const received = { method, url, headers, body: bytes.toString(), form };
       this.requests.push(received);
       this.handle(response, received);
     });
