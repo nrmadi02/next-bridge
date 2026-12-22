@@ -43,6 +43,10 @@ func (s *routeScanner) request(route *RouteIR, handler *types.Func, t types.Type
 	defer func() { s.inRequest = false }()
 	inputs := s.inputs(fields, false, at, map[string]bool{})
 	s.checkRules(t, at)
+	seen := map[string]bool{}
+	for _, in := range inputs {
+		s.checkDirection(in.v.Type(), in.at, seen)
+	}
 
 	s.checkPath(route, request, inputs, at)
 	names := map[string]string{} // source by name
@@ -126,6 +130,7 @@ func (s *routeScanner) inputs(t *types.Struct, optional bool, at site, seen map[
 			s.checkText(v, field.Type, source, at)
 			found = append(found, input{field, source, at, v})
 		case v.Embedded() && isStruct:
+			s.checkEmbedded(v, at)
 			if id := s.typeID(deref(v.Type())); !seen[id] {
 				seen[id] = true
 				found = append(found, s.inputs(embedded, optional || isPointer(v.Type()), at, seen)...)
@@ -218,10 +223,26 @@ func (s *routeScanner) checkPath(route *RouteIR, request *RequestType, inputs []
 // checkValidateMethod reports a method Validate that the SDK does not call. It calls the method on a
 // request value, so a method of *T is not found.
 func (s *routeScanner) checkValidateMethod(t types.Type, at site) {
-	obj, _, _ := types.LookupFieldOrMethod(t, true, nil, "Validate")
+	obj, index, _ := types.LookupFieldOrMethod(t, true, nil, "Validate")
+	if obj == nil && index != nil {
+		s.report(at, "error", "invalid-validate-method",
+			"More than one embedded struct has a Validate, so none of them is called.",
+			fmt.Sprintf("Declare func (r %s) Validate() error, and call them there.", s.display(t)))
+		return
+	}
 	method, ok := obj.(*types.Func)
 	if !ok {
 		return
+	}
+	embedded := t
+	for _, i := range index[:len(index)-1] {
+		v := deref(embedded).Underlying().(*types.Struct).Field(i)
+		if embedded = types.Unalias(v.Type()); isPointer(embedded) {
+			s.report(s.siteOf(method, at), "error", "invalid-validate-method",
+				fmt.Sprintf("Validate comes from the embedded pointer %s, which is nil if the request has none of its fields.", v.Name()),
+				fmt.Sprintf("Embed %s without a pointer, or declare func (r %s) Validate() error.", v.Name(), s.display(t)))
+			return
+		}
 	}
 	at = s.siteOf(method, at)
 	if signatureOf(method) != "func() error" {

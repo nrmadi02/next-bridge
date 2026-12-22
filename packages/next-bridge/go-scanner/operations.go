@@ -160,6 +160,7 @@ func (s *routeScanner) output(t types.Type, subject string, at site) *TypeRef {
 		return &TypeRef{Kind: "empty"}
 	}
 	s.warnPrecision(subject, t, false, false, at)
+	s.checkDirection(t, at, map[string]bool{})
 	return s.ref(t, nil, at)
 }
 

@@ -400,6 +400,65 @@ func (c *converter) warnPrecision(subject string, t types.Type, quoted, canQuote
 		fmt.Sprintf("%s is %s, which can lose precision as a TypeScript number.", subject, name), hint)
 }
 
+// checkDirection reports types that are only valid in the other direction, in t and everything below
+// it. The IR does not say this, because it has one description of a type for both directions.
+func (c *converter) checkDirection(t types.Type, at site, seen map[string]bool) {
+	t = types.Unalias(t)
+	if pointer, ok := t.(*types.Pointer); ok {
+		c.checkDirection(pointer.Elem(), at, seen)
+		return
+	}
+	if kind := ownKind(t); kind != "" {
+		has, needs, signature := "UnmarshalText", "MarshalText", "func() ([]byte, error)"
+		if c.inRequest {
+			has, needs, signature = "MarshalText", "UnmarshalText", "func([]byte) error"
+		}
+		if kind == "text" && !hasMethod(t, needs, signature) {
+			c.report(at, "error", "unsupported-type",
+				fmt.Sprintf("Type %s has the method %s but not %s, so it is a string in only one direction.", c.display(t), has, needs),
+				fmt.Sprintf("Add the method %s, or use another type here.", needs))
+		}
+		return
+	}
+	if isEmpty(t) {
+		return
+	}
+	if named, ok := t.(*types.Named); ok {
+		id := c.typeID(named)
+		if seen[id] {
+			return
+		}
+		seen[id] = true
+	}
+	if item := elem(t); item != nil {
+		c.checkDirection(item, at, seen)
+		return
+	}
+	fields, ok := t.Underlying().(*types.Struct)
+	if !ok {
+		return
+	}
+	for i := range fields.NumFields() {
+		v := fields.Field(i)
+		if reflect.StructTag(fields.Tag(i)).Get("json") == "-" || !v.Exported() && !v.Embedded() {
+			continue
+		}
+		at := c.siteOf(v, at)
+		c.checkEmbedded(v, at)
+		c.checkDirection(v.Type(), at, seen)
+	}
+}
+
+// checkEmbedded reports an embedded pointer that the SDK cannot set, because Go does not allow
+// reflection to set unexported fields.
+func (c *converter) checkEmbedded(v *types.Var, at site) {
+	if _, isStruct := deref(v.Type()).Underlying().(*types.Struct); c.inRequest && isStruct && v.Embedded() && !v.Exported() && isPointer(v.Type()) {
+		c.report(at, "error", "unsupported-type",
+			fmt.Sprintf("The embedded pointer %s is not exported, so a request cannot fill it in.", v.Name()),
+			"Embed it without a pointer, or export the type.")
+	}
+}
+
 func isPointer(t types.Type) bool {
 	_, ok := types.Unalias(t).(*types.Pointer)
 	return ok
