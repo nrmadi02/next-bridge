@@ -1,4 +1,3 @@
-import { type ChildProcess, spawn } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
 import { mkdir, readFile, readdir, rename, rm, writeFile } from "node:fs/promises";
@@ -8,6 +7,7 @@ import { fileURLToPath } from "node:url";
 import { emit } from "./emit";
 import { checkGoVersion } from "./gomod";
 import type { Diagnostic, NextOptions, ScanResult } from "./ir";
+import { run } from "./run";
 import { findRouteFiles, scanTs } from "./scan-ts";
 import { validate } from "./validate";
 
@@ -195,47 +195,10 @@ function findScannerSource(): string {
   for (let folder = start; ; folder = dirname(folder)) {
     const source = join(folder, "go-scanner");
     if (existsSync(join(source, "go.mod"))) return source;
-    if (folder === dirname(folder)) throw new Error(`next-bridge: the Go scanner was not found above ${start}.`);
-  }
-}
-
-const children = new Set<ChildProcess>();
-
-/** `next dev` can stop at any time, and compiling the scanner takes a while. */
-function stopChildren(): void {
-  for (const child of children) child.kill();
-}
-
-/** Returns stdout. The error for a non-zero exit code contains stderr. */
-function run(
-  command: string,
-  args: string[],
-  { input = "", ...options }: { cwd: string; env?: NodeJS.ProcessEnv; input?: string },
-): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const child = spawn(command, args, options);
-    if (children.size === 0) process.on("exit", stopChildren);
-    children.add(child);
-    const finished = () => {
-      children.delete(child);
-      if (children.size === 0) process.off("exit", stopChildren);
+    if (folder === dirname(folder)) {
+      throw new Error(
+        `next-bridge: the Go scanner was not found above ${start}. If next-bridge was just updated, restart "next dev".`,
+      );
     };
-    const stdout: Buffer[] = [];
-    const stderr: Buffer[] = [];
-    child.stdout.on("data", (chunk) => stdout.push(chunk));
-    child.stderr.on("data", (chunk) => stderr.push(chunk));
-    child.on("error", (error) => {
-      finished();
-      reject(error);
-    });
-    child.on("close", (code, signal) => {
-      finished();
-      if (code === 0) return resolve(Buffer.concat(stdout).toString());
-      const output = Buffer.concat(stderr).toString().trim();
-      reject(new Error(`next-bridge: "${[command, ...args].join(" ")}" failed (${signal ?? `exit code ${code}`}).\n${output}`));
-    });
-    // A process that exits early closes its input. The exit code tells why.
-    child.stdin.on("error", () => {});
-    child.stdin.end(input);
-  });
+  }
 }

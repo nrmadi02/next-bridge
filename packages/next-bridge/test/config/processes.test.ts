@@ -1,8 +1,10 @@
 import { existsSync, readFileSync } from "node:fs";
 import { mkdir, rm, utimes, writeFile } from "node:fs/promises";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
 import { hostname } from "node:os";
 import { join } from "node:path";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, onTestFinished } from "vitest";
 import { Lock } from "../../src/config/lock";
 import { edit, removeTemporaryFolders, temporaryFolder } from "../codegen/helpers";
 import {
@@ -151,7 +153,7 @@ describe("processes", { timeout: 300_000, concurrent: true }, () => {
     await until(() => next.output().includes("loaded"), next.output);
     await rm(join(root, ".next-bridge"), { recursive: true });
     await until(async () => (await generated(root)).includes("post: {"));
-    expect(ownerOf(root)?.pid).toBe(next.child.pid);
+    await until(() => ownerOf(root)?.pid === next.child.pid);
   });
 
   it("does not keep a process alive that only loads the config", async () => {
@@ -199,6 +201,26 @@ describe("next dev", { timeout: 300_000, concurrent: true }, () => {
     await until(() => next.output().includes("Ready in") && isReady(), next.output);
     return next;
   }
+
+  it("stops a download when next build is stopped, and says what it waits for", async () => {
+    const root = await createGoApp();
+    await run("go", ["-C", root, "mod", "edit", "-require=example.com/slow@v1.0.0"]);
+    // Accepts connections, but never answers.
+    const proxy = createServer(() => {});
+    await new Promise<void>((resolve) => proxy.listen(0, "127.0.0.1", resolve));
+    onTestFinished(() => void (proxy.closeAllConnections(), proxy.close()));
+    const env = {
+      GOMODCACHE: await temporaryFolder(),
+      GOPROXY: `http://127.0.0.1:${(proxy.address() as AddressInfo).port}`,
+      GONOSUMDB: "*",
+    };
+    const next = start([join(root, "node_modules/next/dist/bin/next"), "build", root], join(root, ".."), env);
+    await until(() => next.output().includes(`still waiting for "go `), next.output);
+    const pids = await processesOf(next.child.pid!);
+    expect(pids.length).toBeGreaterThan(1);
+    next.child.kill("SIGTERM");
+    await until(() => !pids.some(isRunning));
+  });
 
   it.each(["SIGINT", "SIGTERM"] as const)("leaves no process behind after %s, also during a scan", async (signal) => {
     const root = await createGoApp();

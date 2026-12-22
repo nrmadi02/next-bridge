@@ -1,8 +1,7 @@
-import { execFile } from "node:child_process";
 import { existsSync } from "node:fs";
-import { readFile, readdir, realpath } from "node:fs/promises";
+import { readFile, readdir, realpath, rm, writeFile } from "node:fs/promises";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
-import { promisify } from "node:util";
+import { run as runCommand } from "./run";
 import { findRouteFiles } from "./scan-ts";
 
 /** The Go SDK. It is only published inside the npm package, so Go must never look for it online. */
@@ -36,8 +35,8 @@ export type GoModResult = {
 };
 
 /**
- * For `init`: creates go.mod if there is none, and makes the Go SDK available in it. Changes nothing
- * if that is already done. Returns undefined if Go is not installed.
+ * For `init`: creates go.mod if there is none, and makes the Go SDK available to every route that uses
+ * it. Changes nothing if that is already done, or if it fails. Returns undefined if Go is not installed.
  */
 export async function setUpGoModule(options: GoModOptions): Promise<GoModResult | undefined> {
   const version = await goVersion();
@@ -46,23 +45,46 @@ export async function setUpGoModule(options: GoModOptions): Promise<GoModResult 
 
   const { root, sdk, boundary } = await locate(options);
   // Routes may have a go.mod of their own, for example in app/api.
-  const [route] = (await findRouteFiles(root)).go;
-  const start = route ? dirname(join(root, route)) : root;
-  const existing = findModule(start, boundary);
-  const module = existing ?? root;
-  const file = join(module, "go.mod");
-  if (!existing) {
-    await go(module, ["mod", "init", await moduleName(root)], `could not create ${file}`);
-    // Go writes its own version, and then the app does not compile with an older one that is also supported.
-    await go(module, ["mod", "edit", `-go=1.${MINIMUM_MINOR}.0`], `could not update ${file}`);
+  const folders = (await findRouteFiles(root)).go.map((route) => dirname(join(root, route)));
+  const users: string[] = [];
+  for (const folder of folders) if (await importsSdk(folder)) users.push(folder);
+  // If no route uses the SDK yet, a new one probably goes next to the first one.
+  if (users.length === 0) users.push(folders[0] ?? root);
+
+  const changed: string[] = [];
+  for (const module of new Set(users.map((folder) => findModule(folder, boundary) ?? root))) {
+    const file = join(module, "go.mod");
+    // The app may already build without the SDK, so do not leave it half done.
+    await restoreOnError([file, join(module, "go.sum")], async () => {
+      const exists = existsSync(file);
+      if (!exists) {
+        await go(module, ["mod", "init", await moduleName(root)], `could not create ${file}`);
+        // Go writes its own version, and then the app does not compile with an older one that is also supported.
+        await go(module, ["mod", "edit", `-go=1.${MINIMUM_MINOR}.0`], `could not update ${file}`);
+      }
+      const repaired = await repairNextSdk(module, root);
+      if ((await ensureSdk(module, sdk)) || repaired || !exists) changed.push(file);
+    });
   }
-  const repaired = await repairNextSdk(module, root);
-  const changed = (await ensureSdk(module, sdk)) || repaired;
-  return { changed: !existing || changed ? [file] : [], warnings };
+  return { changed, warnings };
+}
+
+async function restoreOnError(files: string[], action: () => Promise<void>): Promise<void> {
+  const before = await Promise.all(files.map((file) => (existsSync(file) ? readFile(file) : undefined)));
+  try {
+    await action();
+  } catch (error) {
+    for (const [index, file] of files.entries()) {
+      const content = before[index];
+      if (content) await writeFile(file, content);
+      else await rm(file, { force: true });
+    }
+    throw error;
+  }
 }
 
 /**
- * For `next dev` and `next build`: checks the Go version and points go.mod to the installed package,
+ * For `next dev`, `next build` and `next-bridge gen`: checks the Go version and points go.mod to the installed package,
  * whose location changes with pnpm. `download` also fetches the Go modules, because Next does not.
  * Does nothing, and does not need Go, if the app has no route.go.
  */
@@ -221,7 +243,8 @@ async function moduleName(root: string): Promise<string> {
     .replace(/^@[^/]*\//, "")
     .replace(/[^A-Za-z0-9._-]+/g, "-")
     .replace(/^[.-]+|[.-]+$/g, "");
-  return `example.com/${path || "app"}`;
+  // Go does not accept a path that ends with v1, because that looks like a version.
+  return `example.com/${/^v\d+$/.test(path) ? `app-${path}` : path || "app"}`;
 }
 
 // ---------------------------------------------------------------------------
@@ -331,21 +354,23 @@ async function isComplete(module: string): Promise<boolean> {
 }
 
 /**
- * Adds the dependencies of the SDK to go.mod and go.sum. `go get` for the SDK itself would ask the
- * module proxy for it, even with a `replace`. `go mod tidy` fails on folders like [id].
+ * Adds the dependencies of the SDK to go.mod and go.sum, and updates those that are too old for it.
+ * `go get` for the SDK would ask the module proxy for it, even with a `replace`. `go mod tidy` fails
+ * on folders like [id]. `go list` leaves out indirect dependencies, and `go mod download` then too.
  */
 async function getDependencies(module: string): Promise<void> {
   const problem = `could not add the dependencies of the Go SDK to ${join(module, "go.mod")}`;
   const fix = 'Fix the problem above. If a download failed, check the network connection and GOPROXY. Then run "npx next-bridge init".';
-  const list = (format: string, modules: string[]) =>
-    go(module, ["list", "-m", "-mod=mod", "-f", format, ...modules], problem, fix);
+  const list = (format: string, target: string) => go(module, ["list", "-m", "-mod=mod", "-f", format, target], problem, fix);
 
-  const { Require } = await readGoMod(module, (await list("{{.GoMod}}", [SDK])).trim());
-  const paths = (Require ?? []).filter(({ Indirect }) => !Indirect).map(({ Path }) => Path);
-  if (paths.length === 0) return;
-  // The versions that Go selects, so that a newer one in the app is not downgraded.
-  const versions = (await list("{{.Path}}@{{.Version}}", paths)).trim().split(/\r?\n/);
-  await go(module, ["get", ...versions], problem, fix);
+  const { Require } = await readGoMod(module, (await list("{{.GoMod}}", SDK)).trim());
+  const paths = (Require ?? []).filter(({ Indirect }) => !Indirect).map(({ Path }) => `${Path}@`);
+  // The versions that both the app and the SDK accept. Only `all` gives those: for a single module, Go
+  // reports the one in go.mod, and `go get` with a version that is too old for the SDK removes the SDK.
+  const selected = (await list("{{.Path}}@{{.Version}}", "all")).split(/\r?\n/);
+  const versions = selected.filter((module) => paths.some((path) => module.startsWith(path)));
+  if (versions.length > 0) await go(module, ["get", ...versions], problem, fix);
+  if (!requiresSdk(await readGoMod(module)) || !(await isComplete(module))) throw new Error(`next-bridge: ${problem}. ${fix}`);
 }
 
 // ---------------------------------------------------------------------------
@@ -366,7 +391,13 @@ const output = (error: unknown): string =>
 
 /** Uses the same Go as Next, which also ignores workspaces and never switches to another toolchain. */
 async function run(cwd: string, args: string[]): Promise<string> {
+  const timer = setTimeout(() => {
+    console.log(`next-bridge: still waiting for "go ${args.join(" ")}" in ${cwd}. It may be downloading Go modules.`);
+  }, 5_000).unref();
   const env = { ...process.env, GO111MODULE: "on", GOWORK: "off", GOTOOLCHAIN: "local" };
-  const options = { cwd, env, maxBuffer: 64 * 1024 * 1024 };
-  return (await promisify(execFile)(process.env.TURBOPACK_GO || "go", args, options)).stdout;
+  try {
+    return await runCommand(process.env.TURBOPACK_GO || "go", args, { cwd, env });
+  } finally {
+    clearTimeout(timer);
+  }
 }

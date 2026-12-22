@@ -3,6 +3,7 @@ import { createRequire } from "node:module";
 import { join, resolve } from "node:path";
 import { inspect } from "node:util";
 import type { NextConfig, NextConfigComplete } from "next/dist/server/config-shared";
+import { syncGoModule } from "../codegen/gomod";
 import { generate } from "../codegen/index";
 import type { Diagnostic } from "../codegen/ir";
 
@@ -13,7 +14,12 @@ export async function gen(root: string): Promise<boolean> {
       `next-bridge: ${root} has no app or src/app folder. Run this command in the folder with next.config.`,
     );
   }
-  const { basePath, trailingSlash } = (await loadNextConfig(root)).config;
+  const { config, turbopackRoot } = await loadNextConfig(root);
+  const { basePath, trailingSlash } = config;
+  // In CI, this may be the first command after an update of next-bridge.
+  const { changed, warnings } = await syncGoModule({ root, turbopackRoot, download: false });
+  for (const file of changed) console.log(`next-bridge: updated ${file}`);
+  for (const warning of warnings) console.warn(warning);
   return printResult(await generate({ root, basePath, trailingSlash }));
 }
 

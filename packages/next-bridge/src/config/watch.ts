@@ -15,6 +15,8 @@ import { Lock } from "./lock";
  * drives that are shared with a container.
  */
 const INTERVAL = 2_000;
+/** How long to wait after a problem outside the code, such as a failed download, before trying again. */
+const RETRY_AFTER = 10_000;
 /** An editor changes several files, or one file in several steps. */
 const DEBOUNCE = 20;
 
@@ -77,6 +79,10 @@ export class Watcher {
   /** Prints the result of the last round. */
   private outcome: (() => void) | undefined;
   private failed = false;
+  /** When to try again, although no file changed. */
+  private retryAt = Infinity;
+  /** Whether the generated files exist, unless someone deleted them. */
+  private written = false;
   private started = false;
   private running: Promise<void> | undefined;
   private outdated = false;
@@ -105,6 +111,7 @@ export class Watcher {
       try {
         await this.check();
       } catch (error) {
+        this.retryAt = Date.now() + RETRY_AFTER;
         this.outcome = () => this.fail(error);
       }
     }
@@ -139,8 +146,10 @@ export class Watcher {
     for (const file of removed) this.inputs.delete(file);
     this.watch(files.go);
     // Without any route, the first round still has to generate the empty client.
-    if (changed.length === 0 && removed.length === 0 && this.started) return;
+    const deleted = this.written && !existsSync(join(root, ".next-bridge/generated/types.d.ts"));
+    if (changed.length === 0 && removed.length === 0 && this.started && !deleted && Date.now() < this.retryAt) return;
     this.started = true;
+    this.retryAt = Infinity;
 
     // Before the scan, so that a change during the scan is found in the next round.
     for (const file of changed) {
@@ -159,6 +168,7 @@ export class Watcher {
       }
       const { diagnostics } = await generate({ root, basePath, trailingSlash, scans: this.scans });
       const failed = diagnostics.some(({ severity }) => severity === "error");
+      this.written ||= !failed;
       this.outcome = () => this.print(diagnostics.map(formatDiagnostic), failed);
     } finally {
       for (const file of scanned) {

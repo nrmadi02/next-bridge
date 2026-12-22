@@ -157,6 +157,8 @@ describe("gen", { timeout: 120_000 }, () => {
 
   it("compiles the scanner once, and succeeds with warnings", async () => {
     const root = await copyApp();
+    await mkdir(join(root, "node_modules"));
+    await symlink(packageRoot, join(root, "node_modules/next-bridge"));
     await edit(root, "internal/blog/blog.go", "Total int ", "Total int64 ");
     const cache = join(root, ".next-bridge/cache");
     const first = await cli(root);

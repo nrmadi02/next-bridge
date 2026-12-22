@@ -241,6 +241,25 @@ func GET(w http.ResponseWriter, r *http.Request) { bridge.Handle(latest)(w, r) }
     await expectSameAsFullScan(root);
   });
 
+  it("generates again if only the generated code is deleted", async () => {
+    const root = await createTsApp();
+    await watchApp(root);
+    await rm(join(root, ".next-bridge/generated"), { recursive: true });
+    await until(async () => (await generated(root)).includes("list: Operation"));
+  });
+
+  it("tries again after a problem that is not in the files", async () => {
+    const root = await createGoApp();
+    const go = join(root, "missing-go");
+    vi.stubEnv("TURBOPACK_GO", go);
+    onTestFinished(() => void vi.unstubAllEnvs());
+    await watchApp(root);
+    expect(messages.join("\n")).toContain("needs Go");
+    vi.unstubAllEnvs();
+    await until(async () => (await generated(root)) !== "");
+    expect(messages.filter((message) => message.includes("needs Go"))).toHaveLength(1);
+  });
+
   it("notices a change of go.mod", async () => {
     const root = await createGoApp();
     await watchApp(root);

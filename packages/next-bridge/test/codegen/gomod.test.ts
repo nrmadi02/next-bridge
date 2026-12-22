@@ -185,6 +185,50 @@ replace example.com/local v1.2.3 => ./local
     await compile(root);
   });
 
+  it("updates a dependency that is too old for the SDK", async () => {
+    const root = await createApp();
+    const { stdout } = await run("go", ["-C", join(packageRoot, "go"), "list", "-m", "-f", "{{.Version}}", VALIDATOR]);
+    const old = join(await temporaryFolder(), "validator");
+    await write(join(old, "go.mod"), `module ${VALIDATOR}\n\ngo 1.21\n`);
+    await write(join(old, "validator.go"), "package validator\n");
+    await write(
+      join(root, "go.mod"),
+      `module example.com/a\n\ngo 1.24.0\n\nrequire ${VALIDATOR} v10.22.0\n\nreplace ${VALIDATOR} v10.22.0 => ${old}\n`,
+    );
+    await setUpGoModule({ root });
+    expect(await goMod(root)).toContain(`${SDK} v0.0.0`);
+    expect(await goMod(root)).toContain(`${VALIDATOR} ${stdout.trim()}`);
+    await compile(root);
+    await expectUntouched(root, () => setUpGoModule({ root }));
+
+    // An update of next-bridge can need a newer one too.
+    await run("go", ["-C", root, "mod", "edit", `-require=${VALIDATOR}@v10.22.0`]);
+    await syncGoModule({ root, download: true });
+    expect(await goMod(root)).toContain(`${SDK} v0.0.0`);
+    expect(await goMod(root)).toContain(`${VALIDATOR} ${stdout.trim()}`);
+  });
+
+  it("sets up every module whose routes use the SDK, and only those", async () => {
+    const root = await createApp();
+    const other = join(root, "app/api/other");
+    await write(join(other, "go.mod"), "module example.com/other\n\ngo 1.26.0\n");
+    await write(join(other, "route.go"), sdkRoute);
+    const plain = join(root, "app/api/a");
+    await write(join(plain, "go.mod"), "module example.com/plain\n\ngo 1.26.0\n");
+    await write(join(plain, "route.go"), plainRoute);
+    const result = await setUpGoModule({ root });
+    expect(result!.changed.sort()).toEqual([join(other, "go.mod"), join(root, "go.mod")].sort());
+    expect(await goMod(plain)).toBe("module example.com/plain\n\ngo 1.26.0\n");
+    expect((await syncGoModule({ root, download: true })).changed).toEqual([]);
+  });
+
+  it("creates a go.mod for a package that is named like a version", async () => {
+    const root = await createApp();
+    await write(join(root, "package.json"), `{ "name": "v1" }`);
+    await setUpGoModule({ root });
+    expect(await goMod(root)).toContain("module example.com/app-v1\n");
+  });
+
   it("uses the go.mod of a monorepo, and none from outside of it", async () => {
     const outside = await temporaryFolder();
     await write(join(outside, "go.mod"), "module example.com/outside\n\ngo 1.26.0\n");
@@ -215,6 +259,13 @@ replace example.com/local v1.2.3 => ./local
     await expect(setUpGoModule({ root })).rejects.toThrow(
       new RegExp(`dependencies of the Go SDK to ${join(root, "go.mod")}[^]*GOPROXY=off[^]*npx next-bridge init`),
     );
+    // Nothing is left half done.
+    expect(existsSync(join(root, "go.mod"))).toBe(false);
+    await write(join(root, "go.mod"), "module example.com/a\n\ngo 1.26.0\n");
+    await expect(setUpGoModule({ root })).rejects.toThrow();
+    expect(await goMod(root)).toBe("module example.com/a\n\ngo 1.26.0\n");
+    expect(existsSync(join(root, "go.sum"))).toBe(false);
+
     vi.stubEnv("GOPROXY", working);
     await setUpGoModule({ root });
     await compile(root);
