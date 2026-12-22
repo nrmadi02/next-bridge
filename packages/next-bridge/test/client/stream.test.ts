@@ -294,11 +294,19 @@ describe("cancellation", () => {
 
     const during = new AbortController();
     const closed = hold(data(1));
-    setTimeout(() => during.abort(), 50);
-    const result = await collect(watch({ signal: during.signal }));
-    expect(result.chunks).toEqual([1]);
-    expect(result.error).toBe(during.signal.reason);
-    expect(result.error.name).toBe("AbortError");
+    const chunks: unknown[] = [];
+    const error = await rejection(
+      (async () => {
+        for await (const chunk of watch({ signal: during.signal })) {
+          chunks.push(chunk);
+          // Later, so the client is waiting for the next chunk.
+          setTimeout(() => during.abort(), 20);
+        }
+      })(),
+    );
+    expect(chunks).toEqual([1]);
+    expect(error).toBe(during.signal.reason);
+    expect(error).toHaveProperty("name", "AbortError");
     await closed;
   });
 
