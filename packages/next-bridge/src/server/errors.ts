@@ -127,7 +127,11 @@ export function errorResponse(thrown: unknown, registered: readonly ErrorDefinit
   const error = fromNextAccessError(thrown) ?? thrown;
   let detail: string;
   if (error instanceof DomainError) {
-    if ([...builtIn, ...registered].some(({ code, status }) => code === error.code && status === error.status)) {
+    // Built-in errors are compared by identity. An unregistered error may have the same code, but other data.
+    if (
+      builtIn.includes(error.definition) ||
+      registered.some(({ code, status }) => code === error.code && status === error.status)
+    ) {
       try {
         // JSON.stringify leaves out `data` if it is undefined.
         return send(error.status, { code: error.code, message: error.message, data: error.data });

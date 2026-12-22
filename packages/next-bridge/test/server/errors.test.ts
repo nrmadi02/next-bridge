@@ -2,6 +2,7 @@ import { forbidden, notFound, redirect, unauthorized } from "next/navigation";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { errorResponse } from "../../src/server/errors";
 import {
+  type ErrorDefinition,
   defineError,
   defineHandler,
   ErrBadRequest,
@@ -25,7 +26,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-function throwing(error: unknown, errors: readonly (typeof ErrStock | typeof ErrLocked)[] = []) {
+function throwing(error: unknown, errors: readonly ErrorDefinition[] = []) {
   return call(
     defineHandler({
       errors,
@@ -175,4 +176,10 @@ test("errors that stop a prerender are passed on to Next.js", async () => {
 test("an ordinary digest, which Next.js adds to any error, is not control flow", async () => {
   const response = await throwing(Object.assign(new Error("boom"), { digest: "1234567890" }));
   expect(response.status).toBe(500);
+});
+
+test("an unregistered error with a built-in code does not pass as the built-in error", async () => {
+  const own = defineError<{ secret: string }>()("NOT_FOUND", 404);
+  expect((await throwing(own.new({ secret: "x" }, "mine"))).status).toBe(500);
+  expect((await throwing(own.new({ secret: "x" }, "mine"), [own])).status).toBe(404);
 });

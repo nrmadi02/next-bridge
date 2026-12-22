@@ -38,6 +38,10 @@ export function defineHandler<
   const { params, query, body, handler } = options as HandlerOptions<P, Q, B, A, E, R>;
   const { arrays = [], errors = [], maxBodySize = DEFAULT_MAX_BODY_SIZE, trustedOrigins = [] } = options;
   trustedOrigins.forEach(assertOrigin);
+  // NaN, for example from a missing environment variable, would turn the limit off.
+  if (!Number.isFinite(maxBodySize) || maxBodySize <= 0) {
+    throw new RangeError(`maxBodySize must be a positive number of bytes, not ${maxBodySize}`);
+  }
 
   return async (request: NextRequest, context: { params: Promise<any> }) => {
     try {

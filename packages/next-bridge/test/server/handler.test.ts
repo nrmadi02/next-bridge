@@ -559,3 +559,7 @@ describe("response", () => {
     }
   });
 });
+
+test.each([Number.NaN, 0, -1, Number.POSITIVE_INFINITY])("maxBodySize %d is rejected when the module loads", (maxBodySize) => {
+  expect(() => defineHandler({ maxBodySize, handler: async function save() {} })).toThrow(/maxBodySize/);
+});
