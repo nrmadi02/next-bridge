@@ -37,6 +37,7 @@ interface Api {
   docs: { show: Operation<"json", "GET", Types<{ params: { slug?: string[] } }>> };
   loose: {
     any: Operation<"json", "POST", Types<{ body: any }>>;
+    unknownBody: Operation<"json", "POST", Types<{ body: unknown }>>;
     unknown: Operation<"json", "GET", Types<{ params: { id: unknown } }>>;
   };
   media: {
@@ -102,6 +103,9 @@ export async function input() {
   api.post.getById({ id: "1", body: {} });
   // @ts-expect-error body can be anything, but must be present
   api.loose.any({});
+api.loose.unknownBody({ body: null });
+// @ts-expect-error `Body any` in Go is required too
+api.loose.unknownBody();
 
   // Optional input
   api.post.list();

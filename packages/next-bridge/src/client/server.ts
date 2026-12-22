@@ -67,8 +67,14 @@ export function createServerClient<Api>(
 
 /** Never uses the `Host` header: a forged one would send the user's cookies to another server. */
 function resolveBaseUrl(option: string | undefined): string {
-  const value =
-    option || process.env.NEXT_BRIDGE_URL || `http://127.0.0.1:${process.env.PORT || "3000"}`;
+  let value = option || process.env.NEXT_BRIDGE_URL;
+  if (!value) {
+    // The app is not running during a build. Another server may be, such as `next dev`, and its data
+    // would end up in the static pages. `fetch` refuses port 1 without connecting, but only after Next
+    // had the chance to make the page dynamic.
+    const port = process.env.NEXT_PHASE === "phase-production-build" ? "1" : process.env.PORT || "3000";
+    value = `http://127.0.0.1:${port}`;
+  }
   const url = URL.canParse(value) ? new URL(value) : undefined;
   if (!url || !/^https?:$/.test(url.protocol)) {
     throw new TypeError(`next-bridge: the base URL must be an http(s) URL, got "${value}"`);
@@ -91,16 +97,21 @@ async function currentCookies(header: string | null): Promise<string | null> {
   }
 
   const current = new Map<string, string>();
+  const deleted = new Set<string>();
   // Cookies that were changed also have their attributes. A deleted cookie is one that has expired.
   for (const cookie of (await cookies()).getAll() as { name: string; value: string; expires?: Date; maxAge?: number }[]) {
     const isDeleted = cookie.maxAge === 0 || (cookie.expires && cookie.expires.getTime() <= Date.now());
-    if (!isDeleted) current.set(cookie.name, cookie.value);
+    if (isDeleted) deleted.add(cookie.name);
+    else current.set(cookie.name, cookie.value);
   }
 
   const changed = [...current].filter(([name, value]) => received.get(name) !== value);
   return (
     [
-      ...pairs.filter((pair) => received.get(nameOf(pair)) === current.get(nameOf(pair))),
+      ...pairs.filter((pair) => {
+        const name = nameOf(pair);
+        return !deleted.has(name) && received.get(name) === current.get(name);
+      }),
       ...changed.map(([name, value]) => `${name}=${encodeURIComponent(value)}`),
     ].join("; ") || null
   );

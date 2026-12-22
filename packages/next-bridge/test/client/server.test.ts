@@ -284,6 +284,9 @@ describe("cookies that changed since the request", () => {
       expect(await forwarded("session=alice; theme=dark", now)).toBe("theme=dark");
     }
     expect(await forwarded("session=alice", [])).toBeUndefined();
+    // Next does not list a value that it cannot decode, but it does list the deletion.
+    const gone = [{ name: "session", value: "", expires: new Date(0) }];
+    expect(await forwarded("session=100%; theme=dark", [...gone, { name: "theme", value: "dark" }])).toBe("theme=dark");
   });
 
   it("does not touch the encoding of unchanged cookies", async () => {
@@ -307,11 +310,20 @@ describe("next build", () => {
     vi.stubEnv("NEXT_PHASE", "phase-production-build");
     const closed = new TestServer();
     await closed.start();
-    vi.stubEnv("PORT", String(closed.port));
+    const unused = `http://127.0.0.1:${closed.port}`;
     closed.stop();
-    const result = await api.post.getById.safe("1", { forward: false });
-    expect(result).toMatchObject({ ok: false, error: { code: "NETWORK_ERROR" } });
-    expect(result.error.message).toMatch(/not running during `next build`/);
+    // Whatever listens on PORT now, such as `next dev`, is not the app that is being built.
+    for (const url of [undefined, unused]) {
+      vi.stubEnv("NEXT_BRIDGE_URL", url);
+      const result = await api.post.getById.safe("1", { forward: false });
+      expect(result).toMatchObject({ ok: false, error: { code: "NETWORK_ERROR" } });
+      expect(result.error.message).toMatch(/not running during `next build`/);
+    }
+    expect(server.requests).toHaveLength(0);
+
+    vi.stubEnv("NEXT_BRIDGE_URL", `http://127.0.0.1:${server.port}`);
+    await api.post.getById("1", { forward: false });
+    expect(server.requests).toHaveLength(1);
   });
 
   it("passes on the errors Next uses to stop a prerender", async () => {

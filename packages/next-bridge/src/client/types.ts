@@ -91,7 +91,8 @@ type InputArgs<T extends HandlerTypes> = [keyof Input<T>] extends [never]
 
 type Input<T extends HandlerTypes> = Simplify<T["params"] & T["query"] & BodyInput<T["body"]>>;
 
-type BodyInput<Body> = 0 extends 1 & Body
+/** `any` and `unknown` include `undefined`, but do not mean that the body is optional. */
+type BodyInput<Body> = unknown extends Body
   ? { body: Body }
   : [Body] extends [undefined]
     ? {}
