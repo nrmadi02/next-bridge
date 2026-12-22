@@ -1,6 +1,6 @@
 {
   "name": "next-go-bridge",
-  "version": "0.0.0",
+  "version": "0.1.0-alpha.0",
   "description": "Call Next.js Route Handlers written in Go or TypeScript as typed functions.",
   "license": "MIT",
   "author": "nrmadi02",
@@ -8,6 +8,21 @@
     "type": "git",
     "url": "git+https://github.com/nrmadi02/next-bridge.git",
     "directory": "packages/next-bridge"
+  },
+  "homepage": "https://github.com/nrmadi02/next-bridge#readme",
+  "bugs": "https://github.com/nrmadi02/next-bridge/issues",
+  "keywords": [
+    "nextjs",
+    "go",
+    "golang",
+    "typescript",
+    "route-handlers",
+    "rpc",
+    "sse",
+    "streaming"
+  ],
+  "publishConfig": {
+    "tag": "alpha"
   },
   "type": "module",
   "sideEffects": false,
@@ -46,6 +61,7 @@
   ],
   "scripts": {
     "build": "tsdown",
+    "prepack": "pnpm run build && node ../../scripts/package-readme.mjs",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
     "test:go": "pnpm run \"/^test:go:/\"",

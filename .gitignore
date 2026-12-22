@@ -13,3 +13,6 @@ playwright-report/
 /CLAUDE.md
 /docs/*
 !/docs/guide/
+
+# Written from the README in the root when the package is packed.
+/packages/next-bridge/README.md
