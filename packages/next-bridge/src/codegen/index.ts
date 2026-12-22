@@ -2,9 +2,10 @@ import { spawn } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
 import { mkdir, readFile, readdir, rename, rm, writeFile } from "node:fs/promises";
-import { dirname, join, resolve } from "node:path";
+import { delimiter, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { emit } from "./emit";
+import { checkGoVersion } from "./gomod";
 import type { Diagnostic, NextOptions, ScanResult } from "./ir";
 import { findRouteFiles, scanTs } from "./scan-ts";
 import { validate } from "./validate";
@@ -67,22 +68,25 @@ async function writeIfChanged(file: string, content: string): Promise<void> {
 
 async function scanGo(root: string, files: string[]): Promise<ScanResult> {
   if (files.length === 0) return { version: 1, routes: [], types: {}, diagnostics: [], watch: [] };
-  const scanner = await buildScanner(join(root, ".next-bridge/cache"), files[0]!);
-  return JSON.parse(await run(scanner, [], { cwd: root, input: JSON.stringify({ root, files }) }));
+  const { scanner, goRoot } = await buildScanner(join(root, ".next-bridge/cache"), files[0]!);
+  // The scanner runs "go list", which must be the same Go that Next compiles the routes with.
+  const env = { ...process.env, GOTOOLCHAIN: "local", PATH: [join(goRoot, "bin"), process.env.PATH].join(delimiter) };
+  return JSON.parse(await run(scanner, [], { cwd: root, env, input: JSON.stringify({ root, files }) }));
 }
 
 /**
  * Compiles the scanner, unless `cache` has a binary made from the same source by the same Go version.
  * `route` is only named in the error for a missing Go installation.
  */
-async function buildScanner(cache: string, route: string): Promise<string> {
+async function buildScanner(cache: string, route: string): Promise<{ scanner: string; goRoot: string }> {
   const source = findScannerSource();
   // The settings of the app are not meant for the scanner. The package may also be inside a Go
   // workspace or a Git repository that the go command would otherwise take into account.
-  const env = { ...process.env, GOWORK: "off", CGO_ENABLED: "0" };
+  // Like Next, use TURBOPACK_GO if it is set and never switch to another toolchain.
+  const env = { ...process.env, GOWORK: "off", CGO_ENABLED: "0", GOTOOLCHAIN: "local" };
   const go = async (args: string[], extra: NodeJS.ProcessEnv = {}) => {
     try {
-      return await run("go", args, { cwd: source, env: { ...env, ...extra } });
+      return await run(process.env.TURBOPACK_GO || "go", args, { cwd: source, env: { ...env, ...extra } });
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
       throw new Error(
@@ -95,7 +99,9 @@ async function buildScanner(cache: string, route: string): Promise<string> {
 
   // GOOS and GOARCH may be set for a deployment, but the scanner runs on this machine.
   const target = await go(["env", "GOVERSION", "GOHOSTOS", "GOHOSTARCH"]);
-  const [, GOOS, GOARCH] = target.trim().split(/\r?\n/);
+  const [version, GOOS, GOARCH] = target.trim().split(/\r?\n/);
+  checkGoVersion(version!);
+  const goRoot = (await go(["env", "GOROOT"])).trim();
   const hash = createHash("sha256").update(target);
   const names = (await readdir(source, { recursive: true }))
     .filter((name) => /\.go$|^go\.(mod|sum)$/.test(name) && !/_test\.go$|^testdata\b/.test(name))
@@ -106,7 +112,7 @@ async function buildScanner(cache: string, route: string): Promise<string> {
   }
 
   const binary = join(cache, `go-scanner-${hash.digest("hex").slice(0, 16)}`);
-  if (existsSync(binary)) return binary;
+  if (existsSync(binary)) return { scanner: binary, goRoot };
 
   await mkdir(cache, { recursive: true });
   const temporary = join(cache, `${randomUUID()}.tmp`);
@@ -120,7 +126,7 @@ async function buildScanner(cache: string, route: string): Promise<string> {
     const file = join(cache, name);
     if (/^go-scanner-[0-9a-f]{16}$/.test(name) && file !== binary) await rm(file, { force: true });
   }
-  return binary;
+  return { scanner: binary, goRoot };
 }
 
 /** The package root is two folders up from both src/codegen and dist/codegen, but not from a shared chunk. */

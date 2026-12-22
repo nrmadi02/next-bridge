@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs";
 import { chmod, cp, mkdir, readFile, readdir, rm, stat, symlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { afterAll, afterEach, expect, it, vi } from "vitest";
@@ -34,6 +35,22 @@ it("compiles the scanner once for each version of Go", async () => {
   const other = await cacheOf(root);
   expect(other).toHaveLength(1);
   expect(other).not.toEqual([binary]);
+});
+
+it("uses the same Go as Next", async () => {
+  const root = await copyApp();
+  const { TURBOPACK_GO, PATH } = process.env;
+  const real = TURBOPACK_GO || (PATH ?? "").split(":").map((folder) => join(folder, "go")).find((file) => existsSync(file))!;
+  await wrapGo("echo 'the go in PATH was used' >&2; exit 1");
+  vi.stubEnv("TURBOPACK_GO", real);
+  vi.stubEnv("GOTOOLCHAIN", "go1.0.0-missing");
+  expect((await generate({ root })).diagnostics.filter(({ severity }) => severity === "error")).toEqual([]);
+});
+
+it("says that Go is too old", async () => {
+  const root = await copyApp();
+  await wrapGo("echo go1.25.5; exit");
+  await expect(generate({ root })).rejects.toThrow("next-bridge: Go 1.25.5 is too old.");
 });
 
 it("compiles the scanner again when its source changes", async () => {
