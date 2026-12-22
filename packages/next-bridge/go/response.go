@@ -30,7 +30,8 @@ func (m *ResponseMeta) Status(code int) {
 	m.status = code
 }
 
-// Header returns the headers to send. Content-Type and Content-Length are always overwritten.
+// Header returns the headers to send. Content-Type and Content-Length are always overwritten. In a
+// [Stream], so are Cache-Control and X-Accel-Buffering.
 func (m *ResponseMeta) Header() http.Header { return m.header }
 
 // SetCookie adds a Set-Cookie header. An empty Path means "/". Without a path, browsers would only
@@ -72,20 +73,26 @@ func newReply[Res any](res *Res, meta *ResponseMeta) (*reply, error) {
 
 func (p *reply) write(w http.ResponseWriter) {
 	header := w.Header()
-	for name, values := range p.header {
-		if name == "Set-Cookie" {
-			values = append(header[name], values...)
-		}
-		header[name] = values
-	}
-	header.Del("Content-Type")
-	header.Del("Content-Length")
+	mergeHeader(header, p.header)
 	if p.body != nil {
 		header.Set("Content-Type", "application/json")
 		header.Set("Content-Length", strconv.Itoa(len(p.body)))
 	}
 	w.WriteHeader(p.status)
 	_, _ = w.Write(p.body) // fails only if the client is gone
+}
+
+// mergeHeader overwrites the headers in dst, but keeps its cookies. The headers that describe the
+// body are left to the caller.
+func mergeHeader(dst, src http.Header) {
+	for name, values := range src {
+		if name == "Set-Cookie" {
+			values = append(dst[name], values...)
+		}
+		dst[name] = values
+	}
+	dst.Del("Content-Type")
+	dst.Del("Content-Length")
 }
 
 // maxDepth is also the limit of encoding/json for decoding.
