@@ -2,9 +2,12 @@ import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 
 const here = dirname(fileURLToPath(import.meta.url));
+
+// These tests run the type checker, which is slow while other tests use the CPU.
+vi.setConfig({ testTimeout: 60_000 });
 
 /** Type-checks `roots`. `virtual` adds files or replaces the content of existing ones. */
 function check(roots: string[], virtual: Record<string, string> = {}): string[] {

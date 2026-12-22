@@ -27,6 +27,11 @@ jobs:
         with:
           node-version: 22
           cache: pnpm
+      # The codegen tests compile and run the Go scanner.
+      - uses: actions/setup-go@v7
+        with:
+          go-version: 1.26.x
+          cache-dependency-path: packages/next-bridge/*/go.sum
       - run: pnpm install --frozen-lockfile
       - run: pnpm build
       - run: pnpm typecheck
