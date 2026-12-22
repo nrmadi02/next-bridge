@@ -1,0 +1,71 @@
+import { Agent, request as httpRequest } from "node:http";
+
+export type Request = {
+  method?: string;
+  /** Sent as it is, without the normalization of `fetch`. */
+  path: string;
+  /** Any header, also those that `fetch` does not allow, such as Host. */
+  headers?: Record<string, string>;
+  body?: string | Buffer;
+  /** Sends the body without a Content-Length. */
+  chunked?: boolean;
+  /** In milliseconds. */
+  timeout?: number;
+};
+
+export type Response = {
+  status: number;
+  headers: Record<string, string | undefined>;
+  cookies: Cookie[];
+  text: string;
+};
+
+/** Attribute names are lowercase, and so is the value of SameSite. */
+export type Cookie = { name: string; value: string } & Record<string, string | true>;
+
+/** Without an agent, every request has its own connection, so no case can affect another one. */
+export function send(base: string, request: Request, agent: Agent | false = false): Promise<Response> {
+  const { hostname, port } = new URL(base);
+  const { method = "GET", path, body, chunked, timeout = 30_000 } = request;
+  const headers: Record<string, string | number> = { ...request.headers };
+  if (body !== undefined && !chunked) headers["content-length"] = Buffer.byteLength(body);
+
+  return new Promise((resolve, reject) => {
+    const outgoing = httpRequest({ hostname, port, method, path, headers, agent }, (incoming) => {
+      const chunks: Buffer[] = [];
+      incoming.on("data", (chunk) => chunks.push(chunk));
+      incoming.on("error", reject);
+      incoming.on("end", () => {
+        const { "set-cookie": cookies = [], ...rest } = incoming.headers;
+        resolve({
+          status: incoming.statusCode as number,
+          headers: rest as Record<string, string | undefined>,
+          cookies: cookies.map(parseCookie),
+          text: Buffer.concat(chunks).toString(),
+        });
+      });
+    });
+    outgoing.on("error", reject);
+    // The socket can still fail after the response, when it no longer belongs to the request.
+    outgoing.on("socket", (socket) => socket.on("error", () => {}));
+    outgoing.setTimeout(timeout, () => outgoing.destroy(new Error(`No response within ${timeout} ms`)));
+    if (chunked && body !== undefined) outgoing.write(body);
+    outgoing.end(chunked ? undefined : body);
+  });
+}
+
+function parseCookie(header: string): Cookie {
+  const [first = "", ...attributes] = header.split("; ");
+  const split = (part: string): [string, string | true] => {
+    const at = part.indexOf("=");
+    return at < 0 ? [part, true] : [part.slice(0, at), part.slice(at + 1)];
+  };
+  const [name, value] = split(first);
+  const cookie: Cookie = { name, value: String(value) };
+  for (const attribute of attributes) {
+    const [key, value] = split(attribute);
+    const lower = key.toLowerCase();
+    cookie[lower] = lower === "samesite" ? String(value).toLowerCase() : value;
+  }
+  return cookie;
+}

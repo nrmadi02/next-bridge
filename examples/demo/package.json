@@ -2,6 +2,14 @@
   "name": "demo",
   "private": true,
   "type": "module",
+  "scripts": {
+    "gen": "node scripts/gen.mjs",
+    "dev": "pnpm gen && go mod download && next dev",
+    "build": "pnpm gen && go mod download && next build",
+    "start": "next start",
+    "typecheck": "pnpm gen && tsc --noEmit",
+    "test": "node scripts/test.mjs"
+  },
   "dependencies": {
     "next": "16.5.3",
     "next-bridge": "workspace:*",

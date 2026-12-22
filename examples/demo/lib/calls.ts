@@ -1,0 +1,74 @@
+import type { Result } from "next-bridge/client";
+import type { api } from "./api.client";
+
+export const runtimes = ["go", "ts"] as const;
+export type Runtime = (typeof runtimes)[number];
+
+/**
+ * The operations of one runtime. `runCalls` is written against the Go types and is also called with
+ * the TypeScript operations and with the server client, so `tsc` checks that they can be swapped.
+ */
+export type Operations = typeof api.go;
+
+export type Outcome = { call: string; result: unknown };
+
+const SEEDED = "11111111-1111-4111-8111-111111111111";
+const LOCKED = "44444444-4444-4444-8444-444444444444";
+const UNKNOWN = "99999999-9999-4999-8999-999999999999";
+
+/** Calls every kind of operation. The outcomes have no IDs or times, so they are always the same. */
+export async function runCalls(api: Operations): Promise<Outcome[]> {
+  const outcomes: Outcome[] = [];
+  const add = (call: string, result: unknown) => outcomes.push({ call, result });
+
+  const page = await api.posts.list({ status: "published", tags: ["shared"], limit: 1 });
+  add("list", { titles: page.items.map((post) => post.title), total: page.total });
+
+  const seeded = await api.posts.getById(SEEDED);
+  add("getById with the short form", { title: seeded.title, note: seeded.note, tags: seeded.tags });
+
+  const created = await api.posts.create.withMeta({
+    body: { title: "Created by a call", status: "draft", tags: ["call"] },
+  });
+  const { id, version, note } = created.data;
+  add("create.withMeta", { status: created.status, sameId: created.headers.get("x-post-id") === id, version, note });
+
+  const updated = await api.posts.update({ id, body: { title: "Changed ✓", note: "a note", version } });
+  add("update", { title: updated.title, note: updated.note, version: updated.version, edited: !!updated.editedAt });
+
+  const conflict = await api.posts.update.safe({ id, body: { title: "Too late", version } });
+  // The type of `data` follows from the code.
+  const current = !conflict.ok && conflict.error.code === "VERSION_CONFLICT" ? conflict.error.data.current : undefined;
+  add("update with an old version", { ...summary(conflict), current });
+
+  add("update of a locked post", summary(await api.posts.update.safe({ id: LOCKED, body: { title: "Nope", version: 7 } })));
+  add("remove", { data: (await api.posts.remove(id)) ?? "nothing" });
+  add("remove again", summary(await api.posts.remove.safe({ id })));
+
+  try {
+    await api.posts.getById(UNKNOWN);
+    add("isError", "no error");
+  } catch (error) {
+    add("isError", api.posts.getById.isError(error, "NOT_FOUND"));
+  }
+
+  const invalid = await api.posts.create.safe({ body: { title: "x", status: "draft", tags: ["ok", ""] } });
+  add("create with invalid input", summary(invalid));
+
+  add("catch-all", await api.files.read({ path: ["a/b", "c d", "é%"] }));
+  add("empty optional catch-all", await api.docs.show());
+  add("error with data", summary(await api.lab.errors.fail.safe("domain-with-data")));
+  add("error without data", summary(await api.lab.errors.fail.safe("domain-without-data")));
+  add("query", await api.lab.query.search({ q: "a&b=c +", page: 2, strict: false, tags: [], labels: ["x", "y"] }));
+  return outcomes;
+}
+
+function summary(result: Result<unknown, { code: string; status: number | undefined; data: unknown }>): object {
+  if (result.ok) return { data: result.data };
+  const { code, status, data } = result.error;
+  // The text of an issue may differ between the runtimes, its path may not.
+  if (code === "VALIDATION_ERROR") {
+    return { code, status, paths: (data as { issues: { path: string }[] }).issues.map(({ path }) => path) };
+  }
+  return { code, status, data };
+}

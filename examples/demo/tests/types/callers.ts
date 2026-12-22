@@ -1,0 +1,44 @@
+// Checked by `tsc` only.
+import { api as browser } from "../../lib/api.client";
+import { api as server } from "../../lib/api.server";
+import type { Operations } from "../../lib/calls";
+
+type Equal<A, B> = (<T>() => T extends A ? 1 : 2) extends <T>() => T extends B ? 1 : 2 ? true : false;
+const assert = <T extends true>(_value?: T) => {};
+
+// Every operation in Go has a twin in TypeScript with a compatible type, for both clients.
+export const swapped: Operations[] = [browser.go, browser.ts, server.go, server.ts];
+export const swappedBack: (typeof browser.ts)[] = [browser.go, browser.ts, server.go, server.ts];
+
+type Input<T extends (...args: any) => unknown> = NonNullable<Parameters<T>[0]>;
+type Output<T extends (...args: any) => unknown> = Awaited<ReturnType<T>>;
+
+// `z.coerce.number<number>()`: the caller passes a number, although the handler gets a string.
+assert<Equal<Input<typeof browser.ts.posts.list>["limit"], number | undefined>>();
+assert<Equal<Input<typeof browser.go.posts.list>["limit"], number | undefined>>();
+assert<Equal<Input<typeof browser.ts.lab.query.search>["strict"], boolean | undefined>>();
+assert<Equal<Input<typeof browser.ts.posts.list>["tags"], string[] | undefined>>();
+// A Date in the result of a handler is a string for the caller.
+assert<Equal<Output<typeof browser.ts.posts.getById>["createdAt"], string>>();
+assert<Equal<Output<typeof browser.go.posts.getById>["createdAt"], string>>();
+assert<Equal<Output<typeof browser.ts.posts.getById>["editedAt"], string | undefined>>();
+assert<Equal<Output<typeof browser.go.posts.getById>["editedAt"], string | undefined>>();
+assert<Equal<Output<typeof browser.ts.posts.remove>, undefined>>();
+assert<Equal<Output<typeof browser.go.posts.remove>, undefined>>();
+
+export function mistakes(error: unknown) {
+  for (const api of [browser.go, browser.ts]) {
+    // @ts-expect-error a number, not a string
+    api.posts.list({ limit: "1" });
+    // @ts-expect-error `tags` is required
+    api.posts.create({ body: { title: "abc", status: "draft" } });
+    // @ts-expect-error not a status
+    api.posts.create({ body: { title: "abc", status: "deleted", tags: [] } });
+    // @ts-expect-error a catch-all is an array
+    api.files.read({ path: "a" });
+    // @ts-expect-error an error of another operation
+    api.posts.getById.isError(error, "VERSION_CONFLICT");
+  }
+  if (browser.go.posts.update.isError(error, "VERSION_CONFLICT")) assert<Equal<typeof error.data, { current: number }>>();
+  if (browser.ts.posts.update.isError(error, "VERSION_CONFLICT")) assert<Equal<typeof error.data, { current: number }>>();
+}

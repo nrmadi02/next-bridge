@@ -1,0 +1,4 @@
+import { createClient } from "next-bridge/client";
+import { manifest } from "../.next-bridge/generated/manifest.client";
+
+export const api = createClient(manifest);
