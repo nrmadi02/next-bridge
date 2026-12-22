@@ -1,0 +1,115 @@
+import type { HandlerTypes, Method, Operation, OperationKind } from "../codegen/ir";
+import type { BridgeError, BuiltInErrors } from "./errors";
+
+export type CallOptions = {
+  signal?: AbortSignal;
+  headers?: HeadersInit;
+};
+
+/**
+ * Caching requires `forward: false`. Otherwise a response made with one user's cookies could end up
+ * in a cache that is shared with other users.
+ */
+export type ServerCallOptions = CallOptions &
+  (
+    | { forward?: true; cache?: "no-store"; next?: undefined }
+    | {
+        /** Do not read the incoming request, so the page can stay static. `Set-Cookie` is ignored. */
+        forward: false;
+        cache?: "no-store" | "force-cache";
+        next?: { revalidate?: number | false; tags?: string[] };
+      }
+  );
+
+export type Result<Data, Error> = { ok: true; data: Data } | { ok: false; error: Error };
+
+export type WithMeta<Data> = { data: Data; status: number; headers: Headers };
+
+/** The nested object of operations. `Options` is the type of the second argument of a call. */
+export type Client<Api, Options> = {
+  [K in keyof Api]: Api[K] extends Operation<infer Kind, infer M, infer T>
+    ? OperationClient<Kind, M, T, Options>
+    : Client<Api[K], Options>;
+};
+
+// Calls of "stream" and "file" operations are not supported yet.
+type OperationClient<
+  Kind extends OperationKind,
+  M extends Method,
+  T extends HandlerTypes,
+  Options,
+> = IsErrorMember<T> &
+  (Kind extends "json" ? JsonMembers<T, Options> : unknown) &
+  (Kind extends "stream" ? unknown : M extends "GET" ? UrlMember<T> : unknown);
+
+interface JsonMembers<T extends HandlerTypes, Options> {
+  /** Throws a `BridgeError` if the operation fails. */
+  (...args: [...InputArgs<T>, options?: Options]): Promise<T["output"]>;
+  /** Returns a `BridgeError` instead of throwing it. Cancellation and wrong usage still throw. */
+  safe(
+    ...args: [...InputArgs<T>, options?: Options]
+  ): Promise<Result<T["output"], ErrorsOf<T["errors"]>>>;
+  withMeta(...args: [...InputArgs<T>, options?: Options]): Promise<WithMeta<T["output"]>>;
+}
+
+interface IsErrorMember<T extends HandlerTypes> {
+  isError<Code extends ErrorCode<T["errors"]>>(
+    error: unknown,
+    code: Code,
+  ): error is ErrorsOf<T["errors"], Code>;
+}
+
+interface UrlMember<T extends HandlerTypes> {
+  /** Relative URL, including `basePath` and the query. */
+  url(...args: InputArgs<T>): string;
+}
+
+// ---------------------------------------------------------------------------
+// Errors
+// ---------------------------------------------------------------------------
+
+type ErrorCode<E> = (keyof E & string) | keyof BuiltInErrors;
+
+/** A union with one member per code, so comparing `code` narrows `data`. */
+type ErrorsOf<E, Code extends ErrorCode<E> = ErrorCode<E>> = Code extends unknown
+  ? BridgeError<
+      Code,
+      | (Code extends keyof E ? E[Code] : never)
+      | (Code extends keyof BuiltInErrors ? BuiltInErrors[Code] : never)
+    >
+  : never;
+
+// ---------------------------------------------------------------------------
+// Input
+// ---------------------------------------------------------------------------
+
+type InputArgs<T extends HandlerTypes> = [keyof Input<T>] extends [never]
+  ? [input?: undefined]
+  : {} extends Input<T>
+    ? [input?: Input<T>]
+    : [input: Input<T> | ShortInput<T>];
+
+type Input<T extends HandlerTypes> = Simplify<T["params"] & T["query"] & BodyInput<T["body"]>>;
+
+type BodyInput<Body> = 0 extends 1 & Body
+  ? { body: Body }
+  : [Body] extends [undefined]
+    ? {}
+    : undefined extends Body
+      ? { body?: Body }
+      : { body: Body };
+
+/** The value of the only path param, if it is not a catch-all and nothing else is required. */
+type ShortInput<T extends HandlerTypes> = {} extends T["query"] & BodyInput<T["body"]>
+  ? [keyof T["params"]] extends [never]
+    ? never
+    : IsUnion<keyof T["params"]> extends true
+      ? never
+      : ShortValue<T["params"][keyof T["params"]]>
+  : never;
+
+type Scalar = string | number | boolean | bigint;
+type ShortValue<Value> = unknown extends Value ? Scalar : Extract<Value, Scalar>;
+
+type IsUnion<T, U = T> = T extends unknown ? ([U] extends [T] ? false : true) : never;
+type Simplify<T> = { [K in keyof T]: T[K] } & {};

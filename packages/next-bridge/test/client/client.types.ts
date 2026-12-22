@@ -1,0 +1,209 @@
+// Checked by `pnpm typecheck`. Never executed.
+import { BridgeError, createClient, type ValidationIssue } from "../../src/client";
+import { createServerClient } from "../../src/client/server";
+import type { Manifest, Operation } from "../../src/codegen/ir";
+import type { Types } from "./helpers";
+
+type Equal<A, B> = (<T>() => T extends A ? 1 : 2) extends <T>() => T extends B ? 1 : 2 ? true : false;
+const assert = <T extends true>(_value?: T) => {};
+
+type Post = { id: string; title: string };
+interface Api {
+  health: { ping: Operation<"json", "GET", Types<{ output: "ok" }>> };
+  post: {
+    getById: Operation<
+      "json",
+      "GET",
+      Types<{
+        params: { id: string };
+        output: Post;
+        errors: { LOCKED: undefined; NO_STOCK: { available: number } };
+      }>
+    >;
+    preview: Operation<"json", "GET", Types<{ params: { id: number }; query: { draft?: boolean } }>>;
+    search: Operation<"json", "GET", Types<{ params: { id: string }; query: { q: string } }>>;
+    list: Operation<"json", "GET", Types<{ query: { page?: number; tags?: string[] } }>>;
+    update: Operation<"json", "PATCH", Types<{ params: { id: string }; body: { title: string } }>>;
+    touch: Operation<
+      "json",
+      "POST",
+      Types<{ params: { id: string }; body: { note: string } | undefined; output: undefined }>
+    >;
+    comments: {
+      one: Operation<"json", "GET", Types<{ params: { id: string; commentId: string } }>>;
+    };
+  };
+  files: { read: Operation<"json", "GET", Types<{ params: { path: string[] } }>> };
+  docs: { show: Operation<"json", "GET", Types<{ params: { slug?: string[] } }>> };
+  loose: {
+    any: Operation<"json", "POST", Types<{ body: any }>>;
+    unknown: Operation<"json", "GET", Types<{ params: { id: unknown } }>>;
+  };
+  media: {
+    watch: Operation<"stream", "GET", Types<{ params: { id: string }; errors: { LOCKED: undefined } }>>;
+    download: Operation<"file", "GET", Types<{ params: { id: string } }>>;
+  };
+}
+declare const manifest: Manifest<Api>;
+const api = createClient(manifest);
+const server = createServerClient(manifest, { baseUrl: "http://127.0.0.1" });
+declare const error: unknown;
+const options = { signal: new AbortController().signal, headers: { a: "b" } };
+
+export async function input() {
+  // Results
+  const post = await api.post.getById("1");
+  assert<Equal<typeof post, Post>>();
+  const meta = await api.post.getById.withMeta("1");
+  assert<Equal<typeof meta, { data: Post; status: number; headers: Headers }>>();
+  const touched = await api.post.touch("1");
+  assert<Equal<typeof touched, undefined>>();
+
+  // Short form
+  api.post.getById({ id: "1" }, options);
+  api.post.preview(1);
+  api.post.preview({ id: 1, draft: true });
+  api.post.touch("1", options);
+  api.post.touch({ id: "1", body: { note: "x" } });
+  api.loose.unknown("1");
+  // @ts-expect-error wrong type of param
+  api.post.getById(1);
+  // @ts-expect-error `q` is required
+  api.post.search("1");
+  // @ts-expect-error `body` is required
+  api.post.update("1");
+  // @ts-expect-error two params
+  api.post.comments.one("1");
+  // @ts-expect-error catch-all
+  api.files.read("a");
+  // @ts-expect-error catch-all
+  api.files.read(["a"]);
+  // @ts-expect-error optional catch-all
+  api.docs.show("a");
+  // @ts-expect-error not a scalar
+  api.loose.unknown(null);
+
+  // Required input
+  api.post.update({ id: "1", body: { title: "x" } });
+  api.loose.any({ body: 1 });
+  // @ts-expect-error input is required
+  api.post.getById();
+  // @ts-expect-error input is required
+  api.post.getById(undefined);
+  // @ts-expect-error `id` is required
+  api.post.getById({});
+  // @ts-expect-error unknown key
+  api.post.getById({ id: "1", nope: 1 });
+  // @ts-expect-error `body` is required
+  api.post.update({ id: "1" });
+  // @ts-expect-error wrong type in the body
+  api.post.update({ id: "1", body: { title: 1 } });
+  // @ts-expect-error the operation has no body
+  api.post.getById({ id: "1", body: {} });
+  // @ts-expect-error body can be anything, but must be present
+  api.loose.any({});
+
+  // Optional input
+  api.post.list();
+  api.post.list(undefined, options);
+  api.post.list({ tags: ["a"] });
+  api.docs.show();
+  api.docs.show({});
+  api.docs.show({ slug: ["a"] });
+  // @ts-expect-error wrong type
+  api.post.list({ page: "1" });
+  // @ts-expect-error not an object
+  api.post.list("1");
+  // @ts-expect-error the name of the param is "slug"
+  api.docs.show({ path: ["a"] });
+
+  // No input
+  api.health.ping();
+  api.health.ping(undefined, options);
+  // @ts-expect-error no input
+  api.health.ping({});
+  // @ts-expect-error no input
+  api.health.ping("1");
+  // @ts-expect-error options are the second argument
+  api.health.ping(options);
+}
+
+export function members() {
+  assert<Equal<ReturnType<typeof api.post.getById.url>, string>>();
+  api.post.getById.url("1");
+  api.media.download.url("1");
+  // @ts-expect-error url() takes no options
+  api.post.getById.url("1", options);
+  // @ts-expect-error not a GET operation
+  api.post.update.url;
+  // @ts-expect-error unknown operation
+  api.post.nope;
+  // @ts-expect-error unknown namespace
+  api.nope;
+
+  api.media.watch.isError(error, "LOCKED");
+  // @ts-expect-error a stream is not a promise
+  api.media.watch("1");
+  // @ts-expect-error not on a stream
+  api.media.watch.safe;
+  // @ts-expect-error not on a stream
+  api.media.watch.url;
+  // @ts-expect-error not on a file
+  api.media.download.withMeta;
+}
+
+export async function errors() {
+  if (api.post.getById.isError(error, "NO_STOCK")) {
+    assert<Equal<typeof error.data, { available: number }>>();
+    assert<Equal<typeof error.code, "NO_STOCK">>();
+    assert<Equal<typeof error.status, number | undefined>>();
+  }
+  if (api.health.ping.isError(error, "VALIDATION_ERROR")) {
+    assert<Equal<typeof error.data, { issues: ValidationIssue[] }>>();
+  }
+  if (api.health.ping.isError(error, "INVALID_RESPONSE")) {
+    assert<Equal<typeof error.data, { body: string }>>();
+  }
+  api.health.ping.isError(error, "NETWORK_ERROR");
+  api.health.ping.isError(error, "FORBIDDEN");
+  // @ts-expect-error an error of another operation
+  api.health.ping.isError(error, "NO_STOCK");
+  // @ts-expect-error unknown code
+  api.post.getById.isError(error, "NOPE");
+
+  const result = await api.post.getById.safe("1");
+  if (result.ok) {
+    assert<Equal<typeof result.data, Post>>();
+  } else {
+    const base: BridgeError = result.error;
+    void base;
+    if (result.error.code === "NO_STOCK") {
+      assert<Equal<typeof result.error.data, { available: number }>>();
+    } else if (result.error.code === "LOCKED") {
+      assert<Equal<typeof result.error.data, undefined>>();
+    } else if (result.error.code === "VALIDATION_ERROR") {
+      result.error.data.issues[0]?.path;
+    }
+    if (api.post.getById.isError(result.error, "NO_STOCK")) result.error.data.available;
+    // @ts-expect-error unknown code
+    result.error.code === "NOPE";
+  }
+}
+
+export function serverOptions() {
+  server.post.getById("1", { ...options, forward: true, cache: "no-store" });
+  server.post.getById("1", { forward: false });
+  server.post.getById("1", { forward: false, cache: "force-cache" });
+  server.post.getById("1", { forward: false, next: { revalidate: 60, tags: ["a"] } });
+  server.health.ping.safe(undefined, { forward: false, next: { revalidate: false } });
+  // @ts-expect-error needs forward: false
+  server.post.getById("1", { cache: "force-cache" });
+  // @ts-expect-error needs forward: false
+  server.post.getById("1", { forward: true, cache: "force-cache" });
+  // @ts-expect-error needs forward: false
+  server.post.getById("1", { next: { revalidate: 60 } });
+  // @ts-expect-error only on the server client
+  api.post.getById("1", { forward: false });
+  // @ts-expect-error only on the server client
+  api.post.getById("1", { cache: "force-cache" });
+}

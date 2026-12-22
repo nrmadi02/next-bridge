@@ -1,3 +1,168 @@
 import "server-only";
+import { cookies, headers } from "next/headers";
+import { unstable_rethrow } from "next/navigation";
+import type { Manifest, OpMeta } from "../codegen/ir";
+import { buildClient } from "./client";
+import { fail } from "./request";
+import type { Client, ServerCallOptions } from "./types";
 
-export {};
+export { BridgeError } from "./errors";
+export type { BuiltInErrors, ValidationIssue } from "./errors";
+export type { Client, Result, ServerCallOptions, WithMeta } from "./types";
+
+const FORWARDED_HEADERS = ["cookie", "authorization", "x-request-id", "accept-language"];
+
+export type ServerClientOptions = {
+  /** Defaults to `NEXT_BRIDGE_URL`, then to `http://127.0.0.1:$PORT`. */
+  baseUrl?: string;
+};
+
+/** Client for Server Components, Server Actions, and Route Handlers. */
+export function createServerClient<Api>(
+  manifest: Manifest<Api>,
+  { baseUrl }: ServerClientOptions = {},
+): Client<Api, ServerCallOptions> {
+  return buildClient(manifest, async (op, options: ServerCallOptions | undefined) => {
+    const { forward = true, cache, next, signal } = options ?? {};
+    if (forward && (next || (cache && cache !== "no-store"))) {
+      throw fail(op, '"cache" and "next" need `forward: false`, so user data is never shared');
+    }
+    const base = resolveBaseUrl(baseUrl);
+
+    const requestHeaders = new Headers(options?.headers);
+    if (forward) {
+      const incoming = await headers();
+      for (const name of FORWARDED_HEADERS) {
+        const value = incoming.get(name);
+        if (value !== null && !requestHeaders.has(name)) requestHeaders.set(name, value);
+      }
+    }
+
+    // Next ignores both `no-store` and `next.revalidate` if they conflict, so send only one.
+    const cacheMode = cache ?? (next ? undefined : "no-store");
+    const init: RequestInit = { redirect: "manual", ...(cacheMode && { cache: cacheMode }) };
+
+    return {
+      resolve: (path) => base + path,
+      headers: requestHeaders,
+      init,
+      transport: (_op, request) => {
+        // React shares identical GET requests within a render unless `init` has a signal. A signal
+        // inside the Request is not seen, and aborting one call would then abort the others.
+        const extra = { ...(next && { next }), ...(signal && { signal }) };
+        return request.method === "GET"
+          ? fetch(request.url, { ...init, headers: request.headers, ...extra })
+          : fetch(request, extra);
+      },
+      onResponse: (response) => applySetCookie(op, response, forward),
+      rethrow: unstable_rethrow,
+      networkHint:
+        process.env.NEXT_PHASE === "phase-production-build"
+          ? "The app's own server is not running during `next build`. Render this page at request " +
+            "time, or set NEXT_BRIDGE_URL to a server that is running"
+          : undefined,
+    };
+  });
+}
+
+/** Never uses the `Host` header: a forged one would send the user's cookies to another server. */
+function resolveBaseUrl(option: string | undefined): string {
+  const value =
+    option || process.env.NEXT_BRIDGE_URL || `http://127.0.0.1:${process.env.PORT || "3000"}`;
+  const url = URL.canParse(value) ? new URL(value) : undefined;
+  if (!url || !/^https?:$/.test(url.protocol)) {
+    throw new TypeError(`next-bridge: the base URL must be an http(s) URL, got "${value}"`);
+  }
+  return url.origin + url.pathname.replace(/\/+$/, "");
+}
+
+async function applySetCookie(op: OpMeta, response: Response, forward: boolean): Promise<void> {
+  const received = response.headers.getSetCookie().map(parseSetCookie).filter((cookie) => cookie.name);
+  if (received.length === 0) return;
+
+  let reason = "because of `forward: false`";
+  if (forward) {
+    const store = await cookies();
+    try {
+      for (const { name, value, attributes } of received) store.set(name, value, attributes);
+      return;
+    } catch {
+      reason =
+        "because cookies cannot be changed while a Server Component renders. " +
+        "Call it from a Server Action or a Route Handler";
+    }
+  }
+  if (process.env.NODE_ENV !== "production") {
+    const names = received.map((cookie) => cookie.name).join(", ");
+    console.warn(`next-bridge: ${op.id} set cookies (${names}) that were ignored, ${reason}.`);
+  }
+}
+
+type CookieAttributes = {
+  path?: string;
+  domain?: string;
+  expires?: Date;
+  maxAge?: number;
+  httpOnly?: boolean;
+  secure?: boolean;
+  partitioned?: boolean;
+  sameSite?: "lax" | "strict" | "none";
+  priority?: "low" | "medium" | "high";
+};
+
+function parseSetCookie(header: string) {
+  const [pair = "", ...parts] = header.split(";");
+  // Browsers read a pair without "=" as a value without a name.
+  const [name, raw] = pair.includes("=") ? splitPair(pair) : ["", pair];
+  const attributes: CookieAttributes = {};
+  for (const part of parts) {
+    const [key, value] = splitPair(part);
+    const lower = value.toLowerCase();
+    switch (key.toLowerCase()) {
+      case "path":
+        if (value.startsWith("/")) attributes.path = value;
+        break;
+      case "domain":
+        if (value) attributes.domain = value;
+        break;
+      case "expires": {
+        const date = new Date(value);
+        if (!Number.isNaN(date.getTime())) attributes.expires = date;
+        break;
+      }
+      case "max-age":
+        if (/^-?\d+$/.test(value)) attributes.maxAge = Number(value);
+        break;
+      case "httponly":
+        attributes.httpOnly = true;
+        break;
+      case "secure":
+        attributes.secure = true;
+        break;
+      case "partitioned":
+        attributes.partitioned = true;
+        break;
+      case "samesite":
+        if (lower === "lax" || lower === "strict" || lower === "none") attributes.sameSite = lower;
+        break;
+      case "priority":
+        if (lower === "low" || lower === "medium" || lower === "high") attributes.priority = lower;
+        break;
+    }
+  }
+  return { name, value: decode(raw), attributes };
+}
+
+function splitPair(pair: string): [string, string] {
+  const at = pair.indexOf("=");
+  return at < 0 ? [pair.trim(), ""] : [pair.slice(0, at).trim(), pair.slice(at + 1).trim()];
+}
+
+/** `cookies().set` encodes the value, so an already encoded one must be decoded first. */
+function decode(value: string): string {
+  try {
+    return decodeURIComponent(value);
+  } catch {
+    return value;
+  }
+}
