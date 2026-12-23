@@ -9,6 +9,8 @@ export default defineConfig({
     },
   },
   test: {
+    // The messages name the package manager that started the process, and that must not depend on who runs the tests.
+    env: { npm_config_user_agent: "npm/10.9.9 node/v22.12.0" },
     include: ["src/**/*.test.ts", "test/**/*.test.ts"],
     exclude: ["**/node_modules/**", "test/fixtures/**"],
   },

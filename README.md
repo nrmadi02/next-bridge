@@ -37,6 +37,7 @@ The types come from your handlers. Both languages follow the same contract, so y
 | Next.js | 16.5 or later, before 17, with the App Router and Turbopack |
 | Node.js | 22.12 or later |
 | Go | 1.26 or later, only for routes in Go |
+| Package manager | npm, pnpm, Yarn, or Bun. Yarn 2 and later need [one setting](docs/guide/quick-start.md#1-install) |
 | Operating system | macOS or Linux. Windows is not tested |
 
 ## Quick start
@@ -47,6 +48,8 @@ Run this in your Next.js app:
 npm install next-go-bridge@beta
 npx next-go-bridge init
 ```
+
+The guide has [the commands for pnpm, Yarn, and Bun](docs/guide/quick-start.md#1-install).
 
 `init` sets up your config files, and creates `lib/api.client.ts` and `lib/api.server.ts`. You can run it again at any time. If your app has a `src` folder, put `src/` in front of the paths below.
 
@@ -96,7 +99,7 @@ export const GET = defineHandler({
 });
 ```
 
-Start `npm run dev`, which keeps the types up to date while you edit. Then call the route, here in a Client Component:
+Start the app with its `dev` script, such as `npm run dev`. While it runs, it keeps the types up to date. Then call the route, here in a Client Component:
 
 <!-- source: shared/app/post-button.tsx -->
 ```tsx
@@ -200,7 +203,7 @@ pnpm build
 | `pnpm test:go` | Runs `go vet` and the Go tests |
 | `pnpm --filter demo test` | Runs the same tests against the Go and TypeScript routes of the demo app |
 | `pnpm test:docs` | Checks the code blocks and links of the docs, and runs [their examples](examples/docs) |
-| `pnpm test:fresh-app` | Installs the package in a new Next.js app and uses it |
+| `pnpm test:fresh-app` | Installs the package in a new Next.js app and uses it, with npm, pnpm, Yarn, and Bun |
 | `pnpm vuln:go` | Checks the Go modules for known vulnerabilities |
 
 | Folder | Contents |

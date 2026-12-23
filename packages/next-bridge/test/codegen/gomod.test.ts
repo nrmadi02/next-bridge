@@ -284,6 +284,10 @@ replace example.com/local v1.2.3 => ./local
   it("says when the package is not installed or outside turbopack.root", async () => {
     const root = await temporaryFolder();
     await expect(setUpGoModule({ root })).rejects.toThrow(`not installed in ${root}`);
+    await write(join(root, ".pnp.cjs"), "");
+    await mkdir(join(root, "packages/web"), { recursive: true });
+    await expect(setUpGoModule({ root: join(root, "packages/web") })).rejects.toThrow(`Add "nodeLinker: node-modules" to ${join(root, ".yarnrc.yml")}`);
+    await rm(join(root, ".pnp.cjs"));
 
     await install(root, "next-go-bridge@1");
     const app = join(root, "app-folder");
@@ -421,8 +425,11 @@ describe("syncGoModule", { timeout: 60_000 }, () => {
     await expect(syncGoModule({ root, download: false })).rejects.toThrow(
       `${route} imports the Go SDK, but there is no go.mod for it. Run "npx next-go-bridge init"`,
     );
+    vi.stubEnv("npm_config_user_agent", "bun/1.4.0 npm/? node/v26.3.0 darwin arm64");
     await write(join(root, "go.mod"), "module example.com/a\n\ngo 1.26.0\n");
-    await expect(syncGoModule({ root, download: false })).rejects.toThrow(`${join(root, "go.mod")} does not require it`);
+    await expect(syncGoModule({ root, download: false })).rejects.toThrow(
+      `${join(root, "go.mod")} does not require it. Run "bunx next-go-bridge init"`,
+    );
   });
 
   it("names the go.mod that does not parse", async () => {

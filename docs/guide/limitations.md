@@ -99,6 +99,7 @@ Read this page before you use next-bridge in a real project. next-bridge is in b
 
 ## Setup and build
 
+- Yarn 2 and later need `nodeLinker: node-modules` in `.yarnrc.yml`. With their default, Plug'n'Play, and with the `pnpm` linker of Yarn, Turbopack in Next.js 16.5.3 cannot build an app, with or without next-bridge. Next.js [does not plan](https://nextjs.org/docs/app/api-reference/turbopack) to support Plug'n'Play there.
 - `go mod tidy` fails in an app with a folder such as `[id]`, because that is not a valid Go import path. Use `go get`. `go vet ./...` and `go list ./...` fail too.
 - With Cache Components, which `create-next-app` 16.5.3 turns on, a call in a Server Component must be inside [`<Suspense>`](calling-routes.md#suspense).
 - In a new clone, run `npx next typegen` before `npx tsc --noEmit`. It also generates the types of next-bridge. `npx next-go-bridge gen` alone does not create the types of Next.js, such as `LayoutProps`.

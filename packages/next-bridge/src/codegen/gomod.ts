@@ -1,6 +1,7 @@
 import { existsSync } from "node:fs";
 import { readFile, readdir, realpath, rm, writeFile } from "node:fs/promises";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
+import { initCommand, notInstalled } from "./package-manager";
 import { run as runCommand } from "./run";
 import { findRouteFiles } from "./scan-ts";
 
@@ -115,7 +116,7 @@ export async function syncGoModule({
         ? "there is no go.mod for it"
         : !requiresSdk(await readGoMod(module)) && `${join(module, "go.mod")} does not require it`;
       if (problem) {
-        throw new Error(`next-bridge: ${route} imports the Go SDK, but ${problem}. Run "npx next-go-bridge init" to fix this.`);
+        throw new Error(`next-bridge: ${route} imports the Go SDK, but ${problem}. Run "${initCommand()}" to fix this.`);
       }
     }
     if (module) modules.add(module);
@@ -185,7 +186,7 @@ async function locate({ root, turbopackRoot }: GoModOptions) {
   // Not the location of this file: npx can run a copy that is not installed in the app.
   const installed = findInstalled(root, "next-go-bridge/go");
   if (!installed) {
-    throw new Error(`next-bridge: the next-go-bridge package is not installed in ${root}. Install it, then try again.`);
+    throw notInstalled(root, ancestors(root));
   }
   const sdk = await realpath(installed);
 
@@ -360,7 +361,7 @@ async function isComplete(module: string): Promise<boolean> {
  */
 async function getDependencies(module: string): Promise<void> {
   const problem = `could not add the dependencies of the Go SDK to ${join(module, "go.mod")}`;
-  const fix = 'Fix the problem above. If a download failed, check the network connection and GOPROXY. Then run "npx next-go-bridge init".';
+  const fix = `Fix the problem above. If a download failed, check the network connection and GOPROXY. Then run "${initCommand()}".`;
   const list = (format: string, target: string) => go(module, ["list", "-m", "-mod=mod", "-f", format, target], problem, fix);
 
   const { Require } = await readGoMod(module, (await list("{{.GoMod}}", SDK)).trim());

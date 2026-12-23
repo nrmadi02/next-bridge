@@ -13,10 +13,11 @@ npm ci
 npm run build
 ```
 
+- With another package manager, also install exactly what is in the lockfile: `pnpm install --frozen-lockfile`, `bun install --frozen-lockfile`, `yarn install --immutable`, or `yarn install --frozen-lockfile` with Yarn 1.
 - **Build on the system that you deploy to.** The Go program only runs on the system and the processor type of the build machine. A build from a Mac does not run on a Linux server.
-- Next.js does not download Go modules. `withNextBridge` runs `go mod download` in each `next build`, so you do not have to. Run it yourself, after `npm ci`, only to keep the modules in a cache.
+- Next.js does not download Go modules. `withNextBridge` runs `go mod download` in each `next build`, so you do not have to. Run it yourself only to keep the modules in a cache.
 - The first build also compiles the small program that reads your routes, and downloads its modules. For a build without a network, run this earlier: `go -C node_modules/next-go-bridge/go-scanner mod download`.
-- `npm ci` must come before every `go` command. The Go SDK is in `node_modules`, and `go.mod` points to it.
+- Install the packages before you run any `go` command. The Go SDK is in `node_modules`, and `go.mod` points to it.
 - Next.js compiles without cgo. Choose Go modules that work without it.
 - If your CI checks the types without a build, run `npx next typegen` before `npx tsc --noEmit`.
 
@@ -99,6 +100,7 @@ node_modules
 .env*
 ```
 
+- With another package manager, install it in the image first, unless the image has it. Then replace `package-lock.json` with its lockfile, and the two `npm` commands. With Yarn 2 or later, copy `.yarnrc.yml` too, and with pnpm `pnpm-workspace.yaml`, if your app has it.
 - Build the image for the processor type of the server, for example with `docker build --platform linux/amd64`.
 - Without a `public` folder, remove its line.
 - Pass secrets when you start the container, and not in the image.
@@ -147,4 +149,4 @@ This covers your code, its modules, and the standard library, exactly as you dep
 - To fix a problem in the standard library, build with a newer Go.
 - To fix a problem in a module, run `go get module@version`, and build again.
 
-govulncheck does not know the npm packages of your app. Use `npm audit` for those.
+govulncheck does not know the npm packages of your app. Use the audit command of your package manager for those, such as `npm audit`.

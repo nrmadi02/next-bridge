@@ -14,7 +14,18 @@ npm install next-go-bridge@beta
 npx next-go-bridge init
 ```
 
-With pnpm, use `pnpm add next-go-bridge@beta` and `pnpm exec next-go-bridge init`.
+Or with another package manager:
+
+| | Install | Set up |
+|---|---|---|
+| pnpm | `pnpm add next-go-bridge@beta` | `pnpm exec next-go-bridge init` |
+| Yarn | `yarn add next-go-bridge@beta` | `yarn next-go-bridge init` |
+| Bun | `bun add next-go-bridge@beta` | `bunx next-go-bridge init` |
+
+This guide uses npm. In its other commands, replace `npx` in the same way, and `npm run` with `pnpm run`, `yarn run`, or `bun run`.
+
+> [!IMPORTANT]
+> Yarn 2 and later need the line `nodeLinker: node-modules` in `.yarnrc.yml`. After you add it, run `yarn install`. Next.js with Turbopack does not work with [their default, Plug'n'Play](limitations.md#setup-and-build).
 
 `init` changes these files, and prints what it did. You can run it again at any time.
 

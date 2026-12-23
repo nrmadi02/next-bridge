@@ -72,6 +72,9 @@ jobs:
         include:
           - { os: ubuntu-latest, package-manager: npm, go: "1.27.x" }
           - { os: ubuntu-latest, package-manager: pnpm, go: "1.27.x" }
+          - { os: ubuntu-latest, package-manager: yarn, go: "1.27.x" }
+          - { os: ubuntu-latest, package-manager: yarn4, go: "1.27.x" }
+          - { os: ubuntu-latest, package-manager: bun, go: "1.27.x" }
     steps:
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v6

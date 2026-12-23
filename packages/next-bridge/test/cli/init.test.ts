@@ -167,9 +167,10 @@ export const api = createServerClient(manifest, {
       "src/lib/api.client.js": "// mine\n",
     });
     await rm(join(root, "app"), { recursive: true });
-    const first = await init(root, { PATH: await pathWith("git") });
+    const first = await init(root, { PATH: await pathWith("git"), npm_config_user_agent: "bun/1.4.0 npm/? node/v26.3.0 darwin arm64" });
     expect(first.code, first.output).toBe(0);
     expect(first.output).toContain("Go is not installed");
+    expect(first.output).toContain('run "bunx next-go-bridge init" again');
     expect((await readdir(root)).sort()).toEqual([".gitignore", ".next-bridge", "next.config.js", "node_modules", "package.json", "src"]);
     expect(await text(root, "next.config.js")).toBe(
       "const { withNextBridge } = require('next/x')\n\n/** @type {import('next').NextConfig} */\nmodule.exports = withNextBridge({\n  basePath: '/docs',\n})\n".replace("next/x", "next-go-bridge/config"),
@@ -264,6 +265,14 @@ export const api = createServerClient(manifest, {
     expect(await exited(missing)).toBe(1);
     expect(missing.output()).toMatch(/^next-bridge: the next-go-bridge package is not installed/);
     expect((await readdir(root)).sort()).toEqual([".gitignore", "app", "next.config.ts", "node_modules", "package.json", "tsconfig.json"]);
+
+    // Yarn installs packages without node_modules by default, so "not installed" would be wrong.
+    await write(root, { ".pnp.cjs": "" });
+    const plugAndPlay = start([cli, "init"], root);
+    expect(await exited(plugAndPlay)).toBe(1);
+    expect(plugAndPlay.output()).toMatch(/^next-bridge: Yarn .* Plug'n'Play/);
+    expect(plugAndPlay.output()).toContain(`Add "nodeLinker: node-modules" to ${join(root, ".yarnrc.yml")}`);
+    expect(existsSync(join(root, "lib"))).toBe(false);
   });
 });
 

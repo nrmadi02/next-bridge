@@ -1,9 +1,9 @@
 // Installs the packed package in a new Next.js app and uses it like a new user would:
 //
-//   pnpm test:fresh-app [npm] [pnpm] [--keep]
+//   pnpm test:fresh-app [npm] [pnpm] [yarn] [yarn4] [bun] [--keep]
 //
-// Without a package manager, it tests both at the same time. The apps are in a temporary folder, which
-// is deleted at the end, unless the test fails or --keep is given.
+// Without a package manager, it tests all of them. The apps are in a temporary folder, which is deleted
+// at the end, unless the test fails or --keep is given.
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
 import { closeSync, cpSync, mkdirSync, mkdtempSync, openSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
@@ -16,10 +16,19 @@ const here = import.meta.dirname;
 const repo = join(here, "../..");
 const demo = JSON.parse(readFileSync(join(repo, "examples/demo/package.json"), "utf8"));
 
+/**
+ * `exec` runs a command of an installed package, and `script` a script of package.json. A `tool` is
+ * installed from npm for the test, so that its version does not depend on the machine.
+ */
 const PACKAGE_MANAGERS = {
-  npm: { create: ["npx", "--yes"], add: ["npm", "install"] },
-  pnpm: { create: ["pnpm", "dlx"], add: ["pnpm", "add"] },
+  npm: { create: ["npx", "--yes"], add: ["npm", "install"], exec: ["npx"], script: ["npm", "run"], beforeOptions: ["--"] },
+  pnpm: { create: ["pnpm", "dlx"], add: ["pnpm", "add"], exec: ["pnpm", "exec"], script: ["pnpm", "run"] },
+  yarn: { tool: "yarn@1.22.22", create: ["npx", "--yes"], add: ["yarn", "add"], exec: ["yarn"], script: ["yarn", "run"] },
+  yarn4: { tool: "@yarnpkg/cli-dist@4.19.0", use: "yarn", plugAndPlay: true, create: ["npx", "--yes"], add: ["yarn", "add"], exec: ["yarn"], script: ["yarn", "run"] },
+  bun: { tool: "bun@1.4.0", create: ["bunx"], add: ["bun", "add"], exec: ["bunx"], script: ["bun", "run"] },
 };
+/** More would slow each other down, and the time until the types change is measured. */
+const AT_THE_SAME_TIME = 3;
 
 const COMMAND_TIMEOUT = 5 * 60_000;
 /** How often to change the Go struct. */
@@ -32,7 +41,7 @@ const keep = args.includes("--keep");
 const selected = args.filter((arg) => arg !== "--keep");
 const unknown = selected.filter((arg) => !Object.hasOwn(PACKAGE_MANAGERS, arg));
 if (unknown.length > 0) {
-  console.error(`Unknown argument: ${unknown.join(" ")}\nUsage: pnpm test:fresh-app [npm] [pnpm] [--keep]`);
+  console.error(`Unknown argument: ${unknown.join(" ")}\nUsage: pnpm test:fresh-app ${Object.keys(PACKAGE_MANAGERS).map((name) => `[${name}]`).join(" ")} [--keep]`);
   process.exit(2);
 }
 
@@ -54,6 +63,9 @@ function userEnv() {
     ...env,
     PATH: env.PATH.split(delimiter).filter((folder) => !/[\\/](node_modules[\\/]\.bin|node-gyp-bin)$/.test(folder)).join(delimiter),
     NEXT_TELEMETRY_DISABLED: "1",
+    YARN_ENABLE_TELEMETRY: "0",
+    // In CI, Yarn 4 would not let create-next-app write the lockfile.
+    YARN_ENABLE_IMMUTABLE_INSTALLS: "false",
     // create-next-app saves its options here, instead of in the home folder.
     NEXT_PRIVATE_TEST_CONFIG_DIR: join(temporary, "preferences"),
     // The commits must not depend on, or ask for, anything of the user.
@@ -153,9 +165,11 @@ async function testApp(name, tarball) {
   const folder = join(temporary, name);
   const app = join(folder, "app");
   const logs = join(folder, "logs");
+  const tool = join(folder, "tool");
   mkdirSync(logs, { recursive: true });
   const proxy = await startGoProxy();
   const env = { ...userEnv(), GOPROXY: `${proxy.url},off`, GONOPROXY: "none" };
+  if (manager.tool) env.PATH = join(tool, "node_modules/.bin") + delimiter + env.PATH;
   const say = (text) => console.log(`[${name}] ${text}`);
   const bin = (command) => join(app, "node_modules/.bin", command);
   const types = () => readFileSync(join(app, ".next-bridge/generated/types.d.ts"), "utf8");
@@ -180,6 +194,9 @@ async function testApp(name, tarball) {
     say(`${title}: ${((Date.now() - started) / 1000).toFixed(1)} s`);
     return readFileSync(log, "utf8");
   }
+
+  /** Like `run`, for a command that the package manager runs. */
+  const runWith = (title, [command, ...args], ...rest) => run(title, command, args, ...rest);
 
   const git = (...args) => {
     const { status, stdout, stderr } = spawnSync("git", args, { cwd: app, env, encoding: "utf8" });
@@ -211,12 +228,17 @@ async function testApp(name, tarball) {
     await run(`${mode}: call with api.client`, process.execPath, ["--disable-warning=ExperimentalWarning", join(here, "call-client.mjs"), url]);
   }
 
+  /**
+   * `next dev` runs in a terminal: the user starts the script, and Ctrl+C reaches all of its processes.
+   * `next start` runs as a service, where only the process itself gets a signal, and has to stop the others.
+   */
   async function withServer(mode, action) {
     const started = Date.now();
     const log = newLog(`next ${mode}`);
     const port = await freePort();
     const url = `http://127.0.0.1:${port}`;
-    const server = start(bin("next"), [mode, "-p", String(port), "-H", "127.0.0.1"], { cwd: app, env, log });
+    const [command, ...args] = mode === "dev" ? [...manager.script, "dev", ...(manager.beforeOptions ?? [])] : [bin("next"), mode];
+    const server = start(command, [...args, "-p", String(port), "-H", "127.0.0.1"], { cwd: app, env, log });
     try {
       while (!(await fetch(`${url}/client`, { signal: AbortSignal.timeout(60_000) }).then(({ ok }) => ok, () => false))) {
         if (!children.has(server) || Date.now() - started > COMMAND_TIMEOUT) throw new Error("the server did not start");
@@ -226,9 +248,9 @@ async function testApp(name, tarball) {
       await action(url);
       assert.ok(children.has(server), "the server stopped by itself");
 
-      // Only the process that the user started gets the signal, and it has to stop the others.
       const others = descendants(server.pid);
-      process.kill(server.pid, "SIGTERM");
+      if (mode === "dev") process.kill(-server.pid, "SIGINT");
+      else process.kill(server.pid, "SIGTERM");
       const deadline = Date.now() + 15_000;
       for (;;) {
         const left = processes().filter(
@@ -282,18 +304,25 @@ async function testApp(name, tarball) {
   }
 
   try {
+    if (manager.tool) await run(`install ${manager.tool}`, "npm", ["install", "--prefix", tool, manager.tool], { cwd: folder });
     // `--yes` takes the defaults that Next.js recommends.
-    const [creator, ...creatorArgs] = manager.create;
     const version = demo.dependencies.next;
-    await run("create-next-app", creator, [...creatorArgs, `create-next-app@${version}`, "app", "--yes", `--use-${name}`, "--no-agent-feedback"], { cwd: folder });
-    const [adder, ...adderArgs] = manager.add;
-    await run("install next-bridge", adder, [...adderArgs, tarball, `zod@${demo.dependencies.zod}`]);
+    const options = ["app", "--yes", `--use-${manager.use ?? name}`, "--no-agent-feedback"];
+    await runWith("create-next-app", [...manager.create, `create-next-app@${version}`, ...options], { cwd: folder });
+    await runWith("install next-bridge", [...manager.add, `next-go-bridge@file:${tarball}`, `zod@${demo.dependencies.zod}`]);
+    const init = [...manager.exec, "next-go-bridge", "init"];
+    if (manager.plugAndPlay) {
+      const output = await runWith("init with Plug'n'Play", init, { fails: true });
+      assert.ok(output.includes('Add "nodeLinker: node-modules"'), `init did not say how to turn off Plug'n'Play:\n${output}`);
+      writeFileSync(join(app, ".yarnrc.yml"), "nodeLinker: node-modules\n");
+      await run("yarn install", "yarn", ["install"]);
+    }
     if (git("status", "--porcelain")) commit();
 
     emptyModuleCache();
-    await run("init", bin("next-go-bridge"), ["init"]);
+    await runWith("init", init);
     commit();
-    await run("init again", bin("next-go-bridge"), ["init"]);
+    await runWith("init again", init);
     assertUnchanged("The second init");
 
     cpSync(join(here, "template"), app, { recursive: true });
@@ -306,7 +335,7 @@ async function testApp(name, tarball) {
     await run("tsc", bin("tsc"), ["--noEmit"]);
 
     cleanClone();
-    await run("next build", bin("next"), ["build"]);
+    await runWith("next build", [...manager.script, "build"]);
     await run("tsc after the build", bin("tsc"), ["--noEmit"]);
     await withServer("start", (url) => callRoutes("next start", url));
 
@@ -325,7 +354,7 @@ async function testApp(name, tarball) {
       await run("tsc after it was changed back", bin("tsc"), ["--noEmit"]);
     });
     assertUnchanged("Building and running the app");
-    await run("init at the end", bin("next-go-bridge"), ["init"]);
+    await runWith("init at the end", init);
     assertUnchanged("The last init");
 
     assert.ok(proxy.requests.length > 0, "no Go module was downloaded, so the module cache was not empty");
@@ -365,12 +394,18 @@ try {
   const tarball = join(temporary, `next-go-bridge-${version}.tgz`);
 
   const names = selected.length > 0 ? [...new Set(selected)] : Object.keys(PACKAGE_MANAGERS);
-  const results = await Promise.allSettled(names.map((name) => testApp(name, tarball)));
-  for (const [index, { status, reason }] of results.entries()) {
-    if (status === "fulfilled") continue;
-    failed = true;
-    console.error(`\n[${names[index]}] FAILED: ${reason instanceof StepError ? reason.message : reason.stack}`);
-  }
+  const queue = names.values();
+  const testNext = async () => {
+    for (const name of queue) {
+      try {
+        await testApp(name, tarball);
+      } catch (error) {
+        failed = true;
+        console.error(`\n[${name}] FAILED: ${error instanceof StepError ? error.message : error.stack}`);
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: AT_THE_SAME_TIME }, testNext));
 } catch (error) {
   failed = true;
   console.error(error);

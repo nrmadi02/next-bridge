@@ -4,6 +4,7 @@ import { homedir } from "node:os";
 import { dirname, join, relative, resolve } from "node:path";
 import { generate, prepareScanner } from "../codegen/index";
 import { setUpGoModule } from "../codegen/gomod";
+import { initCommand, notInstalled } from "../codegen/package-manager";
 import { append, applyEdits, eolOf, findProperty, parseJsonc } from "./edit";
 import { isIgnored, launcherFile, read, setUpEditor } from "./editor";
 import { loadNextConfig, printResult } from "./gen";
@@ -27,11 +28,12 @@ export async function init(root: string): Promise<boolean> {
     );
   }
   const parents = foldersAbove(root);
-  if (![root, ...allAbove(root)].some((folder) => existsSync(join(folder, "node_modules/next-go-bridge/package.json")))) {
+  const folders = [root, ...allAbove(root)];
+  if (!folders.some((folder) => existsSync(join(folder, "node_modules/next-go-bridge/package.json")))) {
     // npx can run a copy that is not installed, but next.config and lib import it.
-    throw new Error(`next-bridge: the next-go-bridge package is not installed in ${root}. Install it, then try again.`);
+    throw notInstalled(root, folders);
   }
-  const [configFolder] = [root, ...allAbove(root)].filter(findConfig);
+  const [configFolder] = folders.filter(findConfig);
   if (configFolder && configFolder !== root) {
     throw new Error(
       `next-bridge: ${root} has no next.config, so Next uses the one in ${configFolder}. Create one for this app, then try again.`,
@@ -61,7 +63,7 @@ export async function init(root: string): Promise<boolean> {
     if (!result) {
       notes.push(
         "Go is not installed, so go.mod, experimental.goRoutes, and the editor support for Go were skipped. " +
-          'To write routes in Go, install it from https://go.dev/dl and run "npx next-go-bridge init" again.',
+          `To write routes in Go, install it from https://go.dev/dl and run "${initCommand()}" again.`,
       );
       return undefined;
     }
@@ -149,7 +151,7 @@ export const api = ${factory}(manifest, {
   for (const note of new Set(notes)) console.log(`\nNote: ${note}`);
   for (const problem of new Set(problems)) console.error(`\n${problem}`);
   if (problems.length > 0) {
-    console.error('\nnext-bridge: the setup is not complete. Fix the problem above, then run "npx next-go-bridge init" again.');
+    console.error(`\nnext-bridge: the setup is not complete. Fix the problem above, then run "${initCommand()}" again.`);
     return false;
   }
   if (!generated) return false;
