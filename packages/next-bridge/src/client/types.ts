@@ -51,6 +51,7 @@ type OperationClient<
   Options,
 > = IsErrorMember<T> &
   (Kind extends "json" ? CallMembers<T, T["output"], Options> & MetaMember<T, Options> : unknown) &
+  (Kind extends "json" ? (M extends "GET" ? QueryMembers<T, Options> : MutationMember<T, Options>) : unknown) &
   (Kind extends "file" ? CallMembers<T, FileDownload, Options> : unknown) &
   (Kind extends "stream" ? StreamMember<T, Options> : M extends "GET" ? UrlMember<T> : unknown);
 
@@ -66,6 +67,36 @@ interface CallMembers<T extends HandlerTypes, Output, Options> {
 interface MetaMember<T extends HandlerTypes, Options> {
   withMeta(...args: [...InputArgs<T>, options?: Options]): Promise<WithMeta<T["output"]>>;
 }
+
+interface QueryMembers<T extends HandlerTypes, Options> {
+  /** For `useQuery` and the other functions of React Query. A response without content gives `null`. */
+  queryOptions(...args: [...InputArgs<T>, options?: AdapterOptions<Options>]): {
+    queryKey: OperationKey;
+    queryFn: (context: { signal: AbortSignal }) => Promise<UndefinedToNull<T["output"]>>;
+  };
+  /** The key that `queryOptions` and `swr` use. Without input, it matches every input of the operation. */
+  queryKey(input?: InputArgs<T>[0]): OperationKey;
+  /** For SWR: `useSWR(...api.post.getById.swr("1"))`. */
+  swr(
+    ...args: [...InputArgs<T>, options?: AdapterOptions<Options>]
+  ): [key: OperationKey, fetcher: () => Promise<T["output"]>];
+}
+
+interface MutationMember<T extends HandlerTypes, Options> {
+  /** For `useMutation` of React Query. The variables are the input of the operation. */
+  mutationOptions(options?: AdapterOptions<Options>): {
+    mutationKey: OperationKey;
+    mutationFn: (input: InputArgs<T>[0]) => Promise<T["output"]>;
+  };
+}
+
+/** The ID of the operation, and its input as JSON values. */
+type OperationKey = readonly [id: string, input?: unknown];
+
+/** Distributive, because `Omit` would merge the union in `ServerCallOptions`. */
+type AdapterOptions<Options> = Options extends unknown ? Omit<Options, "signal"> : never;
+
+type UndefinedToNull<T> = unknown extends T ? T : undefined extends T ? Exclude<T, undefined> | null : T;
 
 interface StreamMember<T extends HandlerTypes, Options> {
   /**

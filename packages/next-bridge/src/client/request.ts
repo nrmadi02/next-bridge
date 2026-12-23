@@ -38,14 +38,20 @@ export function buildRequest(
 
 function toValues(op: OpMeta, input: unknown): Map<string, unknown> {
   if (input === undefined) return new Map();
-  if (typeof input === "object" && input !== null && !Array.isArray(input)) {
-    return new Map(Object.entries(input));
-  }
-  const params = paramsOf(op);
-  if (isScalar(input) && params.length === 1 && params[0]?.catchAll === false) {
-    return new Map([[params[0].name, input]]);
+  const values = expandInput(op, input);
+  if (typeof values === "object" && values !== null && !Array.isArray(values)) {
+    return new Map(Object.entries(values));
   }
   throw fail(op, `input must be an object, got ${describe(input)}`);
+}
+
+/** Turns the short form of an input into an object. Anything else is returned as it is. */
+export function expandInput(op: OpMeta, input: unknown): unknown {
+  const params = paramsOf(op);
+  if (isScalar(input) && params.length === 1 && params[0]?.catchAll === false) {
+    return { [params[0].name]: input };
+  }
+  return input;
 }
 
 /** Also fills `params`. */

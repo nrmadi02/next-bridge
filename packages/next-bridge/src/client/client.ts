@@ -1,4 +1,5 @@
 import type { Manifest, OpMeta, Transport, Validators } from "../codegen/ir";
+import { buildAdapters } from "./adapters";
 import { type Check, createCheck, type InputError } from "./check";
 import { BridgeError } from "./errors";
 import { readFile } from "./file";
@@ -201,7 +202,7 @@ function buildOperation<Options extends CallOptions>(
     return buildRequest(manifest, op, input).path;
   };
 
-  return Object.assign(run, { safe, isError, url }, isFile ? undefined : { withMeta }, validateMember);
+  return Object.assign(run, { safe, isError, url }, isFile ? undefined : { withMeta, ...buildAdapters(op, run) }, validateMember);
 }
 
 /** Rejects as soon as the signal is aborted, although `run` may never end. */

@@ -81,12 +81,14 @@
     "next": ">=16.5.0 <17"
   },
   "devDependencies": {
+    "@tanstack/react-query": "5.108.7",
     "@types/node": "22.20.7",
     "@types/react": "19.3.3",
     "@types/react-dom": "19.3.0",
     "next": "16.5.3",
     "react": "19.3.1",
     "react-dom": "19.3.1",
+    "swr": "2.5.1",
     "tsdown": "0.23.8",
     "typescript": "5.9.3",
     "valibot": "1.6.0",
