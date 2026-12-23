@@ -1,4 +1,4 @@
-// Checks README.md, docs/guide, and the skill for AI agents:
+// Checks README.md, CONTRIBUTING.md, docs/guide, and the skill for AI agents:
 //
 //   pnpm check:docs [--write]
 //
@@ -8,7 +8,7 @@
 //     <!-- source: shared/examples/calls.ts#input -->
 //
 //   A block that is only a fragment says why: <!-- fragment: reason -->. `--write` updates the copies.
-// - Every relative link points to a file in Git, and every anchor to a heading.
+// - Every relative link and image points to a file in Git, and every anchor to a heading.
 // - The skill names pages of the guide without a link, because they are in node_modules for its reader.
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
@@ -21,6 +21,7 @@ const write = process.argv.includes("--write");
 const SKILL = "packages/next-bridge/skills/next-go-bridge/SKILL.md";
 const files = [
   join(root, "README.md"),
+  join(root, "CONTRIBUTING.md"),
   ...readdirSync(join(root, "docs/guide")).filter((name) => name.endsWith(".md")).sort().map((name) => join(root, "docs/guide", name)),
   join(root, SKILL),
 ];
@@ -120,7 +121,8 @@ function anchorsOf(file) {
 
 function checkLinks(file, text) {
   const plain = withoutCode(text).replace(/`[^`\n]*`/g, "");
-  for (const [, link] of plain.matchAll(/\]\(([^)\s]+)\)/g)) {
+  for (const [, markdown, html] of plain.matchAll(/\]\(([^)\s]+)\)|\s(?:href|src|srcset)="([^"\s]+)"/g)) {
+    const link = markdown ?? html;
     if (/^[a-z]+:/i.test(link)) continue;
     const [path, anchor] = link.split("#");
     const target = path ? resolve(dirname(file), path) : file;

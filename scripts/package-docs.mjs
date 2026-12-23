@@ -14,10 +14,14 @@ const target = join(root, "packages/next-bridge");
 function convert(file, link) {
   return readFileSync(join(root, file), "utf8")
     .replace(/^<!-- (source|fragment): .* -->\n/gm, "")
-    .replace(/\]\((?![a-z]+:|#)([^)\s]+)\)/gi, (_, path) => `](${link(path)})`);
+    .replace(/\]\((?![a-z]+:|#)([^)\s]+)\)/gi, (_, path) => `](${link(path)})`)
+    .replace(/(\s(?:href|src|srcset)=")(?![a-z]+:|#)([^"\s]+)/gi, (_, start, path) => start + link(path));
 }
 
-const onGitHub = (path) => `https://github.com/nrmadi02/next-bridge/blob/main/${path}`;
+const onGitHub = (path) =>
+  /\.(webp|png|svg)$/.test(path)
+    ? `https://raw.githubusercontent.com/nrmadi02/next-bridge/main/${path}`
+    : `https://github.com/nrmadi02/next-bridge/blob/main/${path}`;
 
 writeFileSync(join(target, "README.md"), convert("README.md", onGitHub));
 
