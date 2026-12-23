@@ -181,14 +181,11 @@ In TypeScript, the result has the type that arrives after JSON: a `Date` is a `s
 
 `bridge.Request(ctx)` and `request` give the HTTP request, for example to read a cookie:
 
-<!-- source: go/app/api/session/route.go#current -->
+<!-- source: go/app/api/theme/route.go#current -->
 ```go
-func current(ctx context.Context, _ bridge.Empty) (Session, error) {
-	cookie, err := bridge.Request(ctx).Cookie("user")
-	if err != nil {
-		return Session{}, bridge.Unauthorized("You are not logged in")
-	}
-	return Session{User: cookie.Value}, nil
+func current(ctx context.Context, _ bridge.Empty) (Theme, error) {
+	cookie, err := bridge.Request(ctx).Cookie("theme")
+	return Theme{Dark: err == nil && cookie.Value == "dark"}, nil
 }
 
 func GET(w http.ResponseWriter, r *http.Request) {
@@ -196,52 +193,50 @@ func GET(w http.ResponseWriter, r *http.Request) {
 }
 ```
 
-<!-- source: ts/app/api/session/route.ts#current -->
+<!-- source: ts/app/api/theme/route.ts#current -->
 ```ts
-import { defineHandler, ErrUnauthorized } from "next-go-bridge/server";
+import { defineHandler } from "next-go-bridge/server";
 
 export const GET = defineHandler({
   handler: async function current({ request }) {
-    const cookie = request.cookies.get("user");
-    if (!cookie) throw ErrUnauthorized.new("You are not logged in");
-    return { user: cookie.value };
+    return { dark: request.cookies.get("theme")?.value === "dark" };
   },
 });
 ```
 
 `bridge.Response(ctx)` and `res` set the status, headers, and cookies. They are only sent if the handler succeeds. The status must be between 200 and 299.
 
-<!-- source: go/app/api/session/route.go#login -->
+<!-- source: go/app/api/theme/route.go#save -->
 ```go
-type LoginReq struct {
-	Body struct {
-		User string `json:"user" validate:"alphanum"`
-	}
+type SaveReq struct {
+	Body Theme
 }
 
-func login(ctx context.Context, req LoginReq) (bridge.Empty, error) {
-	// A real app stores a signed or random session ID instead of the name.
-	bridge.Response(ctx).SetCookie(&http.Cookie{Name: "user", Value: req.Body.User, HttpOnly: true})
+func save(ctx context.Context, req SaveReq) (bridge.Empty, error) {
+	value := "light"
+	if req.Body.Dark {
+		value = "dark"
+	}
+	bridge.Response(ctx).SetCookie(&http.Cookie{Name: "theme", Value: value, MaxAge: 365 * 24 * 60 * 60})
 	return bridge.Empty{}, nil
 }
 
-func POST(w http.ResponseWriter, r *http.Request) {
-	bridge.Handle(login)(w, r)
+func PUT(w http.ResponseWriter, r *http.Request) {
+	bridge.Handle(save)(w, r)
 }
 ```
 
-<!-- source: ts/app/api/session/route.ts#login -->
+<!-- source: ts/app/api/theme/route.ts#save -->
 ```ts
-export const POST = defineHandler({
-  body: z.object({ user: z.string().regex(/^[a-zA-Z0-9]+$/) }),
-  handler: async function login({ body, res }) {
-    // A real app stores a signed or random session ID instead of the name.
-    res.setCookie("user", body.user, { httpOnly: true });
+export const PUT = defineHandler({
+  body: z.object({ dark: z.boolean() }),
+  handler: async function save({ body, res }) {
+    res.setCookie("theme", body.dark ? "dark" : "light", { maxAge: 365 * 24 * 60 * 60 });
   },
 });
 ```
 
-A route is a public URL. Check in each handler who is calling, and what that user can do.
+A route is a public URL. Check in each handler who is calling, and what that user can do. [Authentication](authentication.md) shows how, with a session cookie.
 
 ## Options
 

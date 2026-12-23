@@ -1,17 +1,20 @@
 # Quick start
 
-You need a Next.js 16.5 app with the App Router and Turbopack, and Node.js 22.12 or later. For routes in Go, you also need [Go](https://go.dev/dl) 1.26 or later. You do not need Go for routes in TypeScript.
+You need a Next.js app, version 16.5 or later, with the App Router and Turbopack, and Node.js 22.12 or later. For routes in Go, you also need [Go](https://go.dev/dl) 1.26 or later. You do not need Go for routes in TypeScript.
+
+> [!NOTE]
+> Routes in Go are [experimental in Next.js](limitations.md#nextjs). Routes in TypeScript are not.
 
 ## 1. Install
 
 In the folder of your app:
 
 ```bash
-npm install next-go-bridge@alpha
+npm install next-go-bridge
 npx next-go-bridge init
 ```
 
-With pnpm, use `pnpm add next-go-bridge@alpha` and `pnpm exec next-go-bridge init`.
+With pnpm, use `pnpm add next-go-bridge` and `pnpm exec next-go-bridge init`.
 
 `init` changes these files, and prints what it did. You can run it again at any time.
 
@@ -141,5 +144,7 @@ export default function Page() {
 ## Next steps
 
 - [Calling routes](calling-routes.md) and [Writing routes](writing-routes.md)
-- [Streaming](streaming.md)
+- [Authentication](authentication.md)
+- [React Query and SWR](react-query-and-swr.md), and [Streaming](streaming.md)
+- [Deployment](deployment.md)
 - [Limitations](limitations.md), before you use next-bridge in a real project

@@ -4,6 +4,7 @@ import { useState } from "react";
 import * as calls from "@/examples/calls";
 import * as errors from "@/examples/errors";
 import * as files from "@/examples/files";
+import * as keys from "@/examples/keys";
 import * as quick from "@/examples/quick";
 import * as streams from "@/examples/streams";
 import * as validation from "@/examples/validation";
@@ -18,6 +19,9 @@ const examples: Record<string, () => unknown> = {
   "files.roundTrip": files.roundTrip,
   "files.missing": files.missing,
   "files.tooLarge": files.tooLarge,
+  "keys.keys": keys.keys,
+  "keys.cached": keys.cached,
+  "keys.attempts": keys.attempts,
   "streams.read": streams.read,
   "streams.leave": streams.leave,
   "streams.before": () => streams.errors("secret"),

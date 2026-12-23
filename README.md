@@ -13,8 +13,8 @@ const post = await api.posts.getById("42");
 
 The types come from your handlers. Both languages follow the same contract, so you can move an endpoint from TypeScript to Go, or back, without changing the code that calls it.
 
-> [!WARNING]
-> next-bridge is an alpha version. The API can still change. It builds on `experimental.goRoutes`, which Next.js can change in any release.
+> [!IMPORTANT]
+> **Routes in Go are experimental in Next.js.** They need `experimental.goRoutes`, which Next.js can change in any release. Routes in TypeScript do not depend on it. Read the [limitations](docs/guide/limitations.md) before you use next-bridge in a real project.
 
 ## Features
 
@@ -24,7 +24,8 @@ The types come from your handlers. Both languages follow the same contract, so y
 - **Files.** Upload files in a form, and download them, with the same types as other calls.
 - **Validation, also in the browser.** The server checks every request, and the browser does not send an input that breaks a rule it knows. Use struct tags from [go-playground/validator](https://github.com/go-playground/validator) in Go, and any [Standard Schema](https://standardschema.dev) library in TypeScript, such as Zod or Valibot.
 - **Typed errors.** Each error code has its own type of `data`.
-- **Works in Client Components, Server Components, and Server Actions.** On the server, the cookies of the visitor are forwarded.
+- **React Query and SWR.** If you use one of them, every `GET` call gives it the key, the function, and the types.
+- **Works in Client Components, Server Components, and Server Actions.** On the server, the cookies of the visitor are forwarded, and a `route.ts` can be called without HTTP.
 - **Gradual adoption.** Handlers that do not use next-bridge keep working as before.
 
 ## Requirements
@@ -41,7 +42,7 @@ The types come from your handlers. Both languages follow the same contract, so y
 Run this in your Next.js app:
 
 ```bash
-npm install next-go-bridge@alpha
+npm install next-go-bridge
 npx next-go-bridge init
 ```
 
@@ -158,9 +159,12 @@ for await (const chunk of api.chat.send.stream({ body: { prompt: "Tell me a stor
 - [Direct calls](docs/guide/direct-calls.md): call a `route.ts` from the server without HTTP, and what to check first
 - [Writing routes](docs/guide/writing-routes.md): names, input, types, and responses
 - [Validation](docs/guide/validation.md) and [errors](docs/guide/errors.md)
+- [Authentication](docs/guide/authentication.md): check who is calling, and why `proxy.ts` is not enough
+- [React Query and SWR](docs/guide/react-query-and-swr.md)
 - [Streaming](docs/guide/streaming.md)
 - [Uploads and downloads](docs/guide/files.md)
-- [Go and TypeScript](docs/guide/go-and-typescript.md): what is the same, and what is not
+- [Go and TypeScript](docs/guide/go-and-typescript.md): what is the same, what is not, and how to move a route
+- [Deployment](docs/guide/deployment.md): standalone builds, Docker, Go versions, and security fixes
 - [Limitations](docs/guide/limitations.md): read this before you use next-bridge in a real project
 - [Comparison with Morph](docs/guide/comparison-with-morph.md)
 
@@ -174,13 +178,7 @@ The Go SDK is part of the npm package. `init` points `go.mod` to it, so both alw
 
 ## Roadmap
 
-- [x] JSON routes, validation, and typed errors
-- [x] `init`, automatic types in `next dev`, and editor support for Go
-- [x] Streaming, and the first alpha release
-- [x] File uploads and downloads
-- [x] Validation in the browser, before a request is sent
-- [x] Direct calls from Server Components to `route.ts`, without HTTP
-- [ ] React Query and SWR
+Version 1.0 has everything that was planned for it. The next steps are to follow the changes of Go routes in Next.js, and to test more places to run: containers, reverse proxies, managed platforms, and other browsers. Middleware, OpenAPI, and WebSockets are not planned at the moment. If you need one of them, please [open an issue](https://github.com/nrmadi02/next-bridge/issues).
 
 ## Contributing
 

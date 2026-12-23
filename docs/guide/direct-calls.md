@@ -9,21 +9,7 @@ The input checks, the results, the errors, the streams, and the way to cancel a 
 
 ## Check the caller in the handler
 
-Read the cookies and headers from `request`:
-
-<!-- source: ts/app/api/account/route.ts#current -->
-```ts
-import { defineHandler, ErrUnauthorized } from "next-go-bridge/server";
-import { sessions } from "@/lib/sessions";
-
-export const GET = defineHandler({
-  handler: async function current({ request }) {
-    const session = sessions.get(request.cookies.get("session")?.value ?? "");
-    if (!session) throw ErrUnauthorized.new("You are not logged in");
-    return { user: session.user };
-  },
-});
-```
+Call one helper first in every handler, as in [Authentication](authentication.md#write-one-helper). It reads the session cookie from `request`, and throws `UNAUTHORIZED` if there is no valid session.
 
 Do not use `cookies()`, `headers()`, or `draftMode()` from `next/headers` in the handler. In a direct call, they belong to the page that the visitor opened, and not to the request that the call sends. With `forward: false`, the handler would still see who the visitor is. `request` is right in both cases: it has the [forwarded headers](calling-routes.md#cookies-and-headers) and those of the `headers` option, and no cookies of the visitor with `forward: false`. The calls that a handler makes with the server client also forward the cookies and headers of `request`.
 
@@ -74,9 +60,9 @@ Set cookies with `res.setCookie`, as in [Writing routes](writing-routes.md#the-r
 
 A variable at the top level of a module, such as a cache or a pool of database connections, exists twice: once for HTTP, and once for direct calls. Keep it on `globalThis` if there must be only one:
 
-<!-- source: ts/lib/sessions.ts -->
+<!-- source: ts/lib/sessions.ts#shared -->
 ```ts
-type Session = { user: string };
+type Session = { user: User; expires: number };
 
 const shared = globalThis as typeof globalThis & { sessions?: Map<string, Session> };
 

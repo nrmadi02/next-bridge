@@ -71,9 +71,10 @@ A call returns the data, or throws a `BridgeError`. There are other forms:
 | `call.isError(error, code)` | Whether a caught error has this code |
 | `call.validate(input)` | `{ ok: true }` or `{ ok: false, error }`, [without a request](validation.md#in-the-browser). Only in the browser |
 | `call.url(input)` | The URL. Only for `GET` routes |
+| `call.queryOptions(input)`, `call.queryKey(input)`, `call.swr(input)`, `call.mutationOptions()` | For [React Query and SWR](react-query-and-swr.md) |
 | `call.stream(input)` | The chunks of a [stream](streaming.md). A stream has only `stream`, `validate`, and `isError` |
 
-A [download](files.md#download-a-file) returns `{ blob, filename, contentType }`, and has no `withMeta`.
+A [download](files.md#download-a-file) returns `{ blob, filename, contentType }`, and has no `withMeta` and no members for React Query and SWR.
 
 ### safe
 
@@ -135,7 +136,7 @@ The server client sends an HTTP request to your own app. It uses the first of th
 
 It never uses the `Host` header of the request. With a false `Host`, the cookies would go to another server.
 
-Set the address only if the app does not listen on `127.0.0.1`:
+Set the address only if the app does not listen on `127.0.0.1`, see [Deployment](deployment.md#the-address-of-the-app). In code, that is:
 
 <!-- source: shared/lib/api.other.ts -->
 ```ts
@@ -166,9 +167,13 @@ If a route sets a cookie, a Server Action or a Route Handler passes it on to the
 import { api } from "@/lib/api.server";
 
 export async function login(form: FormData) {
-  await api.session.login({ body: { user: String(form.get("user")) } });
+  await api.session.login({
+    body: { user: String(form.get("user")), password: String(form.get("password")) },
+  });
 }
 ```
+
+[Authentication](authentication.md) has the route behind it.
 
 A Server Component cannot set cookies, because Next.js has already started the response. next-bridge then ignores the cookie, and shows a warning in development.
 

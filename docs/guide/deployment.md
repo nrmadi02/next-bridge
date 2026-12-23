@@ -1,0 +1,150 @@
+# Deployment
+
+This page is about running your app on your own server, with `next start`, a standalone build, or a container. Vercel and other managed platforms [are not tested](limitations.md#not-tested).
+
+An app without a `route.go` needs nothing special. With Go routes, `next build` also compiles a Go program. Next.js starts it by itself, so you still run one command.
+
+## Build
+
+The build machine needs Node.js and [a supported Go version](#go-versions-and-security-fixes).
+
+```bash
+npm ci
+npm run build
+```
+
+- **Build on the system that you deploy to.** The Go program only runs on the system and the processor type of the build machine. A build from a Mac does not run on a Linux server.
+- Next.js does not download Go modules. `withNextBridge` runs `go mod download` in each `next build`, so you do not have to. Run it yourself, after `npm ci`, only to keep the modules in a cache.
+- The first build also compiles the small program that reads your routes, and downloads its modules. For a build without a network, run this earlier: `go -C node_modules/next-go-bridge/go-scanner mod download`.
+- `npm ci` must come before every `go` command. The Go SDK is in `node_modules`, and `go.mod` points to it.
+- Next.js compiles without cgo. Choose Go modules that work without it.
+- If your CI checks the types without a build, run `npx next typegen` before `npx tsc --noEmit`.
+
+## Run
+
+```bash
+npm run start
+```
+
+The server does not need Go. Copy the whole app with `node_modules` and `.next`, and keep the permissions of the files. If the Go program is not allowed to run, every Go route answers with status 500.
+
+Environment variables and `.env` files reach your Go handlers, through `os.Getenv`, as they reach `process.env`.
+
+### The address of the app
+
+In a Server Component or Server Action, `api` sends HTTP requests [to your own app](calling-routes.md#on-the-server), at `http://127.0.0.1:$PORT`. This works if the app listens on `127.0.0.1`, or on all addresses.
+
+If it listens only on another address, for example because `HOSTNAME` is set to one, these calls fail with `NETWORK_ERROR`. Do one of these:
+
+- Set `HOSTNAME=0.0.0.0` for a standalone server, or leave out `-H` for `next start`.
+- Set `NEXT_BRIDGE_URL` to the address, such as `http://10.0.0.5:3000`. Leave out the `basePath`.
+
+The server reads `NEXT_BRIDGE_URL` when it runs, so you do not have to build again. The cookies of your visitors are sent to this address. Use only an address of your own app.
+
+## Standalone
+
+With `output: "standalone"` in your Next.js config, `next build` collects what the server needs in `.next/standalone`, with the Go program. Two folders are missing, and you copy them yourself:
+
+```bash
+cp -R .next/static .next/standalone/.next/static
+cp -R public .next/standalone/public # if your app has this folder
+HOSTNAME=0.0.0.0 PORT=3000 node .next/standalone/server.js
+```
+
+- You can move the folder to another machine of the same kind. It needs Node.js, but no Go and no `npm install`.
+- In a monorepo, `server.js` is in a subfolder, with the path of your app. Copy the two folders next to it.
+- **Next.js also copies your `.env` files into this folder.** Do not publish it, or an image with it, if they contain secrets.
+
+The tests of this guide run its Go examples from such a build, in another folder and without Go.
+
+## Docker
+
+> [!NOTE]
+> This `Dockerfile` is an example. Its commands were run one by one on macOS, but the image itself was not built, and CI does not build it either. Test it before you depend on it.
+
+It needs `output: "standalone"`:
+
+```dockerfile
+FROM node:22-bookworm AS build
+COPY --from=golang:1.27.5-bookworm /usr/local/go /usr/local/go
+ENV PATH="/usr/local/go/bin:$PATH"
+WORKDIR /app
+COPY package.json package-lock.json ./
+RUN npm ci
+# The Go modules of the app and of next-bridge stay in the cache until these files change.
+COPY go.mod go.sum ./
+RUN go mod download && go -C node_modules/next-go-bridge/go-scanner mod download
+COPY . .
+RUN npm run build
+
+FROM node:22-bookworm-slim
+WORKDIR /app
+# Docker sets HOSTNAME to the ID of the container. The app would then not listen on 127.0.0.1.
+ENV NODE_ENV=production HOSTNAME=0.0.0.0 PORT=3000
+COPY --from=build --chown=node:node /app/.next/standalone ./
+COPY --from=build --chown=node:node /app/.next/static ./.next/static
+COPY --from=build --chown=node:node /app/public ./public
+USER node
+EXPOSE 3000
+CMD ["node", "server.js"]
+```
+
+Add a `.dockerignore`, so that files of your computer do not get into the image:
+
+```text
+node_modules
+.next
+.next-bridge
+.git
+.env*
+```
+
+- Build the image for the processor type of the server, for example with `docker build --platform linux/amd64`.
+- Without a `public` folder, remove its line.
+- Pass secrets when you start the container, and not in the image.
+- Alpine Linux is not tested.
+
+## Behind a reverse proxy
+
+No reverse proxy has been tested yet. These points follow from how next-bridge works:
+
+- **Use HTTP/1.1 or later to reach Next.js.** In nginx, that is `proxy_http_version 1.1`. With HTTP/1.0, a broken download [looks complete](files.md#when-a-download-fails).
+- **Do not buffer streams.** next-bridge sends `X-Accel-Buffering: no` and `Cache-Control: no-cache, no-transform`. If chunks still arrive all at once, turn off buffering and compression for the route.
+- **Allow time for the first chunk.** The [signs of life](streaming.md#timeouts-and-proxies) of a stream start after it, every 15 seconds. The timeout of the proxy must be longer than that.
+- **Pass the `Host` header on.** Browsers that do not send `Sec-Fetch-Site` are checked by comparing `Origin` with `Host`. With another `Host`, their `POST` requests fail with `CROSS_ORIGIN_REQUEST`.
+- **Allow your largest upload.** The proxy has a limit of its own, besides the [limits of the route](files.md#size-limits).
+
+When `next start` is asked to stop, it waits for open streams, and [their handlers are not told](limitations.md#streaming).
+
+## Go versions and security fixes
+
+The Go team fixes security problems only in the two newest major versions. On 2026-12-23, [these](https://go.dev/doc/devel/release) were:
+
+| Go | Newest patch |
+|---|---|
+| 1.27 | 1.27.5 |
+| 1.26 | 1.26.12 |
+
+next-bridge needs Go 1.26 or later. Next.js alone accepts older versions, which no longer get fixes.
+
+**The compiled program contains the standard library of the Go version that built it.** That includes the code for HTTP, JSON, and encryption. So after a new patch:
+
+1. Install the patch on the build machine, or change the version in your `Dockerfile`.
+2. Build and deploy again. Updating Go on the server changes nothing.
+
+`next build` stops if Go is older than 1.26. It prints a warning if a security patch is missing, but it only knows the patches from the time when your version of next-bridge was released.
+
+### Check for known vulnerabilities
+
+[govulncheck](https://go.dev/doc/security/vuln/) is the tool of the Go team for this. `govulncheck ./...` fails in an app with a folder such as `[id]`. Check the compiled program instead, after `next build`:
+
+```bash
+go run golang.org/x/vuln/cmd/govulncheck@latest -mode=binary .next/server/go-routes-*
+```
+
+This covers your code, its modules, and the standard library, exactly as you deploy them. The exit code is not 0 if it finds something, so you can use it in CI. Run it on a schedule too, because new problems are found in old code.
+
+- To fix a problem in the standard library, build with a newer Go.
+- To fix a problem in a module, run `go get module@version`, and build again.
+
+govulncheck does not know the npm packages of your app. Use `npm audit` for those.

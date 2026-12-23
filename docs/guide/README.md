@@ -8,9 +8,12 @@
 | [Writing routes](writing-routes.md) | Folders and names, input, types, and responses, in Go and TypeScript |
 | [Validation](validation.md) | Required fields, rules, rules across fields, and checks in the browser |
 | [Errors](errors.md) | Your own typed errors, and the built-in ones |
+| [Authentication](authentication.md) | Check who is calling, log in and out, and why `proxy.ts` is not enough |
+| [React Query and SWR](react-query-and-swr.md) | Keys, changes, data from the server, errors, and retries |
 | [Streaming](streaming.md) | Send a response in chunks, stop it, and handle its errors |
 | [Uploads and downloads](files.md) | Receive files in a form, send a file, and the size limits |
-| [Go and TypeScript](go-and-typescript.md) | What is the same in both languages, and what is not |
+| [Go and TypeScript](go-and-typescript.md) | What is the same in both languages, what is not, and how to move a route |
+| [Deployment](deployment.md) | Build and run the app on your own server, Go versions, and security fixes |
 | [Limitations](limitations.md) | What does not work, and what is not tested |
 | [Comparison with Morph](comparison-with-morph.md) | How next-bridge differs from a similar project |
 

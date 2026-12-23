@@ -1,27 +1,31 @@
 # Limitations
 
-next-bridge is an alpha version. Its API can still change.
+Read this page before you use next-bridge in a real project.
 
-## Not available yet
+> [!IMPORTANT]
+> **Routes in Go are experimental in Next.js.** They need `experimental.goRoutes`, and Next.js can change them in any release, also in a way that next-bridge has to follow first. Routes in TypeScript use only stable parts of Next.js.
 
-These are planned, and do not exist in this version:
+## Not available
 
-- React Query and SWR
-
-Middleware, OpenAPI, WebSockets, and the Pages Router are not planned for version 1.
+- Middleware for handlers. Call a [helper](authentication.md#write-one-helper) in each handler
+- An OpenAPI document
+- WebSockets
+- Requests for a part of a file, and streams that go on after a lost connection
+- The Pages Router, and webpack
 
 ## Not tested
 
 | | Tested | Not tested |
 |---|---|---|
 | Systems | macOS, and Linux (Ubuntu) | Windows. Alpine Linux and other systems with musl |
-| Hosting | `next start`, and `output: "standalone"` | Vercel and other managed platforms. Reverse proxies in front of Next.js |
+| Hosting | `next start`, and `output: "standalone"` | Containers. Vercel and other managed platforms. Reverse proxies in front of Next.js |
+| React Query and SWR | React Query 5.108 and SWR 2.5 | Older versions |
 | Browsers | Chromium | Firefox and Safari |
 | Editors | The Go language server, through its protocol | The Go extension of VS Code itself |
 
 ## Next.js
 
-- Go routes are experimental in Next.js. They can change in any release, and only work with Turbopack.
+- Go routes only work with Turbopack.
 - `route.js` and custom `pageExtensions` are not supported.
 - `next-go-bridge` needs Next.js 16.5 or later, before 17.
 
@@ -37,12 +41,15 @@ Middleware, OpenAPI, WebSockets, and the Pages Router are not planned for versio
 - A `GET` handler must not change data. Requests from other sites are only stopped for the other methods.
 - `redirect()` in a `route.ts` [does not move the visitor](errors.md#redirects) to another page if the route is called with `api`. The caller has to redirect.
 - Cookie values must be [safe in a URL](calling-routes.md#cookies-and-headers).
+- There is no login in next-bridge. [Check the caller](authentication.md) in every handler. A check in `proxy.ts` [is not enough](authentication.md#proxyts-is-not-enough).
+- With Cache Components, Next.js can run a `GET` handler in TypeScript that reads nothing from the request during the build, and store its result. The same is true for files. Call `await connection()` to prevent it.
 - With a `proxy.ts` that matches the route, a body [stops at 10 MB](files.md#size-limits), also if you raised the limit of the route.
 - Go and TypeScript have small [differences](go-and-typescript.md#differences).
 
 ## Direct calls
 
 - [Direct calls](direct-calls.md) skip `proxy.ts`, and the `redirects`, `rewrites`, and `headers` of your Next.js config. Every handler must check by itself who may call it.
+- Every page that uses them has the code of all your `route.ts` files in its server bundle.
 - They only work for `route.ts`. Calls to a `route.go`, and [some others](direct-calls.md#calls-that-still-use-http), still use HTTP.
 - A few things [differ from HTTP](direct-calls.md#differences-from-http).
 
@@ -57,6 +64,8 @@ Middleware, OpenAPI, WebSockets, and the Pages Router are not planned for versio
 - Some rules [run only on the server](validation.md#rules-from-go), so a call that passes in the browser can still fail with a `VALIDATION_ERROR`.
 - If a query has a name such as `__proto__`, `constructor`, or `toString`, or one that starts with `nxtP` or `nxtI`, only the server checks the call. Next.js can lose values of such a query.
 - A schema in TypeScript runs with the clock and the time zone of the visitor. See [Schemas in TypeScript](validation.md#schemas-in-typescript).
+- A schema in TypeScript that checks the name or the type of a file can give another result in the browser. The server changes `%22` in a name to `"`, and removes spaces around the type.
+- The files with your schemas are part of the browser bundle. They must not contain secrets.
 - A page that was opened before a deployment still has the old rules. If you relax a rule, that page keeps rejecting the input until it is loaded again.
 - The rules are written for the version of `go-playground/validator` that next-bridge requires. If your `go.mod` has a newer one, its rules may differ.
 
@@ -68,6 +77,15 @@ Middleware, OpenAPI, WebSockets, and the Pages Router are not planned for versio
 - There is no reconnect and no resume.
 - When `next start` is asked to stop, it waits for open streams, and their handlers are not told. Your platform may stop the server by force after a while.
 - In Go, if a caller other than next-bridge sends a body that the route does not read, the handler only notices that the caller left after its first chunk.
+- In Go, a panic in a goroutine that you start yourself [ends the Go program](errors.md#other-errors) with all its requests.
+
+## React Query and SWR
+
+- They work with routes that return JSON, and not with streams and files.
+- The options of a call, such as `headers`, and the user are [not part of the key](react-query-and-swr.md#keys).
+- Both repeat a query after every error, also a `VALIDATION_ERROR`, [unless you change it](react-query-and-swr.md#retries).
+- Data from the server is loaded again in the browser, unless you set an option in [React Query](react-query-and-swr.md#load-on-the-server-first) or [SWR](react-query-and-swr.md#load-on-the-server-first-1).
+- SWR does not cancel the request of a component that is gone.
 
 ## Files
 
@@ -78,13 +96,13 @@ Middleware, OpenAPI, WebSockets, and the Pages Router are not planned for versio
 - If a reverse proxy uses HTTP/1.0 to reach Next.js, a broken download [looks complete](files.md#when-a-download-fails).
 - There is no progress of uploads, and a failed download cannot be resumed.
 - A Server Component cannot pass a `Blob` to a Client Component.
-- With Cache Components, Next.js can store a `GET` file route in TypeScript that reads nothing from the request during the build, as with other routes. Call `await connection()` to prevent it.
 
 ## Setup and build
 
 - `go mod tidy` fails in an app with a folder such as `[id]`, because that is not a valid Go import path. Use `go get`. `go vet ./...` and `go list ./...` fail too.
 - With Cache Components, which `create-next-app` 16.5.3 turns on, a call in a Server Component must be inside [`<Suspense>`](calling-routes.md#suspense).
 - In a new clone, run `npx next typegen` before `npx tsc --noEmit`. It also generates the types of next-bridge. `npx next-go-bridge gen` alone does not create the types of Next.js, such as `LayoutProps`.
+- In `next dev`, each `route.go` is a process of its own, so routes in Go do not share variables. In production, they do.
 - `next dev` and `next build` use the same folder, `.next-bridge/generated`. If their `basePath` differs, a build changes the URLs of a running `next dev`, until you save a route.
 - Next.js does not support a Go `replace` that points outside `turbopack.root`, or a `go.work` file.
 - If two apps share one `go.mod`, but pnpm gives them different copies of next-bridge, each changes the path in `go.mod` to its own copy.
@@ -92,9 +110,12 @@ Middleware, OpenAPI, WebSockets, and the Pages Router are not planned for versio
 
 ## Deployment
 
+[Deployment](deployment.md) explains these points:
+
 - `next build` compiles the Go routes for the system and the processor of the build machine. Build a Linux image on Linux, with the same processor type as the server.
-- The server does not need Go.
-- `output: "standalone"` includes the compiled Go program. Keep its permission to run when you copy the files.
+- The compiled program contains the Go standard library. After a security patch of Go, build and deploy again.
+- Keep the permission of the compiled program to run when you copy the files, also with `output: "standalone"`.
+- If the app does not listen on `127.0.0.1`, calls from the server need `NEXT_BRIDGE_URL`.
 - If your computer and a container use the same app folder, each deletes the compiled Go scanner of the other. It is then compiled again each time you switch.
 
 ## Editor

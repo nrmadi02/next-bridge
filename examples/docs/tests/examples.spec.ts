@@ -1,5 +1,6 @@
+import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
-import { expect, test } from "@playwright/test";
+import { expect, type Page, test } from "@playwright/test";
 
 test("a Client Component calls a route", async ({ page }) => {
   await page.goto("/");
@@ -19,22 +20,137 @@ test("a Server Component caches a call", async ({ page }) => {
   await expect(page.getByText("Checked at 2")).toHaveText(first!);
 });
 
-test("a Server Action logs in, and the page reads the cookie", async ({ page }) => {
+/** Logs in as a user of the example. Each test uses its own notes, because the server keeps them. */
+async function logIn(page: Page, user = "ann") {
+  const response = await page.request.post("/api/session", { data: { user, password: `example-${user}` } });
+  expect(response.status()).toBe(204);
+}
+
+/** Notes of a user are shared between tests, so their texts are unique. */
+const unique = (text: string) => `${text} ${randomUUID().slice(0, 8)}`;
+
+async function addNote(page: Page, text: string): Promise<string> {
+  const response = await page.request.post("/api/notes", { data: { text } });
+  expect(response.status()).toBe(200);
+  return (await response.json()).id;
+}
+
+test("a Server Action logs in, and the page reads the cookie", async ({ page, context }) => {
   await page.goto("/login");
   await expect(page.getByText("UNAUTHORIZED")).toBeVisible();
-  await page.getByRole("textbox").fill("ann");
+  await page.getByLabel("Name").fill("ann");
+  await page.getByLabel("Password").fill("example-ann");
   await page.getByRole("button", { name: "Log in" }).click();
   await expect(page.getByText("ann")).toBeVisible();
+  const [cookie] = await context.cookies();
+  expect(cookie).toMatchObject({ name: "session", httpOnly: true, secure: true, sameSite: "Lax", path: "/" });
 });
 
-test("a call without HTTP checks the session, and shares it with HTTP", async ({ page }) => {
-  test.skip(process.env.DOCS_RUNTIME !== "ts", "Only route.ts files are called without HTTP");
-  await page.goto("/account");
-  await expect(page.getByText("UNAUTHORIZED")).toBeVisible();
-  expect((await page.request.post("/api/account", { data: { user: "ann" } })).status()).toBe(204);
-  await page.reload();
-  await expect(page.getByText("ann")).toBeVisible();
+test("only the owner of a note and an admin can use it", async ({ page, request }) => {
+  const id = "unknown";
+  for (const response of [
+    await request.get("/api/notes"),
+    await request.get("/api/notes", { headers: { Cookie: "session=wrong" } }),
+    await request.get("/api/notes", { headers: { Cookie: "session=" } }),
+    await request.post("/api/notes", { data: { text: "Hello" } }),
+    await request.delete(`/api/notes/${id}`),
+    await request.get("/api/session"),
+    await request.post("/api/session", { data: { user: "ann", password: "wrong" } }),
+    await request.post("/api/session", { data: { user: "nobody", password: "example-nobody" } }),
+  ]) {
+    expect(response.status(), response.url()).toBe(401);
+    expect((await response.json()).code).toBe("UNAUTHORIZED");
+  }
+
+  await logIn(page);
+  const text = unique("private");
+  const [first, second] = [await addNote(page, text), await addNote(page, text)];
+  await logIn(page, "bob");
+  expect(JSON.stringify(await (await page.request.get("/api/notes")).json())).not.toContain(text);
+  const forbidden = await page.request.delete(`/api/notes/${first}`);
+  expect([forbidden.status(), (await forbidden.json()).code]).toEqual([403, "FORBIDDEN"]);
+  expect((await page.request.delete(`/api/notes/${id}`)).status()).toBe(404);
+  await logIn(page, "eve");
+  expect((await page.request.delete(`/api/notes/${first}`)).status()).toBe(204);
+  await logIn(page);
+  expect((await page.request.delete(`/api/notes/${second}`)).status()).toBe(204);
 });
+
+test("after a logout, the old session ID does not work", async ({ page, context, request }) => {
+  await logIn(page);
+  const [{ value }] = await context.cookies();
+  const useSession = async () => (await request.get("/api/session", { headers: { Cookie: `session=${value}` } })).status();
+  expect(await useSession()).toBe(200);
+  expect((await page.request.delete("/api/session")).status()).toBe(204);
+  expect(await context.cookies()).toEqual([]);
+  expect(await useSession()).toBe(401);
+});
+
+test("proxy.ts only looks if there is a cookie, and the page checks the session", async ({ page, request, context }) => {
+  // proxy.ts answers with a redirect.
+  const redirected = await request.get("/notes", { maxRedirects: 0 });
+  expect([redirected.status(), redirected.headers().location]).toEqual([307, expect.stringMatching(/\/login$/)]);
+  // It lets a wrong cookie pass, and the handler does not.
+  await context.addCookies([{ name: "session", value: "wrong", url: process.env.DOCS_URL! }]);
+  expect((await context.request.get("/notes", { maxRedirects: 0 })).status()).toBe(200);
+  await page.goto("/notes");
+  await page.waitForURL("**/login");
+
+  await logIn(page);
+  const text = unique("on the page");
+  await addNote(page, text);
+  await page.goto("/notes");
+  await expect(page.getByText(text)).toBeVisible();
+});
+
+test("a route reads and sets a cookie", async ({ request }) => {
+  const isDark = async () => (await (await request.get("/api/theme")).json()).dark;
+  expect(await isDark()).toBe(false);
+  expect((await request.put("/api/theme", { data: { dark: true } })).status()).toBe(204);
+  expect(await isDark()).toBe(true);
+});
+
+for (const path of ["/react-query", "/swr"]) {
+  test(`${path} uses the prefetched list, and loads it again after a change`, async ({ page }) => {
+    await logIn(page);
+    const [first, second] = [unique("first"), unique("second")];
+    await addNote(page, first);
+    const requests: string[] = [];
+    page.on("request", (request) => {
+      const { pathname, search } = new URL(request.url());
+      if (pathname.startsWith("/api/")) requests.push(`${request.method()} ${pathname.replace(/^(\/api\/notes\/).+/, "$1id")}${search}`);
+    });
+
+    const response = await page.goto(path);
+    expect(await response!.text()).toContain(first);
+    // A wrong input: the browser may send it, but it is not repeated.
+    await expect(async () => {
+      await page.getByRole("button", { name: "Add" }).click();
+      await expect(page.getByText("Write 1 to 200 characters")).toBeVisible({ timeout: 500 });
+    }).toPass();
+    expect(requests).toEqual([]);
+
+    // Another search is another key.
+    await page.getByLabel("Search").fill("s");
+    await expect.poll(() => requests).toEqual(["GET /api/notes?search=s"]);
+    await expect(page.getByText(first)).toBeVisible();
+    requests.length = 0;
+
+    await page.getByLabel("Text").fill(second);
+    await page.getByRole("button", { name: "Add" }).click();
+    await expect(page.getByText(second)).toBeVisible();
+    expect(requests).toEqual(["POST /api/notes", "GET /api/notes?search=s"]);
+
+    // The list without a search was loaded before the change, so it is loaded again.
+    await page.getByLabel("Search").fill("");
+    await expect(page.getByText(second)).toBeVisible();
+
+    requests.length = 0;
+    await page.getByRole("listitem").filter({ hasText: second }).getByRole("button", { name: "Delete" }).click();
+    await expect(page.getByText(second)).toBeHidden();
+    expect(requests).toEqual(["DELETE /api/notes/id", "GET /api/notes"]);
+  });
+}
 
 test("the examples have the results that the docs describe", async ({ page }) => {
   await page.goto("/examples");
@@ -73,6 +189,15 @@ test("the examples have the results that the docs describe", async ({ page }) =>
     },
     "files.missing": ["NOT_FOUND", 404],
     "files.tooLarge": "PAYLOAD_TOO_LARGE",
+    "keys.keys": [
+      ["posts.list", { tags: ["go"], limit: 10 }],
+      ["posts.getById", { id: "42" }],
+      ["posts.list"],
+      ["posts.getById", { id: "42" }],
+      ["posts.update"],
+    ],
+    "keys.cached": "Post 42",
+    "keys.attempts": [4, 1],
     "streams.read": "Tell me a story ",
     "streams.leave": "Tell",
     "streams.before": { words: [], end: "filtered: secret", status: 422 },

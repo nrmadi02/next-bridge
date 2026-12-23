@@ -1,47 +1,56 @@
 # Comparison with Morph
 
-[Morph](https://github.com/morphtools/morph) also gives Next.js routes in Go a typed TypeScript client. This page compares next-bridge with Morph 0.1.16, checked on 2026-12-22 in its [documentation](https://morphtools.dev/docs) and source. Both projects change quickly, so check the current version of each. Both are MIT licensed, and both are early versions.
+[Morph](https://github.com/morphtools/morph) also gives Next.js routes in Go a typed TypeScript client. This page compares next-bridge 1.0 with Morph 0.2.0, which was released on 2026-12-22. It was checked on 2026-12-23, in the documentation and the source of that version. Morph changes quickly, so check its [current documentation](https://morphtools.dev/docs) too.
 
-## Where Morph is ahead today
+Both projects are MIT licensed, and both use the Go routes of Next.js, which are experimental.
 
-- **React Query and SWR.** Morph has [adapters](https://morphtools.dev/docs/tanstack-query) for both. next-bridge has none yet.
-- **Checks before sending.** The client of Morph checks the fields and types of the input before it sends a request. next-bridge only checks on the server for now.
-- **Middleware.** A Morph route folder can have a [`Middleware`](https://morphtools.dev/docs/middleware) function. next-bridge has no middleware.
-- **Large integers.** Morph can map integers to `bigint`. next-bridge offers `number` or `string`.
-- **Tools.** Morph has commands that create, list, and check routes, with JSON output for scripts and coding agents.
-- **Benchmarks.** Morph publishes load tests. next-bridge has no performance measurements of requests.
+## Where Morph is ahead
 
-## Where next-bridge is ahead today
+- **OpenAPI.** Morph can write an [OpenAPI 3.1 document](https://morphtools.dev/docs/openapi) of your routes, for API references and clients in other languages. next-bridge cannot.
+- **Middleware.** A Morph route folder can have a [`Middleware`](https://morphtools.dev/docs/middleware) function that runs before its routes. In next-bridge, each handler calls a helper.
+- **Checks of the response.** The client of Morph compares each response with the Go type, and reports a difference. next-bridge checks that the response is JSON, and trusts its content.
+- **More types.** Morph can turn integers into `bigint`, times into `Date`, and `[]byte` into `Uint8Array`. next-bridge offers `number` or `string`.
+- **Schemas for other libraries.** Each Morph route has a [Standard Schema](https://morphtools.dev/docs/standard-schema) of its input and result, for example for form libraries. next-bridge has `call.validate(input)`.
+- **Tools.** Morph has commands that create, list, and check routes, with JSON output for scripts, and it writes rules for coding agents.
+- **Benchmarks.** Morph publishes [load tests](https://morphtools.dev/docs/benchmarks). next-bridge has no measurements of the speed of requests.
 
-- **Routes in TypeScript.** `route.ts` and `route.go` have the same calls, errors, and types. Morph only covers Go.
+## Where next-bridge is ahead
+
+- **Routes in TypeScript.** `route.ts` and `route.go` have the same calls, errors, and types, so a route can [move between the languages](go-and-typescript.md). Morph only covers Go.
 - **Streaming.** Morph routes receive and return [JSON only](https://morphtools.dev/docs/limits#routes).
-- **Files.** For the same reason, Morph has no uploads and downloads.
+- **Files.** For the same reason, Morph has no forms with uploads, and no downloads.
 - **Errors with typed data.** Each error code can have its own data.
-- **Rules in tags.** Rules such as `min`, `max`, and `email` are in the struct, and all broken rules are reported together.
+- **Rules in tags.** Rules such as `min`, `max`, and `email` are in the struct. All broken rules are reported together, and many also run in the browser.
+- **Cookies on the server.** Calls in Server Components forward the cookies of the visitor.
+- **Calls without HTTP.** The server can call a `route.ts` [directly](direct-calls.md).
 
 ## Details
 
-| | Morph 0.1.16 | next-bridge |
+| | Morph 0.2.0 | next-bridge 1.0 |
 |---|---|---|
 | Routes in `route.go` | Yes | Yes |
 | Routes in `route.ts` | No | Yes |
 | Streaming | No | Yes |
 | Uploads and downloads | No | Yes |
-| The `route.go` file | Generated from a function with a `// morph:GET` comment | Written by you, and never changed |
+| React Query and SWR | Yes, with a package for each | Yes |
+| OpenAPI | Yes | No |
+| Middleware | Yes, for each folder | No |
+| The `route.go` file | Generated from functions with a `// morph:GET` comment | Written by you, and never changed |
 | Generated client | In `morph/`, which you commit | In `.next-bridge/`, which Git ignores |
-| Data in an error | `code`, `message`, `field` | `code`, `message`, and typed `data` |
+| Data in an error | `code`, `message`, and sometimes `field` | `code`, `message`, and typed `data` |
 | Required fields and types | Checked in the client and on the server | Checked in the browser and on the server |
 | Rules for values | Code in `Validate()`. Enums are checked from the type | `validate` tags, and `Validate()` for the rest |
-| Report of broken rules | One field per response | All fields |
+| Broken rules in a response | One | All |
 | Fields that the struct does not have | Rejected | Ignored |
+| Largest body | 1 MB | 1 MB for JSON and 10 MB for forms. Can be changed for each route |
 | Cookies in Server Components | You pass them on | Forwarded, and can be turned off |
-| React Query and SWR | Yes | Not yet |
 | Oldest Go version | 1.27 | 1.26 |
+| API | Can change before 1.0 | Stable since 1.0 |
 | Windows | Not supported | Not tested |
 | Vercel and similar platforms | Not tested | Not tested |
 
 ## Which one
 
-Choose Morph if all your typed routes are in Go and return JSON, and you want React Query or SWR now. Choose next-bridge if you want TypeScript and Go routes behind one client, streams, or files.
+Choose Morph if all your typed routes are in Go and return JSON, and you want OpenAPI, middleware, or its tools. Choose next-bridge if you want routes in TypeScript and Go behind one client, streams, or files.
 
 The support for the Go language server in next-bridge contains code from Morph, see [THIRD_PARTY_NOTICES](../../packages/next-bridge/go-scanner/THIRD_PARTY_NOTICES).

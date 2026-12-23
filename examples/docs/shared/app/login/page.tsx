@@ -10,7 +10,8 @@ async function User() {
 export default function Page() {
   return (
     <form action={login}>
-      <input name="user" />
+      <input name="user" aria-label="Name" />
+      <input name="password" aria-label="Password" type="password" />
       <button>Log in</button>
       <Suspense>
         <User />

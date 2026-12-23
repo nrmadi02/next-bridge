@@ -1,6 +1,6 @@
 # Go and TypeScript
 
-A route can move from `route.ts` to `route.go`, or back, and its callers do not change. This page says what you can rely on.
+A route can move from `route.ts` to `route.go`, or back, and its callers do not change. This page says what you can rely on, how to move a route, and what to check.
 
 ## What is the same
 
@@ -28,11 +28,59 @@ The [demo app](../../examples/demo) has the same routes in both languages. CI se
 | The caller left | `ctx.Done()` | `signal`, in streams. In files, `body` is cancelled |
 | No content | Return `bridge.Empty` | Return nothing |
 
-## Move a route
+## Move a route from TypeScript to Go
 
-1. Write the new file with the same handler name and the same field names.
-2. Delete the old file. A folder cannot have both.
-3. Run `npx tsc --noEmit`. TypeScript reports every caller that the change breaks.
+Your app needs Go and a `go.mod`. If it has none yet, install Go and run `npx next-go-bridge init` again.
+
+1. **Write the `route.go`** in the same folder. Use the same name for the handler function, and the same names for all fields.
+2. **Delete the `route.ts`.** A folder cannot have both.
+3. **Check the types.** Run `npx next typegen` and `npx tsc --noEmit`. TypeScript reports every caller that the change breaks.
+4. **Go through the list below.** TypeScript cannot see these points.
+5. **Call the route** with a good input, a wrong input, and without a login.
+
+The callers do not change. That includes React Query and SWR, because the keys stay the same.
+
+### What to check
+
+**Who can call it**
+
+- The Go handler [checks the session](authentication.md) too. The `route.ts` had this check, or used a helper in TypeScript, and neither moves by itself.
+- Both languages must find the same sessions, so keep them in a database and not in a variable.
+- Options such as `trustedOrigins` and `maxBodySize` are repeated in Go: `bridge.TrustedOrigins(...)` and `bridge.MaxBodySize(...)`.
+
+**Input**
+
+- All rules of the schema are in `validate` tags or in [`Validate()`](validation.md#rules-across-fields). Changes that the schema made to a value, such as `trim()` or `default()`, are now code in the handler.
+- `optional()` becomes `omitempty`, and `nullish()` becomes a pointer. With `omitempty`, the handler cannot tell a missing value from an empty one. With a pointer, it can. See [Required fields](validation.md#required-fields).
+- Rules of an optional field start with `omitempty`.
+- The browser knows [fewer rules from Go](validation.md#rules-from-go) than from an imported schema. The others now fail after a request. A form must handle that error too.
+- If other files import the `schema.ts`, such as a form, they still use the old rules. Change or delete it.
+- Your own messages from the schema are gone. Choose the text for your users by `path`.
+- Strings, numbers, and booleans can be [read differently](#differences).
+
+**Result**
+
+- Fields have a `json` tag with the old name. Without one, the caller gets the Go name, such as `Title`.
+- A field that was left out before needs `omitempty`. Structs and times need `omitzero`.
+- Each error is defined in Go with the same code and status, and listed in `bridge.WithErrors`.
+- Code that compares times as text accepts both `05Z` and `05.000Z`.
+
+**On the server**
+
+- [Direct calls](direct-calls.md) stop for this route. The server client now sends an HTTP request, so the [address of your app](deployment.md#the-address-of-the-app) must be right. The request goes through `proxy.ts`, if it matches.
+- `React.cache`, `revalidatePath`, `cookies()`, and everything else from Next.js and npm does not exist in Go.
+- Variables of a module, such as a cache or a pool of connections, are not shared between the two languages. In `next dev`, they are not shared between Go routes either. In production they are, if they are in a package that the routes import.
+- A panic in a goroutine that you start [ends the Go program](errors.md#other-errors) with all its requests.
+- The build machine needs Go, and [the same system as the server](deployment.md#build).
+
+## Move a route from Go to TypeScript
+
+The steps are the same. Read the list from the other side, and also check:
+
+- `arrays` names all fields of `query` and `form` that are lists.
+- With Cache Components, a `GET` that reads nothing from the request is stored during the build. See the last row [below](#differences).
+- If you use direct calls, the route is now called without HTTP, and skips `proxy.ts`.
+- `form` is in memory as a whole.
 
 ## Differences
 
