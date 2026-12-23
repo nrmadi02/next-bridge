@@ -8,6 +8,8 @@ import { generate } from "../../../../packages/next-bridge/dist/codegen/index.js
 
 const demo = join(import.meta.dirname, "../..");
 const skipped = ["node_modules", ".next", ".next-bridge", ".data", "test-results", "tsconfig.tsbuildinfo"];
+/** Each check generates the types and runs `tsc`, while CI runs the browser tests on the same machine. */
+const TIMEOUT = 180_000;
 let root: string;
 
 /** A copy of the demo, so the files of the demo itself never change. */
@@ -21,6 +23,11 @@ beforeAll(async () => {
 });
 afterAll(() => rm(root, { recursive: true, force: true }));
 
+test("the demo has no type errors", async () => {
+  expect(await check()).toEqual([]);
+}, TIMEOUT);
+
+// Each test ends without type errors, so the next one does not have to check that again.
 test.each([
   { what: "a response field", file: "internal/posts/posts.go", from: '`json:"title"`', to: '`json:"headline"`', field: "title" },
   { what: "a request field", file: "app/api/go/posts/[id]/route.go", from: '`json:"version"`', to: '`json:"revision"`', field: "version" },
@@ -28,8 +35,6 @@ test.each([
   { what: "a field of a chunk", file: "app/api/go/chat/route.go", from: '`json:"text"`', to: '`json:"token"`', field: "text" },
   { what: "a form field", file: "app/api/go/lab/upload/route.go", from: '`form:"photos,omitempty"`', to: '`form:"pictures,omitempty"`', field: "photos" },
 ])("renaming $what in a Go struct is an error at the caller", async ({ file, from, to, field }) => {
-  expect(await check()).toEqual([]);
-
   await edit(file, from, to);
   const errors = await check();
   console.log(errors.filter((error) => error.startsWith("lib/calls.ts")).join("\n"));
@@ -37,7 +42,7 @@ test.each([
 
   await edit(file, to, from);
   expect(await check()).toEqual([]);
-});
+}, TIMEOUT);
 
 /** Generates the types and returns the errors of `tsc`. */
 async function check(): Promise<string[]> {
