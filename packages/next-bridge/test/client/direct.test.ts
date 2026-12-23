@@ -93,6 +93,17 @@ describe("request", () => {
     expect(server.requests).toEqual([]);
   });
 
+  it("ignores a Host header of the caller, like fetch", async () => {
+    let host: (string | null)[] = [];
+    const call = get((request) => {
+      host = [request.headers.get("host"), request.headers.get("x-forwarded-host")];
+      return Response.json(1);
+    });
+    await call(undefined, { headers: { host: "evil.example.com" } });
+    const own = `127.0.0.1:${server.port}`;
+    expect(host).toEqual([own, own]);
+  });
+
   it("sends forms with their files", async () => {
     const handler = async (request: NextRequest) => {
       const form = await request.formData();
@@ -261,6 +272,24 @@ describe("abort", () => {
     expect(await result).toBe(controller.signal.reason);
     expect(signal.aborted).toBe(true);
     expect(cancel).toHaveBeenCalledOnce();
+  });
+
+  it("stops a body that is sent without a pause, and lets other work run meanwhile", async () => {
+    let received: AbortSignal | undefined;
+    let left = 200_000;
+    const call = get((request) => {
+      received = request.signal;
+      return new Response(
+        new ReadableStream({
+          pull: (controller) => (left-- > 0 ? controller.enqueue(new Uint8Array(1000)) : controller.close()),
+        }),
+      );
+    });
+    const controller = new AbortController();
+    setTimeout(() => controller.abort(), 20);
+    expect(await rejection(call(undefined, { signal: controller.signal }))).toMatchObject({ name: "AbortError" });
+    expect(received!.aborted).toBe(true);
+    expect(left).toBeGreaterThan(0);
   });
 
   it("does not reach the handler after the response was read", async () => {

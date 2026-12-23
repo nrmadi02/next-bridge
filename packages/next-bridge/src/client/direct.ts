@@ -117,13 +117,14 @@ async function runHandler(op: OpMeta, { request, url, params, signal }: DirectCa
 function withServerHeaders({ url, headers: sent }: Request): Headers {
   const { host, port, protocol } = new URL(url);
   const result = new Headers(sent);
+  // `fetch` ignores it too. A handler compares it with `Origin`.
+  result.set("host", host);
   const defaults = {
     accept: "*/*",
     "accept-language": "*",
     "sec-fetch-mode": "cors",
     "user-agent": "node",
-    host,
-    "x-forwarded-host": result.get("host") ?? host,
+    "x-forwarded-host": host,
     "x-forwarded-port": port || (protocol === "https:" ? "443" : "80"),
     "x-forwarded-proto": protocol.slice(0, -1),
     "x-forwarded-for": "127.0.0.1",
@@ -131,6 +132,13 @@ function withServerHeaders({ url, headers: sent }: Request): Headers {
   for (const [name, value] of Object.entries(defaults)) if (!result.has(name)) result.set(name, value);
   return result;
 }
+
+/** How long a body may be read before other work in the server gets its turn. */
+const MAX_BUSY_MS = 5;
+
+/** `setImmediate` is much faster, but the Edge runtime does not have it. */
+const nextTurn = () =>
+  new Promise<void>((resolve) => void (typeof setImmediate === "function" ? setImmediate(resolve) : setTimeout(resolve, 0)));
 
 /**
  * Connects the body to the caller: when one side stops, so does the other. `finish` is called at the
@@ -152,6 +160,7 @@ function deliver(
     return new Response(null, init);
   }
 
+  let resumed = performance.now();
   const reader = (response.body as ReadableStream<Uint8Array<ArrayBuffer> | string>).getReader();
   const body = new ReadableStream<Uint8Array<ArrayBuffer>>(
     {
@@ -167,6 +176,13 @@ function deliver(
       },
       async pull(controller) {
         try {
+          // A body that is always ready would be read without a break. Until its end, no signal could stop
+          // it, and no other request would be answered.
+          if (performance.now() - resumed > MAX_BUSY_MS) {
+            await nextTurn();
+            resumed = performance.now();
+          }
+          if (connection.signal.aborted) return;
           const { done, value } = await reader.read();
           if (connection.signal.aborted) return;
           // Next also sends text, although a Response should only have bytes.
