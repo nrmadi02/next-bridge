@@ -144,6 +144,15 @@ You can send these from a handler:
 
 In TypeScript, `notFound()`, `forbidden()`, and `unauthorized()` from `next/navigation` work too.
 
+## Redirects
+
+`redirect()` in a `route.ts` answers the request with a redirect, as in every Next.js route. A visitor who opens the URL of the route moves to the other page. A visitor whose page calls the route with `api` does not:
+
+- The server client does not follow the redirect. The call fails with `INVALID_RESPONSE`, also with [direct calls](direct-calls.md).
+- In the browser, `fetch` follows the redirect, but the page stays the same. If the target is a page, such as `/login`, the call fails with `INVALID_RESPONSE`.
+
+So send an error from the handler, such as `UNAUTHORIZED`, and let the caller redirect: with `redirect()` in a Server Component or Server Action, or with `router.push()` in a Client Component.
+
 ## Other errors
 
 Any other error, a panic in Go, and an error that the route does not list become `INTERNAL_SERVER_ERROR`. The server writes the details to its log. The caller only gets them if `NODE_ENV` is `development`.

@@ -145,7 +145,7 @@ import { manifest } from "../.next-bridge/generated/manifest.server";
 export const api = createServerClient(manifest, { baseUrl: "https://internal.example.com" });
 ```
 
-A redirect is not followed. It becomes an `INVALID_RESPONSE` error.
+A redirect is not followed. It becomes an `INVALID_RESPONSE` error. See [Redirects](errors.md#redirects) for what to do instead.
 
 For routes in TypeScript, you can also turn on [direct calls](direct-calls.md), which skip HTTP. They also skip `proxy.ts`, so read that page first.
 

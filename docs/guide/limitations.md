@@ -35,6 +35,7 @@ Middleware, OpenAPI, WebSockets, and the Pages Router are not planned for versio
 ## Requests
 
 - A `GET` handler must not change data. Requests from other sites are only stopped for the other methods.
+- `redirect()` in a `route.ts` [does not move the visitor](errors.md#redirects) to another page if the route is called with `api`. The caller has to redirect.
 - Cookie values must be [safe in a URL](calling-routes.md#cookies-and-headers).
 - With a `proxy.ts` that matches the route, a body [stops at 10 MB](files.md#size-limits), also if you raised the limit of the route.
 - Go and TypeScript have small [differences](go-and-typescript.md#differences).
