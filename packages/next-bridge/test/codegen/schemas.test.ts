@@ -1,4 +1,4 @@
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, readFile, symlink, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import { generate } from "../../src/codegen/index";
@@ -121,6 +121,16 @@ describe("finding files", () => {
   });
 });
 
+it("reads the tsconfig.json that Next uses", async () => {
+  const root = await createApp({
+    [route]: importing("@/s"),
+    "lib/s.ts": schema,
+    "tsconfig.app.json": JSON.stringify({ compilerOptions: { paths: { "@/*": ["./lib/*"] } } }),
+  });
+  expect((await generate({ root })).diagnostics).toHaveLength(1);
+  expect((await generate({ root, tsconfigPath: "tsconfig.app.json" })).diagnostics).toEqual([]);
+});
+
 describe("code for the server", () => {
   it.each([
     ["server-only", `import "server-only";`],
@@ -133,6 +143,11 @@ describe("code for the server", () => {
     ["fs", `const fs = require("fs");`],
     ["node:crypto", `const load = () => import("node:crypto");`],
     ["fs/promises", `import fs = require("fs/promises");`],
+    ["fs", `const fs = require?.("fs");`],
+    ["fs", `namespace Files { const fs = require("fs"); }`],
+    ["react-dom/server", `import { renderToString } from "react-dom/server";`],
+    ["next/og", `import { ImageResponse } from "next/og";`],
+    ["next-go-bridge/config", `import { withNextBridge } from "next-go-bridge/config";`],
     ["../y/route", `import { GET } from "../y/route";`],
     ["./route", `import { POST } from "./route";`],
   ])("does not use a file that imports %s", async (specifier, line) => {
@@ -148,6 +163,16 @@ describe("code for the server", () => {
     ["for a cache", `${schema}export async function load() { "use cache: remote"; }`, `has the directive "use cache: remote"`],
     ["a dynamic path", `${schema}export const load = (name) => import(name);`, "has an import whose path is not a string"],
     ["a syntax error", `export const body = (`, "could not be read"],
+    ["a folder of imports", `${schema}const all = require.context("./", true);`, "has an import whose path is not a string"],
+    ["a file of its own", `${schema}new Worker(new URL("./w.ts", import.meta.url));`, `uses "import.meta"`],
+    ["a variable of the server", `${schema}const url = process.env.DATABASE_URL;`, `uses "process"`],
+    ["an optional variable", `${schema}const url = process?.env?.DATABASE_URL;`, `uses "process"`],
+    ["a computed variable", `${schema}const url = process.env[name];`, `uses "process"`],
+    ["a computed public variable", `${schema}const url = process.env["NEXT_PUBLIC_A"];`, `uses "process"`],
+    ["all variables", `${schema}const { DATABASE_URL } = process.env;`, `uses "process"`],
+    ["the process", `${schema}const { env } = process;`, `uses "process"`],
+    ["the process as an argument", `${schema}read(process);`, `uses "process"`],
+    ["the global process", `${schema}const url = globalThis.process.env.DATABASE_URL;`, `uses "process"`],
   ])("does not use a file with %s", async (_, code, reason) => {
     expect(await reasonFor("./schema", { "app/api/x/schema.ts": code })).toBe(`app/api/x/schema.ts ${reason}`);
   });
@@ -179,6 +204,42 @@ describe("code for the server", () => {
     expect(await reasonFor("./schema", files)).toBe("");
     const tsconfig = JSON.stringify({ compilerOptions: { verbatimModuleSyntax: true } });
     expect(await reasonFor("./schema", { ...files, "tsconfig.json": tsconfig })).toBe('app/api/x/schema.ts imports "next/server"');
+  });
+
+  it("uses a file with variables that are the same in the browser, or with another process", async () => {
+    const code = `${zod}
+      const limit = Number(process.env.NEXT_PUBLIC_LIMIT);
+      const isDev = process.env.NODE_ENV === "development";
+      export const body = z.object({ process: z.string() }).refine((body) => body.process.length < limit || isDev);`;
+    expect(await reasonFor("./schema", { "app/api/x/schema.ts": code })).toBe("");
+  });
+
+  it("follows a package of the workspace, but not an installed one", async () => {
+    const root = await createApp({
+      "web/app/api/x/route.ts": importing("@acme/shared"),
+      "packages/shared/package.json": JSON.stringify({ name: "@acme/shared", exports: { ".": "./src/index.ts" } }),
+      "packages/shared/src/index.ts": `export { body } from "./body"; export * from "./db";`,
+      "packages/shared/src/body.ts": schema,
+      "packages/shared/src/db.ts": `import "server-only";`,
+      "node_modules/server-only/index.js": "",
+      "node_modules/.pnpm/a@1/node_modules/a/index.js": `require("fs");`,
+    });
+    const web = join(root, "web");
+    await mkdir(join(web, "node_modules/@acme"), { recursive: true });
+    await symlink(join(root, "packages/shared"), join(web, "node_modules/@acme/shared"));
+    await symlink(join(root, "node_modules/.pnpm/a@1/node_modules/a"), join(web, "node_modules/a"));
+    const messages = async () => (await generate({ root: web })).diagnostics.map(({ message }) => message.replace(/^.* because /, ""));
+    expect(await messages()).toEqual(['../packages/shared/src/db.ts imports "server-only".']);
+    await write(root, { "packages/shared/src/db.ts": "" });
+    expect(await messages()).toEqual([]);
+    expect(await readValidators(web)).toContain('import { body as schema1 } from "@acme/shared";');
+
+    await write(root, { "web/app/api/x/route.ts": importing("@acme/shared/other") });
+    expect(await messages()).toEqual([
+      'app/api/x/route.ts imports "@acme/shared/other", a local package whose file could not be found with require.resolve().',
+    ]);
+    await write(root, { "web/app/api/x/route.ts": importing("a") });
+    expect(await messages()).toEqual([]);
   });
 
   it("uses a file called route.ts outside of the app folder", async () => {
@@ -247,7 +308,8 @@ it("notices a change in a schema file without a new scan, and names the files th
   await write(root, { "app/api/x/more.ts": "" });
   expect(await update()).toEqual([]);
   expect([...schemaFiles].sort()).toEqual(
-    ["app/api/x/more.ts", "app/api/x/schema.ts", "tsconfig.json"].map((file) => join(root, file)),
+    // A .tsx file would be used instead, if there was one.
+    ["app/api/x/more.ts", "app/api/x/more.tsx", "app/api/x/schema.ts", "app/api/x/schema.tsx", "tsconfig.json"].map((file) => join(root, file)),
   );
   expect(await readValidators(root)).toContain("schema1");
 

@@ -15,12 +15,12 @@ export async function gen(root: string): Promise<boolean> {
     );
   }
   const { config, turbopackRoot } = await loadNextConfig(root);
-  const { basePath, trailingSlash } = config;
+  const { basePath, trailingSlash, typescript } = config;
   // In CI, this may be the first command after an update of next-bridge.
   const { changed, warnings } = await syncGoModule({ root, turbopackRoot, download: false });
   for (const file of changed) console.log(`next-bridge: updated ${file}`);
   for (const warning of warnings) console.warn(warning);
-  return printResult(await generate({ root, basePath, trailingSlash }));
+  return printResult(await generate({ root, basePath, trailingSlash, tsconfigPath: typescript.tsconfigPath }));
 }
 
 /** Returns false if the scanned code has errors. */

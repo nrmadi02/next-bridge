@@ -123,8 +123,8 @@ export const api = ${factory}(manifest${isClient ? ", { validators }" : ""});
   }
 
   // So that the imports in lib exist.
-  const { basePath, trailingSlash } = config;
-  const generated = await attempt(async () => printResult(await generate({ root, basePath, trailingSlash })));
+  const { basePath, trailingSlash, typescript } = config;
+  const generated = await attempt(async () => printResult(await generate({ root, basePath, trailingSlash, tsconfigPath: typescript.tsconfigPath })));
 
   const files = [...new Set(changed)].map((file) => `  ${relative(root, file)}`).sort();
   const complete = notes.length + problems.length === 0;

@@ -28,6 +28,8 @@ export type GenerateOptions = {
    * not exist, but would be used if they did.
    */
   schemaFiles?: Set<string>;
+  /** `typescript.tsconfigPath` of next.config, relative to `root`. */
+  tsconfigPath?: string;
 } & Partial<NextOptions>;
 
 export type GenerateResult = {
@@ -47,6 +49,7 @@ export async function generate({
   trailingSlash = false,
   scans,
   schemaFiles = new Set(),
+  tsconfigPath,
 }: GenerateOptions): Promise<GenerateResult> {
   root = resolve(root);
   const files = await findRouteFiles(root);
@@ -56,7 +59,7 @@ export async function generate({
   const routes = [...go.routes, ...ts.routes];
   // Not part of the scan of a route, because it depends on other files.
   schemaFiles.clear();
-  const schemas = await checkSchemas(root, ts.routes, schemaFiles);
+  const schemas = await checkSchemas(root, ts.routes, schemaFiles, tsconfigPath);
   const diagnostics = [...go.diagnostics, ...ts.diagnostics, ...validate(routes), ...schemas.diagnostics].sort(
     (a, b) => (a.file === b.file ? a.line - b.line : a.file < b.file ? -1 : 1),
   );

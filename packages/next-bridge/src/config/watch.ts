@@ -136,7 +136,7 @@ export class Watcher {
    * only a reason to look, because it differs between systems and editors.
    */
   private async check(): Promise<void> {
-    const { root, basePath, trailingSlash } = this.options;
+    const { root, basePath, trailingSlash, tsconfigPath } = this.options;
     const started = Date.now();
     const files = await findRouteFiles(root);
     const all = [...files.go, ...files.ts];
@@ -176,7 +176,7 @@ export class Watcher {
         await prepareGo(this.options, false);
         this.prepared = go;
       }
-      const { diagnostics } = await generate({ root, basePath, trailingSlash, scans: this.scans, schemaFiles: this.schemaFiles });
+      const { diagnostics } = await generate({ root, basePath, trailingSlash, tsconfigPath, scans: this.scans, schemaFiles: this.schemaFiles });
       const failed = diagnostics.some(({ severity }) => severity === "error");
       this.written ||= !failed;
       this.outcome = () => this.print(diagnostics.map(formatDiagnostic), failed);

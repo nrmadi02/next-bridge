@@ -1,6 +1,6 @@
-import { statSync } from "node:fs";
+import { realpathSync, statSync } from "node:fs";
 import { readFile } from "node:fs/promises";
-import { isBuiltin } from "node:module";
+import { createRequire, isBuiltin } from "node:module";
 import { basename, dirname, join, relative, resolve, sep } from "node:path";
 import * as t from "@babel/types";
 import type { Diagnostic, RouteIR, SchemaImport } from "./ir";
@@ -18,10 +18,11 @@ export async function checkSchemas(
   root: string,
   routes: RouteIR[],
   files: Set<string>,
+  tsconfigPath?: string,
 ): Promise<{ skipped: Set<SchemaImport>; diagnostics: Diagnostic[] }> {
   const skipped = new Set<SchemaImport>();
   const isImported = ({ ts }: RouteIR) => Object.values(ts?.schemas ?? {}).some(({ from }) => from === "import");
-  const modules = routes.some(isImported) ? new Modules(root, files, await readImportOptions(root, files)) : undefined;
+  const modules = routes.some(isImported) ? new Modules(root, files, await readImportOptions(root, files, tsconfigPath)) : undefined;
 
   const diagnostics = routes.map(async ({ name, source: { file }, ts }): Promise<Diagnostic[]> => {
     const inline: string[] = [];
@@ -77,8 +78,11 @@ const serverModules = [
   "next/headers",
   "next/server",
   "next/cache",
+  "next/og",
+  "react-dom/server",
   "next-go-bridge/server",
   "next-go-bridge/client/server",
+  "next-go-bridge/config",
 ];
 
 /** In the order of Next. */
@@ -147,9 +151,18 @@ class Modules {
     const problem = (reason = "") => ({ problem: `${this.nameOf(from)} imports "${specifier}"${reason}` });
     if (isBuiltin(specifier) || serverModules.includes(specifier.replace(/\.js$/, ""))) return problem();
 
-    const file = this.findLocal(specifier, dirname(from));
+    let file = this.findLocal(specifier, dirname(from));
     if (file === undefined) {
-      return isInstalled(specifier, dirname(from)) ? undefined : problem(notFound);
+      const folder = findPackage(specifier, dirname(from));
+      if (folder === undefined) return problem(notFound);
+      if (folder.split(sep).includes("node_modules")) return undefined;
+      // A package of the workspace, which can have code for the server like any other local file.
+      try {
+        file = realpathSync(createRequire(from).resolve(specifier));
+      } catch {
+        // Also if its "exports" only have the condition "import".
+        return problem(", a local package whose file could not be found with require.resolve()");
+      }
     }
     if (file.split(sep).includes("node_modules")) return undefined;
     if (/^(src\/)?app\/(.*\/)?route\.[jt]sx?$/.test(this.nameOf(file))) return problem(", which is a route file");
@@ -180,11 +193,12 @@ class Modules {
       if (name) candidates.unshift(`${name}${prefix}ts`, ...(prefix ? [] : [`${name}tsx`]));
       if (/\.([cm]?[jt]sx?|json)$/.test(path) && !/\.d\.[cm]?ts$/.test(path)) candidates.unshift(path);
     }
-    const file = candidates.find(isFile);
+    let file = candidates.find(isFile);
     // The package.json of a folder can name another file than the index.
-    if (file && !(dirname(file) === path && isFile(join(path, "package.json")))) return file;
-    for (const candidate of candidates) this.files.add(candidate);
-    return undefined;
+    if (file && dirname(file) === path && isFile(join(path, "package.json"))) file = undefined;
+    // These would be used instead if they existed.
+    for (const candidate of file ? candidates.slice(0, candidates.indexOf(file)) : candidates) this.files.add(candidate);
+    return file;
   }
 
   private nameOf(file: string): string {
@@ -209,15 +223,32 @@ function matchPattern(specifier: string, patterns: string[]): { pattern: string;
   return best;
 }
 
-/** Whether a package is in node_modules. An alias that is not in tsconfig.json is not. */
-function isInstalled(specifier: string, folder: string): boolean {
+/** The real folder of a package in node_modules. There is none for an alias that is not in tsconfig.json. */
+function findPackage(specifier: string, folder: string): string | undefined {
   const name = /^(@[^/]+\/)?[^/]+/.exec(specifier)?.[0];
-  if (!name || /^[.#]/.test(name)) return false;
+  if (!name || /^[.#]/.test(name)) return undefined;
   for (; ; folder = dirname(folder)) {
-    if (statSync(join(folder, "node_modules", name), { throwIfNoEntry: false })) return true;
-    if (folder === dirname(folder)) return false;
+    const path = join(folder, "node_modules", name);
+    if (statSync(path, { throwIfNoEntry: false })) return realpathSync(path);
+    if (folder === dirname(folder)) return undefined;
   }
 }
+
+/** `process.env.NODE_ENV` or `process.env.NEXT_PUBLIC_...`. Next replaces them, so they are the same in the browser. */
+const isPublicVariable = ({ object, property, computed }: t.MemberExpression): boolean =>
+  !computed &&
+  t.isIdentifier(property) &&
+  /^(NODE_ENV$|NEXT_PUBLIC_)/.test(property.name) &&
+  t.isMemberExpression(object, { computed: false }) &&
+  t.isIdentifier(object.object, { name: "process" }) &&
+  t.isIdentifier(object.property, { name: "env" });
+
+/** Whether an identifier is a variable, or a property of the global object. */
+const isGlobal = (node: t.Identifier, parent: t.Node): boolean =>
+  t.isReferenced(node, parent) ||
+  ((t.isMemberExpression(parent) || t.isOptionalMemberExpression(parent)) &&
+    t.isIdentifier(parent.object) &&
+    /^(globalThis|global)$/.test(parent.object.name));
 
 async function readModule(file: string): Promise<Module> {
   if (file.endsWith(".json")) return { imports: [] };
@@ -243,15 +274,40 @@ async function readModule(file: string): Promise<Module> {
       }
     }
   }
-  walk(program, undefined, (node) => {
+  /** Uses of `process` and `require` that are known to be fine. */
+  const known = new Set<t.Node>();
+  const visit = (node: t.Node, parent?: t.Node): boolean => {
     if (t.isDirective(node) && /^use (server|cache)\b/.test(node.value.value)) {
       problem = `has the directive "${node.value.value}"`;
-    } else if (t.isCallExpression(node) && (t.isImport(node.callee) || t.isIdentifier(node.callee, { name: "require" }))) {
+    } else if (
+      (t.isCallExpression(node) || t.isOptionalCallExpression(node)) &&
+      (t.isImport(node.callee) || t.isIdentifier(node.callee, { name: "require" }))
+    ) {
       const [argument] = node.arguments;
+      known.add(node.callee);
       if (t.isStringLiteral(argument)) imports.push({ specifier: argument.value, typesOnly: false });
       else problem = "has an import whose path is not a string";
+    } else if (t.isMemberExpression(node) && isPublicVariable(node)) {
+      known.add((node.object as t.MemberExpression).object);
+    } else if (t.isMetaProperty(node) && node.meta.name === "import") {
+      problem = 'uses "import.meta"';
+    } else if (t.isIdentifier(node) && !known.has(node) && parent && isGlobal(node, parent)) {
+      if (node.name === "process") problem = 'uses "process"';
+      if (node.name === "require") problem = "has an import whose path is not a string";
     }
     return problem !== undefined;
-  });
+  };
+  walk(program, undefined, visit);
+  // walk() leaves out namespaces, together with the types.
+  const visitNamespaces = (statements: t.Statement[]): void => {
+    for (const statement of statements) {
+      let node: t.Node | null | undefined = t.isExportNamedDeclaration(statement) ? statement.declaration : statement;
+      while (t.isTSModuleDeclaration(node) && !node.declare) node = node.body;
+      if (!t.isTSModuleBlock(node)) continue;
+      for (const inner of node.body) walk(inner, node, visit);
+      visitNamespaces(node.body);
+    }
+  };
+  visitNamespaces(program.body);
   return { imports, ...(problem !== undefined && { problem }) };
 }

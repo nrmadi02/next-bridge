@@ -56,13 +56,14 @@ function prepare(
 
     let state = started.get(key);
     if (!state) {
-      const { basePath, trailingSlash, experimental, outputFileTracingRoot, turbopack } = resolved;
+      const { basePath, trailingSlash, experimental, outputFileTracingRoot, turbopack, typescript } = resolved;
       // Next resolves these against the current folder, and prefers the first one.
       const turbopackRoot = outputFileTracingRoot ?? turbopack?.root;
       const promise = start({
         root,
         basePath,
         trailingSlash,
+        tsconfigPath: typescript?.tsconfigPath,
         goRoutes: experimental?.goRoutes === true,
         turbopackRoot: turbopackRoot === undefined ? undefined : resolve(turbopackRoot),
       });

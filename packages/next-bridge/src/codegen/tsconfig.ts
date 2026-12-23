@@ -14,10 +14,14 @@ export type ImportOptions = {
 };
 
 /**
- * Reads tsconfig.json in `root` and the files that it extends. Problems in them are ignored, because
+ * Reads the tsconfig.json of the app in `root` and the files that it extends. Problems in them are ignored, because
  * Next and the editor report them. The files are added to `files`.
  */
-export async function readImportOptions(root: string, files: Set<string>): Promise<ImportOptions> {
+export async function readImportOptions(
+  root: string,
+  files: Set<string>,
+  path = "tsconfig.json",
+): Promise<ImportOptions> {
   async function read(file: string, parents: string[]): Promise<ImportOptions> {
     files.add(file);
     const text = await readFile(file, "utf8").catch(() => undefined);
@@ -44,7 +48,7 @@ export async function readImportOptions(root: string, files: Set<string>): Promi
     return options;
   }
 
-  const options = await read(resolve(root, "tsconfig.json"), []);
+  const options = await read(resolve(root, path), []);
   if (options.paths && options.baseUrl) options.paths.folder = options.baseUrl;
   return options;
 }

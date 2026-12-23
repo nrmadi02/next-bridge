@@ -11,6 +11,8 @@ export type BuildOptions = {
   goRoutes: boolean;
   /** Absolute. */
   turbopackRoot?: string;
+  /** Relative to `root`. */
+  tsconfigPath?: string;
 } & Partial<NextOptions>;
 
 /** Set after a successful build, for the processes that `next build` starts, which load the config again. */
@@ -18,10 +20,10 @@ const variable = "NEXT_BRIDGE_BUILD_ROOT";
 
 /** For `next build`. Throws if the code cannot be generated, which stops the build. */
 export async function build(options: BuildOptions): Promise<void> {
-  const { root, basePath, trailingSlash } = options;
+  const { root, basePath, trailingSlash, tsconfigPath } = options;
   if (process.env[variable] === root) return;
   await prepareGo(options, true);
-  const { diagnostics } = await generate({ root, basePath, trailingSlash });
+  const { diagnostics } = await generate({ root, basePath, trailingSlash, tsconfigPath });
   const text = diagnostics.map(formatDiagnostic).join("\n");
   if (diagnostics.some(({ severity }) => severity === "error")) {
     throw withoutStack(new Error(`next-bridge: the code could not be generated because of these errors.\n${text}`));
