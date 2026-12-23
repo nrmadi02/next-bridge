@@ -35,6 +35,11 @@ const COMMAND_TIMEOUT = 5 * 60_000;
 const CHANGES = 10;
 /** The goal in milliseconds. A CI machine is slow and shared, so there it only applies to the median. */
 const TYPES_LIMIT = 1_000;
+/**
+ * How often to measure before the test fails. Something else on a CI machine can slow down one round,
+ * but code that is too slow misses the goal in every round.
+ */
+const ROUNDS = process.env.CI ? 3 : 1;
 
 const args = process.argv.slice(2);
 const keep = args.includes("--keep");
@@ -288,7 +293,7 @@ async function testApp(name, tarball) {
     return performance.now() - started;
   }
 
-  async function measureTypes(source) {
+  async function measureTypes(source, round = 1) {
     const times = [];
     for (let index = 0; index < CHANGES; index++) {
       const field = `\tField${index} int \`json:"field${index}"\`\n}\n\nfunc getById`;
@@ -300,6 +305,7 @@ async function testApp(name, tarball) {
     const worst = times.at(-1);
     say(`Go struct to TypeScript type, ${CHANGES} changes: median ${Math.round(median)} ms, worst ${Math.round(worst)} ms`);
     const measured = process.env.CI ? median : worst;
+    if (measured >= TYPES_LIMIT && round < ROUNDS) return measureTypes(source, round + 1);
     assert.ok(measured < TYPES_LIMIT, `a change of the Go struct took ${Math.round(measured)} ms to reach types.d.ts, more than ${TYPES_LIMIT} ms`);
   }
 
