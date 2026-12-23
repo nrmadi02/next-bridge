@@ -1,4 +1,4 @@
-// Checks README.md and docs/guide:
+// Checks README.md, docs/guide, and the skill for AI agents:
 //
 //   pnpm check:docs [--write]
 //
@@ -9,6 +9,7 @@
 //
 //   A block that is only a fragment says why: <!-- fragment: reason -->. `--write` updates the copies.
 // - Every relative link points to a file in Git, and every anchor to a heading.
+// - The skill names pages of the guide without a link, because they are in node_modules for its reader.
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
@@ -17,9 +18,11 @@ const root = join(import.meta.dirname, "..");
 const examples = join(root, "examples/docs");
 const write = process.argv.includes("--write");
 
+const SKILL = "packages/next-bridge/skills/next-go-bridge/SKILL.md";
 const files = [
   join(root, "README.md"),
   ...readdirSync(join(root, "docs/guide")).filter((name) => name.endsWith(".md")).sort().map((name) => join(root, "docs/guide", name)),
+  join(root, SKILL),
 ];
 const problems = [];
 const fragments = [];
@@ -136,6 +139,10 @@ for (const file of files) {
     console.log(`Updated ${relative(root, file)}`);
   }
   checkLinks(file, text);
+}
+
+for (const [, page] of readFileSync(join(root, SKILL), "utf8").matchAll(/`([\w-]+\.md)`/g)) {
+  if (!existsSync(join(root, "docs/guide", page))) problems.push(`${SKILL}: docs/guide/${page} does not exist`);
 }
 
 for (const problem of problems) console.error(problem);

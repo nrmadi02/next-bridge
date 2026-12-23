@@ -15,5 +15,6 @@ playwright-report/
 /docs/*
 !/docs/guide/
 
-# Written from the README in the root when the package is packed.
+# Written from the README in the root and docs/guide when the package is packed.
 /packages/next-bridge/README.md
+/packages/next-bridge/docs/

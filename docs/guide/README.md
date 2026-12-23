@@ -14,6 +14,7 @@
 | [Uploads and downloads](files.md) | Receive files in a form, send a file, and the size limits |
 | [Go and TypeScript](go-and-typescript.md) | What is the same in both languages, what is not, and how to move a route |
 | [Deployment](deployment.md) | Build and run the app on your own server, Go versions, and security fixes |
+| [AI agents](ai-agents.md) | Teach Claude Code, Codex, Antigravity, opencode, and others how to use next-bridge |
 | [Limitations](limitations.md) | What does not work, and what is not tested |
 | [Comparison with Morph](comparison-with-morph.md) | How next-bridge differs from a similar project |
 

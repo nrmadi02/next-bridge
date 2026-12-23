@@ -28,6 +28,7 @@ The types come from your handlers. Both languages follow the same contract, so y
 - **Typed errors.** Each error code has its own type of `data`.
 - **React Query and SWR.** If you use one of them, every `GET` call gives it the key, the function, and the types.
 - **Works in Client Components, Server Components, and Server Actions.** On the server, the cookies of the visitor are forwarded, and a `route.ts` can be called without HTTP.
+- **Ready for AI agents.** A [skill](docs/guide/ai-agents.md) teaches Claude Code, Codex, Antigravity, opencode, and others how to use it.
 - **Gradual adoption.** Handlers that do not use next-bridge keep working as before.
 
 ## Requirements
@@ -170,6 +171,7 @@ for await (const chunk of api.chat.send.stream({ body: { prompt: "Tell me a stor
 - [Uploads and downloads](docs/guide/files.md)
 - [Go and TypeScript](docs/guide/go-and-typescript.md): what is the same, what is not, and how to move a route
 - [Deployment](docs/guide/deployment.md): standalone builds, Docker, Go versions, and security fixes
+- [AI agents](docs/guide/ai-agents.md): teach your coding agent how to use next-bridge
 - [Limitations](docs/guide/limitations.md): read this before you use next-bridge in a real project
 - [Comparison with Morph](docs/guide/comparison-with-morph.md)
 
@@ -211,8 +213,9 @@ pnpm build
 | [`packages/next-bridge/src`](packages/next-bridge/src) | Client, TypeScript SDK, code generator, and CLI |
 | [`packages/next-bridge/go`](packages/next-bridge/go) | Go SDK |
 | [`packages/next-bridge/go-scanner`](packages/next-bridge/go-scanner) | Program that reads `route.go` |
+| [`packages/next-bridge/skills`](packages/next-bridge/skills) | Skill for AI agents |
 | [`examples/demo`](examples/demo) | Demo app and contract tests |
-| [`examples/docs`](examples/docs) | The code in this file and in the [guide](docs/guide/README.md). After a change, run `pnpm check:docs --write` |
+| [`examples/docs`](examples/docs) | The code in this file, in the [guide](docs/guide/README.md), and in the skill. After a change, run `pnpm check:docs --write` |
 
 ## Security
 

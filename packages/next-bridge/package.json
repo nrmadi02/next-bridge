@@ -52,15 +52,17 @@
   },
   "files": [
     "dist",
+    "docs",
     "go",
     "go-scanner",
+    "skills",
     "!go/**/*_test.go",
     "!go-scanner/**/*_test.go",
     "!go-scanner/**/testdata"
   ],
   "scripts": {
     "build": "tsdown",
-    "prepack": "pnpm run build && node ../../scripts/package-readme.mjs",
+    "prepack": "pnpm run build && node ../../scripts/package-docs.mjs",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
     "test:go": "pnpm run \"/^test:go:/\"",
