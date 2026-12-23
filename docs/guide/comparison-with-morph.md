@@ -30,7 +30,7 @@
 | The `route.go` file | Generated from a function with a `// morph:GET` comment | Written by you, and never changed |
 | Generated client | In `morph/`, which you commit | In `.next-bridge/`, which Git ignores |
 | Data in an error | `code`, `message`, `field` | `code`, `message`, and typed `data` |
-| Required fields and types | Checked in the client and on the server | Checked on the server |
+| Required fields and types | Checked in the client and on the server | Checked in the browser and on the server |
 | Rules for values | Code in `Validate()`. Enums are checked from the type | `validate` tags, and `Validate()` for the rest |
 | Report of broken rules | One field per response | All fields |
 | Fields that the struct does not have | Rejected | Ignored |

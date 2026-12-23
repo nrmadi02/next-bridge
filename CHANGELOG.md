@@ -8,7 +8,11 @@ next-bridge is published on npm as `next-go-bridge`.
 - Downloads: `bridge.File` and `defineFile`. The call returns `{ blob, filename, contentType }`
 - In the generated types, a Go type called `File` or `Blob` now has the name of its package in front, such as `BlogFile`
 
-See [Uploads and downloads](docs/guide/files.md).
+- Validation in the browser: a call with an invalid input fails without a request, and `call.validate(input)` checks without sending. It uses the types and `validate` tags in Go, and the schemas that a `route.ts` imports from another file
+- `next-go-bridge gen` and `next dev` print an info for a schema that is written in `route.ts`, because the browser cannot use it
+- A field whose type is a named pointer, such as `type ItemPtr *Item`, is now optional in the generated types, as it is in Go
+
+To turn on validation in the browser in an existing app, change `lib/api.client.ts` as shown in [Validation](docs/guide/validation.md#in-the-browser). See also [Uploads and downloads](docs/guide/files.md).
 
 ## 0.1.0-alpha.0
 

@@ -6,7 +6,6 @@ next-bridge is an alpha version. Its API can still change.
 
 These are planned, and do not exist in this version:
 
-- Validation in the browser, before a request is sent
 - Calls from Server Components to `route.ts` without HTTP
 - React Query and SWR
 
@@ -45,7 +44,15 @@ Middleware, OpenAPI, WebSockets, and the Pages Router are not planned for versio
 
 - `Validate()` runs only on the request struct. It does not run on the type of `Body`, or on a struct inside it.
 - `validate` tags on the items of a list or map run only if the field has `dive`.
-- If the key of a map contains `][`, the `path` of a broken rule is split at that place.
+- If the key of a map contains `][` or a control character, or if its type has a `String()` or `Error()` method, the `path` of a broken rule can be different from the key.
+
+## Validation in the browser
+
+- Some rules [run only on the server](validation.md#rules-from-go), so a call that passes in the browser can still fail with a `VALIDATION_ERROR`.
+- If a query has a name such as `__proto__`, `constructor`, or `toString`, or one that starts with `nxtP` or `nxtI`, only the server checks the call. Next.js can lose values of such a query.
+- A schema in TypeScript runs with the clock and the time zone of the visitor. See [Schemas in TypeScript](validation.md#schemas-in-typescript).
+- A page that was opened before a deployment still has the old rules. If you relax a rule, that page keeps rejecting the input until it is loaded again.
+- The rules are written for the version of `go-playground/validator` that next-bridge requires. If your `go.mod` has a newer one, its rules may differ.
 
 ## Streaming
 

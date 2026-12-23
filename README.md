@@ -22,7 +22,7 @@ The types come from your handlers. Both languages follow the same contract, so y
 - **Types without a schema file.** Rename a field in a Go struct, and TypeScript reports every caller that breaks.
 - **Streaming.** Read the chunks of a Go or TypeScript handler with `for await`. If the caller stops, the handler stops too.
 - **Files.** Upload files in a form, and download them, with the same types as other calls.
-- **Validation on the server.** Struct tags from [go-playground/validator](https://github.com/go-playground/validator) in Go, and any [Standard Schema](https://standardschema.dev) library in TypeScript, such as Zod or Valibot.
+- **Validation, also in the browser.** The server checks every request, and the browser does not send an input that breaks a rule it knows. Use struct tags from [go-playground/validator](https://github.com/go-playground/validator) in Go, and any [Standard Schema](https://standardschema.dev) library in TypeScript, such as Zod or Valibot.
 - **Typed errors.** Each error code has its own type of `data`.
 - **Works in Client Components, Server Components, and Server Actions.** On the server, the cookies of the visitor are forwarded.
 - **Gradual adoption.** Handlers that do not use next-bridge keep working as before.
@@ -177,7 +177,7 @@ The Go SDK is part of the npm package. `init` points `go.mod` to it, so both alw
 - [x] `init`, automatic types in `next dev`, and editor support for Go
 - [x] Streaming, and the first alpha release
 - [x] File uploads and downloads
-- [ ] Validation in the browser, before a request is sent
+- [x] Validation in the browser, before a request is sent
 - [ ] Direct calls from Server Components to `route.ts`, without HTTP
 - [ ] React Query and SWR
 

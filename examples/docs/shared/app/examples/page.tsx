@@ -6,6 +6,7 @@ import * as errors from "@/examples/errors";
 import * as files from "@/examples/files";
 import * as quick from "@/examples/quick";
 import * as streams from "@/examples/streams";
+import * as validation from "@/examples/validation";
 
 const examples: Record<string, () => unknown> = {
   typedCall: quick.typedCall,
@@ -21,8 +22,10 @@ const examples: Record<string, () => unknown> = {
   "streams.leave": streams.leave,
   "streams.before": () => streams.errors("secret"),
   "streams.after": () => streams.errors("this is secret"),
-  "streams.invalid": () => streams.errors("").catch((error) => [error.code, error.status]),
+  "streams.invalid": () => streams.errors("").catch((error) => error.code),
   "streams.again": streams.again,
+  "validation.check": () => Promise.all([validation.check("Hello"), validation.check("Hi")]),
+  "validation.issuesOfEvent": validation.issuesOfEvent,
 };
 
 /** Runs every example, and shows the results for tests/examples.spec.ts. */

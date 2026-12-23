@@ -32,6 +32,14 @@ test("the examples have the results that the docs describe", async ({ page }) =>
   await page.getByRole("button", { name: "Run" }).click();
   await expect(page.getByTestId("results")).not.toBeEmpty();
   const results = JSON.parse((await page.getByTestId("results").textContent())!);
+  // The browser does not check `Validate` of Go, or a schema that is inside route.ts.
+  const { "validation.check": check, "validation.issuesOfEvent": issuesOfEvent } = results;
+  expect([
+    { check: ["valid", "invalid"], issuesOfEvent: [] }, // Go
+    { check: ["valid", "valid"], issuesOfEvent: ["body"] }, // TypeScript
+  ]).toContainEqual({ check, issuesOfEvent });
+  delete results["validation.check"];
+  delete results["validation.issuesOfEvent"];
   const [issue] = results["errors.dates"];
   expect(["", "body"]).toContain(issue.path); // Go and TypeScript differ here
   expect(results).toEqual({
@@ -60,7 +68,7 @@ test("the examples have the results that the docs describe", async ({ page }) =>
     "streams.leave": "Tell",
     "streams.before": { words: [], end: "filtered: secret", status: 422 },
     "streams.after": { words: ["this", "is"], end: "filtered: secret", status: 200 },
-    "streams.invalid": ["VALIDATION_ERROR", 400],
+    "streams.invalid": "VALIDATION_ERROR",
     "streams.again": "TypeError",
   });
 });

@@ -34,7 +34,7 @@ await api.posts.getById("42"); // the same as getById({ id: "42" })
 
 A path parameter cannot be empty, `.`, or `..`. The call then throws a `TypeError` and sends nothing.
 
-next-bridge does not check the other values in the browser yet. The server does, see [Validation](validation.md).
+In the browser, next-bridge also checks the other values before it sends a request, see [Validation](validation.md#in-the-browser).
 
 ## Options
 
@@ -69,8 +69,9 @@ A call returns the data, or throws a `BridgeError`. There are other forms:
 | `call.safe(input)` | `{ ok: true, data }` or `{ ok: false, error }` |
 | `call.withMeta(input)` | `{ data, status, headers }` |
 | `call.isError(error, code)` | Whether a caught error has this code |
+| `call.validate(input)` | `{ ok: true }` or `{ ok: false, error }`, [without a request](validation.md#in-the-browser). Only in the browser |
 | `call.url(input)` | The URL. Only for `GET` routes |
-| `call.stream(input)` | The chunks of a [stream](streaming.md). A stream has only `stream` and `isError` |
+| `call.stream(input)` | The chunks of a [stream](streaming.md). A stream has only `stream`, `validate`, and `isError` |
 
 A [download](files.md#download-a-file) returns `{ blob, filename, contentType }`, and has no `withMeta`.
 

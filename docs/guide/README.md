@@ -5,7 +5,7 @@
 | [Quick start](quick-start.md) | Install next-bridge, write a route, and call it |
 | [Calling routes](calling-routes.md) | Input, options, the server client, cookies, caching, and `next build` |
 | [Writing routes](writing-routes.md) | Folders and names, input, types, and responses, in Go and TypeScript |
-| [Validation](validation.md) | Required fields, rules, and rules across fields |
+| [Validation](validation.md) | Required fields, rules, rules across fields, and checks in the browser |
 | [Errors](errors.md) | Your own typed errors, and the built-in ones |
 | [Streaming](streaming.md) | Send a response in chunks, stop it, and handle its errors |
 | [Uploads and downloads](files.md) | Receive files in a form, send a file, and the size limits |
