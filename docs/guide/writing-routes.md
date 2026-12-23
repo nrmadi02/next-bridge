@@ -139,6 +139,8 @@ export const POST = defineHandler({
 });
 ```
 
+For a boolean in the query, use `z.union([z.boolean(), z.stringbool()])`. The caller then passes `true` or `false`. `z.coerce.boolean()` would read the text `"false"` as true.
+
 `arrays` names the query parameters that are arrays. `?tags=go` looks the same for one value and for an array with one item, so TypeScript requires it.
 
 A handler that returns nothing sends status 204.
@@ -280,5 +282,7 @@ If your app has a `proxy.ts` that matches the route, Next.js cuts a body after 1
 A `POST`, `PUT`, `PATCH`, or `DELETE` request from a page on another site gets a `CROSS_ORIGIN_REQUEST` error. A `GET` request does not. **A `GET` handler must not change data**, because any site can call it with the cookies of your visitor.
 
 ## Go modules
+
+Put code that several routes share in a package of your app, such as `internal/notes`, and import it with the name of the module in your `go.mod`. In `next dev`, each `route.go` is a process of its own, so such a package cannot share variables between routes, not even a `sync.Mutex`.
 
 Add Go modules with `go get`, and not with `go mod tidy`. See [Limitations](limitations.md#setup-and-build).

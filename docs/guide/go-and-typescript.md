@@ -97,7 +97,7 @@ These are known, and stay as they are:
 | Fractions of a second | Up to 9 digits | 3 digits |
 | `min` and `max` of a string | Count characters | Zod counts UTF-16 units, so many emoji count as two |
 | Numbers in the query | `""` and `0x10` are errors | `z.coerce.number()` accepts both, `""` as 0 |
-| Booleans in the query | `false` is false | `z.coerce.boolean()` reads the text `"false"` as true |
+| Booleans in the query | `false` is false | `z.coerce.boolean()` reads the text `"false"` as true. Use `z.union([z.boolean(), z.stringbool()])` |
 | Invalid Unicode (a lone surrogate) | Becomes `U+FFFD` | Is kept |
 | An uploaded file without a content type | `ContentType` is `""` | `type` is `text/plain` |
 | Files of a form | 1 MB in memory, the rest in a temporary file | In memory |
