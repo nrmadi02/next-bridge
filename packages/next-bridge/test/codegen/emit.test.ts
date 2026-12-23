@@ -45,6 +45,41 @@ it("does not mention route files or Go types in the client manifest", () => {
   }
 });
 
+describe("direct calls", () => {
+  const scans = fixtures.map((file) => load(file).scan);
+  const routes: RouteIR[] = scans.flatMap((scan) => scan.routes);
+  const types = Object.assign({}, ...scans.map((scan) => scan.types));
+  const emitDirect = (routes: RouteIR[]) => emit({ routes, types }, defaults)["manifest.direct.ts"]!;
+  const entries = (code: string) => [...code.matchAll(/^ {2}"(.*)": \(\) => import\("(.*)"\),$/gm)].map(([, id, path]) => [id, path]);
+
+  it("has the route of every TS operation, with the keys of the manifest", () => {
+    const ts = routes.filter((route) => route.runtime === "ts");
+    const { exports } = run(emit({ routes: ts, types: {} }, defaults)["manifest.client.ts"]!);
+    const { operations } = exports.manifest as { operations: object };
+    expect(ts.length).toBeLessThan(routes.length);
+    expect(entries(emitDirect(routes)).map(([id]) => id)).toEqual(Object.keys(operations));
+  });
+
+  it("imports the same module for the operations of one route", () => {
+    const [route] = load("get-by-id.ts.json").scan.routes;
+    const file = "src/app/api/(blog)/post/[id]/route.tsx";
+    const pair = ["remove", "getById"].map((name) => ({ ...route, name, source: { file, line: 1 } }));
+    const path = "../../src/app/api/(blog)/post/[id]/route";
+    const id = (name: string) => [...route.namespace, name].join(".");
+    expect(entries(emitDirect(pair))).toEqual([[id("getById"), path], [id("remove"), path]]);
+  });
+
+  it("cannot be used in the browser, and has no static import of a route", () => {
+    for (const code of [emitDirect(routes), emitDirect([])]) {
+      expect([...code.matchAll(/^(?:import|export) .*$/gm)].map(([line]) => line)).toEqual([
+        'import "server-only";',
+        'import type { DirectRoutes } from "next-go-bridge/client/server";',
+        expect.stringMatching(/^export const direct: DirectRoutes = \{/),
+      ]);
+    }
+  });
+});
+
 it("writes the Next options into the manifest", () => {
   const { exports } = run(emit({ routes: [], types: {} }, { basePath: "/docs", trailingSlash: true })["manifest.client.ts"]!);
   expect(exports.manifest).toEqual({ version: 1, basePath: "/docs", trailingSlash: true, operations: {} });

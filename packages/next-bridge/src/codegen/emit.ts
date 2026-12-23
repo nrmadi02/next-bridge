@@ -32,6 +32,7 @@ export function emit(
     "manifest.client.ts": emitManifest(operations, options),
     // Both clients need the same data. Files that only one of them may load are generated separately.
     "manifest.server.ts": `${header}export { manifest } from "./manifest.client";\n`,
+    "manifest.direct.ts": emitDirect(operations),
     "manifest.validators.ts": header + emitValidators(operations, types, skipped),
   };
 }
@@ -82,9 +83,12 @@ function emitTypes(operations: Operation[], types: Record<TypeId, TypeDef>): str
 function operationType(route: RouteIR, goTypes: GoTypes, indent: string): string {
   const types = route.go
     ? goTypes.handlerTypes(route.go, indent)
-    : `TypesOf<typeof import(${quote(`../../${route.source.file.replace(/\.tsx?$/, "")}`)})[${quote(route.method)}]>`;
+    : `TypesOf<typeof import(${quote(modulePath(route))})[${quote(route.method)}]>`;
   return `Operation<${quote(route.kind)}, ${quote(route.method)}, ${types}>`;
 }
+
+/** Relative to the generated files. */
+const modulePath = (route: RouteIR) => `../../${route.source.file.replace(/\.tsx?$/, "")}`;
 
 type Direction = "request" | "response";
 type GoOperation = NonNullable<RouteIR["go"]>;
@@ -411,6 +415,26 @@ type Keys<Params, Names extends string, Message> = [Names] extends [keyof Params
 type Known<T> = T extends unknown ? keyof { [K in keyof T as {} extends Record<K, 1> ? never : K]: 1 } : never;
 export type ParamChecks = [
 ${checks.join("")}];
+`;
+}
+
+// ---------------------------------------------------------------------------
+// Direct calls
+// ---------------------------------------------------------------------------
+
+/**
+ * The import of "server-only" keeps the routes out of the browser. It has to be in the file itself:
+ * Turbopack drops `import "next-go-bridge/client/server"`, because the package has no side effects.
+ * Next and its types know "server-only", so the app does not have to install it.
+ */
+function emitDirect(operations: Operation[]): string {
+  const entries = operations.flatMap(({ id, route }) =>
+    route.ts ? [`  ${quote(id)}: () => import(${quote(modulePath(route))}),\n`] : [],
+  );
+  return `${header}import "server-only";
+import type { DirectRoutes } from "next-go-bridge/client/server";
+
+export const direct: DirectRoutes = ${entries.length > 0 ? `{\n${entries.join("")}}` : "{}"};
 `;
 }
 

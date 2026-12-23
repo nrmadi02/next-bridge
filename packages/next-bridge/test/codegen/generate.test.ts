@@ -10,7 +10,7 @@ const goPost = "internal/blog/blog.go";
 const tsPost = "app/api/ts/posts/[id]/route.ts";
 
 async function readGenerated(root: string): Promise<Record<string, string>> {
-  const names = ["types.d.ts", "manifest.client.ts", "manifest.server.ts", "manifest.validators.ts"];
+  const names = ["types.d.ts", "manifest.client.ts", "manifest.server.ts", "manifest.direct.ts", "manifest.validators.ts"];
   expect((await readdir(join(root, generated))).sort()).toEqual([...names].sort());
   const contents = await Promise.all(names.map((name) => readFile(join(root, generated, name), "utf8")));
   return Object.fromEntries(names.map((name, index) => [name, contents[index]!]));
@@ -41,6 +41,46 @@ describe("generate", { timeout: 120_000 }, () => {
     const changed = await modified(root);
     expect(changed.filter((time, index) => time !== before[index])).toHaveLength(1);
     expect((await readGenerated(root))["manifest.client.ts"]).toContain('basePath: "/docs",\n  trailingSlash: true,');
+  });
+
+  it("allows a route to use a client whose direct calls include the route itself", async () => {
+    const root = await copyApp();
+    await generate({ root });
+    await writeFile(
+      join(root, "lib/api.server.ts"),
+      `import { createServerClient } from "next-go-bridge/client/server";
+       import { direct } from "../.next-bridge/generated/manifest.direct";
+       import { manifest } from "../.next-bridge/generated/manifest.server";
+       export const api = createServerClient(manifest, { direct });`,
+    );
+    expect((await readGenerated(root))["manifest.direct.ts"]).toContain('"ts.relay.send"');
+    expect(await tsc(root)).toEqual([]);
+  });
+
+  it("imports the routes of every kind of folder for direct calls", async () => {
+    const root = await copyApp();
+    await Promise.all(["app", "lib"].map((folder) => rm(join(root, folder), { recursive: true })));
+    const folders = ["posts/[id]", "docs/[...slug]", "(shop)/files/[[...path]]", "(shop)/(sale)/cart"];
+    for (const [index, folder] of folders.entries()) {
+      const param = /(\w+)\]+$/.exec(folder)?.[1];
+      await mkdir(join(root, "src/app/api", folder), { recursive: true });
+      await writeFile(
+        join(root, "src/app/api", folder, "route.ts"),
+        `import { defineHandler } from "next-go-bridge/server";
+         ${param ? 'import { z } from "zod";' : ""}
+         export const GET = defineHandler({ ${param ? `params: z.object({ ${param}: z.any() }), ` : ""}handler: async function read${index}() {} });`,
+      );
+    }
+    await generate({ root });
+    const direct = (await readGenerated(root))["manifest.direct.ts"]!;
+    for (const folder of folders) expect(direct).toContain(`import("../../src/app/api/${folder}/route")`);
+    expect(await tsc(root)).toEqual([]);
+
+    // Proves that tsc resolves the paths.
+    for (const folder of folders) await rm(join(root, "src/app/api", folder, "route.ts"));
+    const errors = (await tsc(root)).filter((error) => error.startsWith(".next-bridge/generated/manifest.direct.ts"));
+    expect(errors).toHaveLength(folders.length);
+    for (const error of errors) expect(error).toContain("TS2307");
   });
 
   it("generates valid declarations, which skipLibCheck would not verify", async () => {
