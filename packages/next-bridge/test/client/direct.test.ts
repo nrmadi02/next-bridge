@@ -3,7 +3,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { setFlagsFromString } from "node:v8";
 import { runInNewContext } from "node:vm";
 import { forbidden, notFound, redirect } from "next/navigation";
-import type { NextRequest } from "next/server";
+import { NextRequest } from "next/server";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import { createServerClient } from "../../src/client/server";
@@ -158,6 +158,20 @@ describe("response", () => {
   it("may contain text chunks, which Next also sends", async () => {
     const body = () => new ReadableStream({ start(c) { c.enqueue('"é'); c.enqueue('b"'); c.close(); } });
     expect(await get(() => new Response(body()))()).toBe("éb");
+  });
+
+  it("may use the same memory for every chunk", async () => {
+    const memory = new Uint8Array(2);
+    const chunks = ["[1", ",2", ",3", "] "];
+    const call = get(() => new Response(new ReadableStream({
+      pull(controller) {
+        const chunk = chunks.shift();
+        if (!chunk) return controller.close();
+        new TextEncoder().encodeInto(chunk, memory);
+        controller.enqueue(memory);
+      },
+    }, { highWaterMark: 0 })));
+    expect(await call()).toEqual([1, 2, 3]);
   });
 
   it("supports 204, streams, and files", async () => {
@@ -475,6 +489,13 @@ describe("HTTP instead", () => {
     expect(await client({ POST: GET, dynamic: "force-static" }, op).call()).toBe("http");
   });
 
+  it("is used in the Edge runtime, which cannot load every route", async () => {
+    vi.stubEnv("NEXT_RUNTIME", "edge");
+    const { call, load } = client({ GET });
+    expect(await call()).toBe("http");
+    expect(load).not.toHaveBeenCalled();
+  });
+
   it("is used where request APIs do not work", async () => {
     const { call, load } = client({ GET });
     next.connection.mockImplementation(() => { throw new Error("used `connection()` inside `after()`"); });
@@ -491,6 +512,90 @@ describe("HTTP instead", () => {
     expect(await call(undefined, { forward: false })).toBe("http");
     expect(next.connection).not.toHaveBeenCalled();
     expect(load).not.toHaveBeenCalled();
+  });
+});
+
+describe("calls in a handler that was called directly", () => {
+  const received = () => Response.json(null);
+  /** `outer` runs `run(api)`, and `inner` remembers its request. */
+  function nested(run: (api: any) => unknown, outer: Partial<ManifestOperation> = {}) {
+    const inner = vi.fn(received);
+    const operations = { outer, inner: { segments: ["api", "inner"] }, http: { segments: ["api", "http"] } };
+    const api: any = createServerClient(manifestOf(operations), {
+      direct: {
+        outer: async () => ({ GET: async () => run(api) }),
+        inner: async () => ({ GET: inner }),
+      },
+    });
+    const seen = () => (inner.mock.calls as unknown as [NextRequest][]).map(([{ headers }]) => [headers.get("cookie"), headers.get("authorization")]);
+    return { api, seen };
+  }
+
+  it("forward the request of the handler, not the one of the page", async () => {
+    const { api, seen } = nested(async (api) => {
+      await api.inner();
+      return Response.json(await api.http());
+    });
+    await api.outer();
+    await api.outer(undefined, { forward: false });
+    await api.outer(undefined, { headers: { cookie: "s=explicit", authorization: "svc" } });
+    const expected = [["session=abc", "Bearer t"], [null, null], ["s=explicit", "svc"]];
+    expect(seen()).toEqual(expected);
+    expect(server.requests.map(({ headers }) => [headers.cookie ?? null, headers.authorization ?? null])).toEqual(expected);
+    // Outside of the handler, nothing has changed.
+    await api.inner();
+    expect(seen().at(-1)).toEqual(expected[0]);
+  });
+
+  it("do so in streams, and in bodies that are produced later", async () => {
+    const stream = nested((api) =>
+      defineStream({
+        handler: async function* watch() {
+          for (let i = 0; i < 3; i++) yield await api.inner();
+        },
+      })(new NextRequest("http://localhost"), { params: Promise.resolve({}) }), { kind: "stream" });
+    for await (const _ of stream.api.outer.stream(undefined, { forward: false }));
+    expect(stream.seen()).toEqual([[null, null], [null, null], [null, null]]);
+
+    const body = nested((api) => {
+      let left = 2;
+      return new Response(new ReadableStream({
+        async pull(controller) {
+          await api.inner();
+          controller.enqueue(new TextEncoder().encode(left === 2 ? "[" : "]"));
+          if (--left === 0) controller.close();
+        },
+      }, { highWaterMark: 0 }));
+    });
+    expect(await body.api.outer(undefined, { forward: false })).toEqual([]);
+    expect(body.seen()).toEqual([[null, null], [null, null]]);
+  });
+
+  it("set cookies on the response of the handler", async () => {
+    server.handle = (response) => {
+      response.setHeader("set-cookie", ["user=a%20b; Path=/; HttpOnly", "own=inner"]);
+      json(response, 200, null);
+    };
+    const { api, seen } = nested(async (api) => {
+      await api.http();
+      await api.inner();
+      return Response.json(1, { headers: { "set-cookie": "own=outer" } });
+    });
+    const { headers } = await api.outer.withMeta(undefined, { forward: false });
+    expect(headers.getSetCookie()).toEqual(["own=outer", "user=a%20b; Path=/; HttpOnly"]);
+    expect(seen()).toEqual([["user=a%20b; own=inner", null]]);
+    expect(setCookie).not.toHaveBeenCalled();
+
+    await api.outer();
+    expect(setCookie.mock.calls).toMatchObject([["own", "outer", {}], ["user", "a b", { httpOnly: true }]]);
+  });
+
+  it("still fail where Next does not allow request data", async () => {
+    const { api } = nested(async (api) => {
+      next.headers.mockImplementation(() => { throw new Error('used `headers()` inside "use cache"'); });
+      return Response.json((await rejection(api.inner())).message);
+    });
+    expect(await api.outer()).toContain("use cache");
   });
 });
 

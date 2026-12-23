@@ -1,7 +1,8 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import { cacheTag } from "next/cache";
 import { headers } from "next/headers";
 import { unstable_rethrow } from "next/navigation";
-import { connection, NextRequest } from "next/server";
+import { connection, NextRequest, NextResponse } from "next/server";
 import type { OpMeta } from "../codegen/ir";
 import { DomainError, serializeError } from "../server/errors";
 import { orAborted } from "./client";
@@ -22,6 +23,25 @@ export type DirectCall = {
   /** Sends the request over HTTP instead. Used where the handler could not behave as it does there. */
   viaHttp: () => Promise<Response>;
 };
+
+type Cookie = ReturnType<NextResponse["cookies"]["getAll"]>[number];
+
+/** Request data for the calls that a handler makes, in place of `headers()` and `cookies()` from Next. */
+export type HandlerContext = {
+  headers: Headers;
+  cookies: { getAll: () => Cookie[]; set: (name: string, value: string, attributes: Partial<Cookie>) => unknown };
+};
+
+const KEY = Symbol.for("next-go-bridge.direct");
+const shared = globalThis as typeof globalThis & { [KEY]?: AsyncLocalStorage<HandlerContext> };
+/** Shared, because a bundler may include this module more than once. */
+const contexts = (shared[KEY] ??= new AsyncLocalStorage());
+
+/**
+ * Set while a handler runs that was called directly. The functions of Next still belong to the page then:
+ * they would give the cookies of the visitor to a handler that was called with `forward: false`.
+ */
+export const handlerContext = (): HandlerContext | undefined => contexts.getStore();
 
 /**
  * Calls the function that `route.ts` exports, without HTTP. The caller sees what it would see over HTTP,
@@ -104,14 +124,34 @@ async function runHandler(op: OpMeta, { request, url, params, signal }: DirectCa
     Object.defineProperty(nextRequest, "signal", { value: connection.signal });
 
     const isDynamic = op.segments.some((segment) => typeof segment !== "string");
-    const response = await handler(nextRequest, { params: isDynamic ? Promise.resolve(params) : undefined });
+    // Next also adds the cookies that were set with `cookies().set` to the response of a route.
+    const cookieResponse = new NextResponse(null);
+    const changed = cookieResponse.cookies;
+    const context: HandlerContext = {
+      headers: nextRequest.headers,
+      cookies: {
+        getAll: () => [...nextRequest.cookies.getAll().filter(({ name }) => !changed.has(name)), ...changed.getAll()],
+        set: (name, value, attributes) => changed.set(name, value, attributes),
+      },
+    };
+    const response = await contexts.run(context, () =>
+      handler(nextRequest, { params: isDynamic ? Promise.resolve(params) : undefined }),
+    );
     if (!(response instanceof Response)) throw new TypeError(`The handler of ${op.id} did not return a Response`);
-    return deliver(op, response, connection, signal, finish);
+    const headers = new Headers(response.headers);
+    // Those of the handler win.
+    const own = headers.getSetCookie().map(cookieName);
+    for (const cookie of cookieResponse.headers.getSetCookie()) {
+      if (!own.includes(cookieName(cookie))) headers.append("set-cookie", cookie);
+    }
+    return deliver(op, response, headers, context, connection, signal, finish);
   } catch (error) {
     finish();
     return thrownResponse(op, error);
   }
 }
+
+const cookieName = (header: string) => header.split("=", 1)[0]!.trim();
 
 /** Adds the headers that `fetch` and Next would add, except for those about the connection. */
 function withServerHeaders({ url, headers: sent }: Request): Headers {
@@ -147,11 +187,12 @@ const nextTurn = () =>
 function deliver(
   op: OpMeta,
   response: Response,
+  responseHeaders: Headers,
+  context: HandlerContext,
   connection: AbortController,
   signal: AbortSignal | undefined,
   finish: () => void,
 ): Response {
-  const responseHeaders = new Headers(response.headers);
   // Next does not send these either.
   for (const name of ["content-length", "content-encoding", "transfer-encoding"]) responseHeaders.delete(name);
   const init = { status: response.status, headers: responseHeaders };
@@ -169,7 +210,7 @@ function deliver(
           // Has no effect if the caller canceled the body.
           controller.error(signal?.reason);
           // Not awaited: the source may never settle it.
-          reader.cancel().catch(() => {});
+          contexts.run(context, () => reader.cancel()).catch(() => {});
         };
         if (connection.signal.aborted) stop();
         else connection.signal.addEventListener("abort", stop, { once: true });
@@ -183,10 +224,12 @@ function deliver(
             resumed = performance.now();
           }
           if (connection.signal.aborted) return;
-          const { done, value } = await reader.read();
+          // The handler may produce the body now, and make calls for it.
+          const { done, value } = await contexts.run(context, () => reader.read());
           if (connection.signal.aborted) return;
           // Next also sends text, although a Response should only have bytes.
-          if (!done) return controller.enqueue(typeof value === "string" ? new TextEncoder().encode(value) : value);
+          // A copy, because the handler may use the memory again for the next chunk.
+          if (!done) return controller.enqueue(typeof value === "string" ? new TextEncoder().encode(value) : new Uint8Array(value));
           finish();
           controller.close();
         } catch (error) {

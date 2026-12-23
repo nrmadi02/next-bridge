@@ -3,7 +3,7 @@ import { cookies, headers } from "next/headers";
 import { unstable_rethrow } from "next/navigation";
 import type { DirectRoutes, Manifest, OpMeta } from "../codegen/ir";
 import { buildClient } from "./client";
-import { callDirect } from "./direct";
+import { callDirect, handlerContext } from "./direct";
 import { fail } from "./request";
 import type { Client, ServerCallOptions } from "./types";
 
@@ -19,8 +19,8 @@ export type ServerClientOptions = {
   baseUrl?: string;
   /**
    * From the generated file manifest.direct.ts. Operations in `route.ts` files are then called without
-   * HTTP. This skips proxy.ts, and the rewrites and headers of next.config, so every handler must check
-   * by itself who may call it.
+   * HTTP. This skips proxy.ts, and the redirects, rewrites, and headers of next.config, so every handler
+   * must check by itself who may call it.
    */
   direct?: DirectRoutes | undefined;
 };
@@ -39,7 +39,8 @@ export function createServerClient<Api>(
 
     const requestHeaders = new Headers(options?.headers);
     if (forward) {
-      const incoming = await headers();
+      const page = await headers(); // Also in a handler that was called directly: it throws in "use cache".
+      const incoming = handlerContext()?.headers ?? page;
       for (const name of FORWARDED_HEADERS) {
         const value = name === "cookie" ? await currentCookies(incoming.get(name)) : incoming.get(name);
         if (value !== null && !requestHeaders.has(name)) requestHeaders.set(name, value);
@@ -60,7 +61,8 @@ export function createServerClient<Api>(
         : fetch(request, extra);
     };
     // The cache belongs to `fetch`.
-    const load = direct && !next && cacheMode === "no-store" && Object.hasOwn(direct, op.id) ? direct[op.id] : undefined;
+    // Not from the Edge runtime: a route for Node.js could not be loaded there.
+    const load = process.env.NEXT_RUNTIME !== "edge" && direct && !next && cacheMode === "no-store" && Object.hasOwn(direct, op.id) ? direct[op.id] : undefined;
 
     return {
       resolve: (path) => base + path,
@@ -116,7 +118,7 @@ async function currentCookies(header: string | null): Promise<string | null> {
   const current = new Map<string, string>();
   const deleted = new Set<string>();
   // Cookies that were changed also have their attributes. A deleted cookie is one that has expired.
-  for (const cookie of (await cookies()).getAll() as { name: string; value: string; expires?: Date; maxAge?: number }[]) {
+  for (const cookie of (handlerContext()?.cookies ?? (await cookies())).getAll() as { name: string; value: string; expires?: Date; maxAge?: number }[]) {
     const isDeleted = cookie.maxAge === 0 || (cookie.expires && cookie.expires.getTime() <= Date.now());
     if (isDeleted) deleted.add(cookie.name);
     else current.set(cookie.name, cookie.value);
@@ -142,7 +144,7 @@ async function applySetCookie(op: OpMeta, response: Response, forward: boolean):
 
   let reason = "because of `forward: false`";
   if (forward) {
-    const store = await cookies();
+    const store = handlerContext()?.cookies ?? (await cookies());
     try {
       for (const { name, value, attributes } of received) store.set(name, value, attributes);
       return;
