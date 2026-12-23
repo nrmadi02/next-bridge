@@ -72,12 +72,15 @@ function emitTypes(operations: Operation[], types: Record<TypeId, TypeDef>): str
     ...(operations.length > 0 ? ["Operation"] : []),
     ...(operations.some(({ route }) => route.ts) ? ["TypesOf"] : []),
   ];
-  return [
+  const code = [
     header + (imports.length > 0 ? `import type { ${imports.join(", ")} } from "next-go-bridge/client";\n` : ""),
     // An interface is resolved lazily, so a handler can use a client that includes the handler itself.
     `export interface Api ${print(root, "")}\n`,
     ...declarations.map((declaration) => `${declaration}\n`),
   ].join("\n");
+  // ESLint does not know that this folder is generated. The rules of create-next-app reject `{}` as a
+  // type, and warn about this comment in a file without problems.
+  return code.includes("{}") ? `/* eslint-disable */\n${code}` : code;
 }
 
 function operationType(route: RouteIR, goTypes: GoTypes, indent: string): string {
@@ -412,7 +415,7 @@ type Keys<Params, Names extends string, Message> = [Names] extends [keyof Params
     : Message
   : Message;
 /** The keys of every member of a union, without index signatures. */
-type Known<T> = T extends unknown ? keyof { [K in keyof T as {} extends Record<K, 1> ? never : K]: 1 } : never;
+type Known<T> = T extends unknown ? keyof { [K in keyof T as Record<never, never> extends Record<K, 1> ? never : K]: 1 } : never;
 export type ParamChecks = [
 ${checks.join("")}];
 `;

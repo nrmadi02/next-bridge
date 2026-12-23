@@ -37,7 +37,7 @@ type Keys<Params, Names extends string, Message> = [Names] extends [keyof Params
     : Message
   : Message;
 /** The keys of every member of a union, without index signatures. */
-type Known<T> = T extends unknown ? keyof { [K in keyof T as {} extends Record<K, 1> ? never : K]: 1 } : never;
+type Known<T> = T extends unknown ? keyof { [K in keyof T as Record<never, never> extends Record<K, 1> ? never : K]: 1 } : never;
 export type ParamChecks = [
   Check<Keys<Api["files"]["read"]["types"]["params"], "path", "GET /api/files/[...path]: the keys of the \"params\" schema must be the names of the dynamic folders: \"path\"">>,
 ];

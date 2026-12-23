@@ -337,6 +337,7 @@ async function testApp(name, tarball) {
     cleanClone();
     await runWith("next build", [...manager.script, "build"]);
     await run("tsc after the build", bin("tsc"), ["--noEmit"]);
+    await run("eslint for the generated files", bin("eslint"), [".next-bridge/generated", "--max-warnings", "0"]);
     await withServer("start", (url) => callRoutes("next start", url));
 
     cleanClone();

@@ -45,6 +45,19 @@ it("does not mention route files or Go types in the client manifest", () => {
   }
 });
 
+// The ESLint rules of create-next-app reject `{}` as a type, and warn about a comment that turns off nothing.
+it("turns ESLint off only in types with an empty object", () => {
+  const outputs = [...fixtures.map((file) => emit(load(file).scan, defaults)), emit({ routes: [], types: {} }, defaults)];
+  const found = new Set<boolean>();
+  for (const { "types.d.ts": types, ...others } of outputs) {
+    const empty = types!.includes("{}");
+    expect(types!.startsWith("/* eslint-disable */\n")).toBe(empty);
+    found.add(empty);
+    for (const code of Object.values(others)) expect(code).not.toMatch(/eslint-disable|\{\} extends/);
+  }
+  expect(found.size).toBe(2);
+});
+
 describe("direct calls", () => {
   const scans = fixtures.map((file) => load(file).scan);
   const routes: RouteIR[] = scans.flatMap((scan) => scan.routes);
