@@ -225,11 +225,14 @@ it("does not import server-only modules", () => {
   };
   visit(new URL("../../src/client/index.ts", import.meta.url));
   expect([...imported].sort()).toEqual([
+    "../schema",
+    "./check",
     "./client",
     "./errors",
     "./file",
     "./request",
     "./response",
     "./stream",
+    "./validate",
   ]);
 });

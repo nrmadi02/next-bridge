@@ -18,6 +18,8 @@ import {
 
 // Records which routes each call scans, by app.
 const scanned = vi.hoisted(() => new Map<string, string[][]>());
+/** Runs before `generate` returns, by app. */
+const afterGenerate = vi.hoisted(() => new Map<string, () => Promise<void>>());
 vi.mock("../../src/codegen/index", async (original) => {
   const module = await original<typeof import("../../src/codegen/index")>();
   return {
@@ -25,6 +27,7 @@ vi.mock("../../src/codegen/index", async (original) => {
     generate: async (options: GenerateOptions) => {
       const before = new Set(options.scans?.keys());
       const result = await module.generate(options);
+      await afterGenerate.get(options.root)?.();
       const added = [...(options.scans?.keys() ?? [])].filter((file) => !before.has(file));
       scanned.set(options.root, [...(scanned.get(options.root) ?? []), added.sort()]);
       return result;
@@ -66,7 +69,7 @@ async function watchApp(root: string, interval = true): Promise<Watcher> {
 async function expectSameAsFullScan(root: string): Promise<void> {
   // The files are not written at the same moment.
   await watchers.at(-1)!.update();
-  const files = ["types.d.ts", "manifest.client.ts", "manifest.server.ts"].map((name) =>
+  const files = ["types.d.ts", "manifest.client.ts", "manifest.server.ts", "manifest.validators.ts"].map((name) =>
     join(root, ".next-bridge/generated", name),
   );
   const times = () => Promise.all(files.map(async (file) => (await stat(file, { bigint: true })).mtimeNs));
@@ -272,6 +275,70 @@ func GET(w http.ResponseWriter, r *http.Request) { bridge.Handle(latest)(w, r) }
     }
     await until(async () => (await generated(root)).includes("title40: string"));
     await expectSameAsFullScan(root);
+  });
+
+  it("notices a change in the files that schemas are imported from", async () => {
+    const root = await createTsApp({
+      "tsconfig.json": "{}",
+      "app/api/post/route.ts": `import { defineHandler } from "next-go-bridge/server";
+import { createBody } from "@/schemas/post";
+export const POST = defineHandler({ body: createBody, handler: async function create() { return 1; } });
+`,
+    });
+    const validators = () => generated(root, "manifest.validators.ts");
+    // Without the interval, to see that the file system reports it.
+    await watchApp(root, false);
+    await sleep(500);
+    expect(messages.join()).toContain('imports "@/schemas/post", which was not found');
+    expect(await validators()).not.toContain("schema1");
+    const scans = () => scanned.get(root)!.flat();
+    expect(scans()).toEqual(["app/api/post/route.ts"]);
+
+    // The alias, then a file in a folder that did not exist.
+    await write(root, { "tsconfig.json": '{ "compilerOptions": { "paths": { "@/*": ["./*"] } } }' });
+    await write(root, { "schemas/post.ts": 'import { z } from "zod";\nexport { createBody } from "./body";\n' });
+    await write(root, { "schemas/body.ts": 'import { z } from "zod";\nexport const createBody = z.object({});\n' });
+    await until(async () => (await validators()).includes("body: schema1"));
+    await expectSameAsFullScan(root);
+
+    // A file that is only imported indirectly.
+    messages.length = 0;
+    await edit(root, "schemas/body.ts", "export", 'import "server-only";\nexport');
+    await until(async () => !(await validators()).includes("schema1"));
+    await until(() => messages.length > 0);
+    expect(messages[0]).toMatch(/^info: app\/api\/post\/route\.ts:3: [^]*schemas\/body\.ts imports "server-only"/);
+    await expectSameAsFullScan(root);
+
+    await edit(root, "schemas/body.ts", 'import "server-only";\n', "");
+    await until(async () => (await validators()).includes("body: schema1"));
+    await expectSameAsFullScan(root);
+    // The route itself was read only once.
+    expect(scans()).toEqual(["app/api/post/route.ts"]);
+    // Nothing is generated while nothing changes.
+    const { length } = scanned.get(root)!;
+    await watchers.at(-1)!.update();
+    expect(scanned.get(root)).toHaveLength(length);
+  });
+
+  it("generates again if a schema file changes while the code is generated", async () => {
+    const root = await createTsApp({
+      "app/api/post/route.ts": `import { defineHandler } from "next-go-bridge/server";
+import { createBody } from "./schema";
+export const POST = defineHandler({ body: createBody, handler: async function create() { return 1; } });
+`,
+      "app/api/post/schema.ts": "export const createBody = {} as any;\n",
+    });
+    const watcher = await watchApp(root, false);
+    expect(await generated(root, "manifest.validators.ts")).toContain("schema1");
+    afterGenerate.set(root, async () => {
+      afterGenerate.delete(root);
+      await edit(root, "app/api/post/schema.ts", "export", 'import "server-only";\nexport');
+    });
+    await edit(root, "app/api/post/schema.ts", "export", "\nexport");
+    await watcher.update();
+    expect(afterGenerate.has(root)).toBe(false);
+    await watcher.update();
+    expect(await generated(root, "manifest.validators.ts")).not.toContain("schema1");
   });
 
   it("generates again if only the generated code is deleted", async () => {

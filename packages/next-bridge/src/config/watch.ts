@@ -75,6 +75,10 @@ type Input = { folders: string[]; state: string };
 export class Watcher {
   private readonly scans = new Map<string, ScanResult>();
   private readonly inputs = new Map<string, Input>();
+  /** Filled by `generate`: what decides which schemas the browser can use. Some do not exist. */
+  private readonly schemaFiles = new Set<string>();
+  /** The states of these files before the last time that the code was generated. */
+  private schemaStates = new Map<string, string>();
   private readonly watchers = new Map<string, { watcher: FSWatcher; inode: number }>();
   /** The Go routes and go.mod files that `prepareGo` has seen. Undefined if it failed. */
   private prepared: string | undefined;
@@ -146,10 +150,14 @@ export class Watcher {
     const removed = [...this.inputs.keys()].filter((file) => !all.includes(file));
     for (const file of [...changed, ...removed]) this.scans.delete(file);
     for (const file of removed) this.inputs.delete(file);
+    // Before the code is generated, so that a change in the meantime is found in the next round.
+    const schemaStates = await statesOfFiles(this.schemaFiles);
+    const schemasChanged = [...schemaStates].some(([file, state]) => state !== this.schemaStates.get(file));
     this.watch(files);
     // Without any route, the first round still has to generate the empty client.
     const deleted = this.written && !existsSync(join(root, ".next-bridge/generated/types.d.ts"));
-    if (changed.length === 0 && removed.length === 0 && this.started && !deleted && Date.now() < this.retryAt) return;
+    const isCurrent = changed.length === 0 && removed.length === 0 && !schemasChanged && !deleted;
+    if (isCurrent && this.started && Date.now() < this.retryAt) return;
     this.started = true;
     this.retryAt = Infinity;
 
@@ -168,7 +176,7 @@ export class Watcher {
         await prepareGo(this.options, false);
         this.prepared = go;
       }
-      const { diagnostics } = await generate({ root, basePath, trailingSlash, scans: this.scans });
+      const { diagnostics } = await generate({ root, basePath, trailingSlash, scans: this.scans, schemaFiles: this.schemaFiles });
       const failed = diagnostics.some(({ severity }) => severity === "error");
       this.written ||= !failed;
       this.outcome = () => this.print(diagnostics.map(formatDiagnostic), failed);
@@ -182,6 +190,9 @@ export class Watcher {
         if (incomplete) this.outdated = true;
         this.inputs.set(file, { folders, state: incomplete ? "" : await disk.stateOf(join(root, file), folders) });
       }
+      this.schemaStates = schemaStates;
+      // A file that was not known before may have changed after it was read. The scans are reused.
+      if ([...this.schemaFiles].some((file) => !schemaStates.has(file))) this.outdated = true;
       this.watch(files);
     }
   }
@@ -212,6 +223,7 @@ export class Watcher {
         if (module) folders.add(module);
       }
     }
+    for (const file of this.schemaFiles) folders.add(existingParent(file));
     const recursive = watchesSubfolders();
     if (!recursive) for (const folder of files.folders) folders.add(join(root, folder));
     const wanted = new Map(
@@ -312,6 +324,17 @@ const isGoSource = (name: string) => /\.go$/.test(name) && !/_test\.go$|^zz_next
 async function stateOfFile(file: string): Promise<string> {
   const stats = await stat(file).catch(() => undefined);
   return `${stats?.ino}:${stats?.size}:${stats?.mtimeMs}:${stats?.ctimeMs}`;
+}
+
+async function statesOfFiles(files: Iterable<string>): Promise<Map<string, string>> {
+  return new Map(await Promise.all(Array.from(files, async (file) => [file, await stateOfFile(file)] as const)));
+}
+
+/** The folder of a file, or the nearest one above it that exists. */
+function existingParent(file: string): string {
+  let folder = dirname(file);
+  while (!existsSync(folder) && folder !== dirname(folder)) folder = dirname(folder);
+  return folder;
 }
 
 /** The folders with Go code that a route uses, starting with its own. */

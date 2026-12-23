@@ -1,5 +1,14 @@
 import type { NextOptions, OpMeta, RouteParam } from "../codegen/ir";
 
+export type BridgeRequest = {
+  /** With the query. */
+  path: string;
+  /** The path parameters as the server gets them. An absent optional catch-all has no key. */
+  params: Record<string, string | string[]>;
+  query: URLSearchParams;
+  body: string | FormData | undefined;
+};
+
 /**
  * Splits the input of a call into a URL path with query, and a body, which is JSON or a form.
  * Wrong usage throws a `TypeError`. Missing query, form, or body fields are left to the server, because the
@@ -9,11 +18,12 @@ export function buildRequest(
   config: NextOptions,
   op: OpMeta,
   input: unknown,
-): { path: string; body: string | FormData | undefined } {
+): BridgeRequest {
   const values = toValues(op, input);
-  const path = config.basePath + buildPath(config, op, values);
+  const params: BridgeRequest["params"] = {};
+  const path = config.basePath + buildPath(config, op, values, params);
 
-  if (op.input === "form") return { path, body: buildForm(op, values) };
+  if (op.input === "form") return { path, params, query: new URLSearchParams(), body: buildForm(op, values) };
 
   let body: string | undefined;
   if (op.body && values.get("body") !== undefined) {
@@ -21,8 +31,9 @@ export function buildRequest(
     if (body === undefined) throw fail(op, '"body" cannot be converted to JSON');
   }
 
-  const query = op.input === "query" ? buildQuery(op, values) : "";
-  return { path: query ? `${path}?${query}` : path, body };
+  const query = buildQuery(op, values);
+  const search = query.toString();
+  return { path: search ? `${path}?${search}` : path, params, query, body };
 }
 
 function toValues(op: OpMeta, input: unknown): Map<string, unknown> {
@@ -37,12 +48,22 @@ function toValues(op: OpMeta, input: unknown): Map<string, unknown> {
   throw fail(op, `input must be an object, got ${describe(input)}`);
 }
 
-function buildPath(config: NextOptions, op: OpMeta, values: Map<string, unknown>): string {
+/** Also fills `params`. */
+function buildPath(
+  config: NextOptions,
+  op: OpMeta,
+  values: Map<string, unknown>,
+  params: BridgeRequest["params"],
+): string {
   const segments = op.segments.flatMap((segment) => {
     if (typeof segment === "string") return encodeURIComponent(segment);
     const { name, catchAll } = segment;
     const value = values.get(name);
-    if (!catchAll) return encodeSegment(op, name, value);
+    if (!catchAll) {
+      const text = segmentText(op, name, value);
+      params[name] = received(text);
+      return encodeURIComponent(text);
+    }
 
     if (value === undefined && catchAll === "optional") return [];
     if (!Array.isArray(value)) {
@@ -52,7 +73,9 @@ function buildPath(config: NextOptions, op: OpMeta, values: Map<string, unknown>
       throw fail(op, `path parameter "${name}" must have at least one element`);
     }
     // Array.from also visits holes.
-    return Array.from(value, (item, i) => encodeSegment(op, `${name}.${i}`, item));
+    const texts = Array.from(value, (item, i) => segmentText(op, `${name}.${i}`, item));
+    if (texts.length > 0) params[name] = texts.map(received);
+    return texts.map((text) => encodeURIComponent(text));
   });
 
   const path = `/${segments.join("/")}`;
@@ -60,21 +83,25 @@ function buildPath(config: NextOptions, op: OpMeta, values: Map<string, unknown>
   return config.trailingSlash && !segments.at(-1)?.includes(".") ? `${path}/` : path;
 }
 
-function encodeSegment(op: OpMeta, name: string, value: unknown): string {
+/** Next removes this internal prefix from the value of every path parameter. */
+const received = (text: string) => text.replace(/^_NEXTSEP_/, "");
+
+function segmentText(op: OpMeta, name: string, value: unknown): string {
   const text = toText(op, `path parameter "${name}"`, value);
   // encodeURIComponent keeps dots, and URL parsers resolve these segments.
   if (text === "" || text === "." || text === "..") {
     throw fail(op, `path parameter "${name}" must not be ${JSON.stringify(text)}`);
   }
-  return encodeURIComponent(text);
+  return text;
 }
 
-function buildQuery(op: OpMeta, values: Map<string, unknown>): string {
+function buildQuery(op: OpMeta, values: Map<string, unknown>): URLSearchParams {
   const query = new URLSearchParams();
+  if (op.input !== "query") return query;
   for (const [name, value] of fieldsOf(op, values)) {
     query.append(name, toText(op, `query parameter "${name}"`, value));
   }
-  return query.toString();
+  return query;
 }
 
 function buildForm(op: OpMeta, values: Map<string, unknown>): FormData {

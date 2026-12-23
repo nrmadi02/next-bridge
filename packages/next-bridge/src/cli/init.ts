@@ -91,10 +91,12 @@ export async function init(root: string): Promise<boolean> {
     ["server", "createServerClient", "next-go-bridge/client/server"],
   ] as const) {
     const path = `${source}lib/api.${name}`;
+    const generated = `${up}.next-bridge/generated/manifest`;
+    const isClient = name === "client";
     const content = `import { ${factory} } from "${module}";
-import { manifest } from "${up}.next-bridge/generated/manifest.${name}";
-
-export const api = ${factory}(manifest);
+import { manifest } from "${generated}.${name}";
+${isClient ? `import { validators } from "${generated}.validators";\n` : ""}
+export const api = ${factory}(manifest${isClient ? ", { validators }" : ""});
 `;
     const existing = ["ts", "tsx", "js", "jsx", "mjs"].map((extension) => `${path}.${extension}`).find((file) => existsSync(join(root, file)));
     if (existing) {

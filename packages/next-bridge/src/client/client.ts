@@ -1,4 +1,5 @@
-import type { Manifest, OpMeta, Transport } from "../codegen/ir";
+import type { Manifest, OpMeta, Transport, Validators } from "../codegen/ir";
+import { type Check, createCheck, type InputError } from "./check";
 import { BridgeError } from "./errors";
 import { readFile } from "./file";
 import { buildRequest, fail } from "./request";
@@ -6,9 +7,22 @@ import { invalidResponse, parseResponse } from "./response";
 import { createStream } from "./stream";
 import type { CallOptions, Client, Result, WithMeta } from "./types";
 
+export type ClientOptions = {
+  /**
+   * From the generated file manifest.validators.ts. Every call then checks its input first, and fails
+   * with a `VALIDATION_ERROR` instead of sending a request that the server would reject.
+   */
+  validators?: Validators | undefined;
+};
+
 /** Client for the browser. For Server Components and Server Actions, use `createServerClient`. */
-export function createClient<Api>(manifest: Manifest<Api>): Client<Api, CallOptions> {
-  return buildClient(manifest, (_op, options: CallOptions | undefined) => {
+export function createClient<Api>(
+  manifest: Manifest<Api>,
+  options: { validators: Validators },
+): Client<Api, CallOptions, true>;
+export function createClient<Api>(manifest: Manifest<Api>, options?: ClientOptions): Client<Api, CallOptions>;
+export function createClient<Api>(manifest: Manifest<Api>, { validators }: ClientOptions = {}): Client<Api, CallOptions> {
+  const prepare: Prepare<CallOptions> = (_op, options) => {
     if (typeof location === "undefined") {
       throw new Error(
         "next-bridge: a client made with createClient was called outside a browser. " +
@@ -20,7 +34,8 @@ export function createClient<Api>(manifest: Manifest<Api>): Client<Api, CallOpti
       headers: options?.headers,
       transport: (_op, request) => fetch(request),
     };
-  });
+  };
+  return buildClient(manifest, prepare, validators && createCheck(validators));
 }
 
 /** What the browser client and the server client do differently, decided for each call. */
@@ -57,6 +72,7 @@ export type Prepare<Options> = (op: OpMeta, options: Options | undefined) => Cal
 export function buildClient<Api, Options extends CallOptions>(
   manifest: Manifest<Api>,
   prepare: Prepare<Options>,
+  check?: Check,
 ): Client<Api, Options> {
   // Plain objects without a prototype: an unknown name is `undefined`, including "then".
   const root: Record<string, any> = Object.create(null);
@@ -65,7 +81,7 @@ export function buildClient<Api, Options extends CallOptions>(
     const name = names.pop() as string;
     let namespace = root;
     for (const part of names) namespace = namespace[part] ??= Object.create(null);
-    namespace[name] = buildOperation(manifest, { ...operation, id }, prepare);
+    namespace[name] = buildOperation(manifest, { ...operation, id }, prepare, check);
   }
   return root as Client<Api, Options>;
 }
@@ -74,18 +90,24 @@ function buildOperation<Options extends CallOptions>(
   manifest: Manifest,
   op: OpMeta,
   prepare: Prepare<Options>,
+  check: Check | undefined,
 ) {
   /** Sends the request. Everything that all kinds of operations have in common happens here. */
   const send = async (input: unknown, options: Options | undefined): Promise<Sent> => {
-    const { path, body } = buildRequest(manifest, op, input);
+    const built = buildRequest(manifest, op, input);
+    const { path, body } = built;
     const call = await prepare(op, options);
+    const signal = options?.signal ?? null;
+    if (check) {
+      const error = await orAborted(signal, () => check(op, built));
+      if (error) throw error;
+    }
     const headers = new Headers(call.headers);
     // Only the runtime knows the boundary of a form.
     if (body instanceof FormData) headers.delete("content-type");
     else if (body !== undefined && !headers.has("content-type")) {
       headers.set("content-type", "application/json");
     }
-    const signal = options?.signal ?? null;
     const request = new Request(call.resolve(path), {
       ...call.init,
       method: op.method,
@@ -139,10 +161,17 @@ function buildOperation<Options extends CallOptions>(
   const isError = (error: unknown, code: string): boolean =>
     error instanceof BridgeError && error.code === code;
 
+  const hasInput = op.input !== "none" || op.body || op.segments.some((segment) => typeof segment !== "string");
+  const validate = async (input?: unknown): Promise<Result<undefined, InputError>> => {
+    const error = await check!(op, buildRequest(manifest, op, input));
+    return error ? { ok: false, error } : { ok: true, data: undefined };
+  };
+  const validateMember = check && hasInput ? { validate } : undefined;
+
   if (op.kind === "stream") {
     const stream = (input?: unknown, options?: Options): AsyncIterable<unknown> =>
       createStream(op, options?.signal, (signal) => send(input, { ...options, signal } as Options));
-    return { stream, isError };
+    return { stream, isError, ...validateMember };
   }
 
   const withMeta = async (input?: unknown, options?: Options): Promise<WithMeta<unknown>> => {
@@ -172,5 +201,16 @@ function buildOperation<Options extends CallOptions>(
     return buildRequest(manifest, op, input).path;
   };
 
-  return Object.assign(run, { safe, isError, url }, isFile ? undefined : { withMeta });
+  return Object.assign(run, { safe, isError, url }, isFile ? undefined : { withMeta }, validateMember);
+}
+
+/** Rejects as soon as the signal is aborted, although `run` may never end. */
+function orAborted<T>(signal: AbortSignal | null, run: () => Promise<T>): Promise<T> {
+  if (!signal) return run();
+  return new Promise<T>((resolve, reject) => {
+    const onAbort = () => reject(signal.reason);
+    if (signal.aborted) return onAbort();
+    signal.addEventListener("abort", onAbort, { once: true });
+    run().then(resolve, reject).finally(() => signal.removeEventListener("abort", onAbort));
+  });
 }

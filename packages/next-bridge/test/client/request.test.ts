@@ -86,6 +86,29 @@ describe("path", () => {
   });
 });
 
+describe("params, as the server gets them", () => {
+  const params = (manifest: Manifest, input?: unknown) => build(manifest, input).params;
+
+  it("are decoded texts", () => {
+    expect(params(getById, "a/b c?é%2F")).toEqual({ id: "a/b c?é%2F" });
+    expect(params(getById, 5)).toEqual({ id: "5" });
+    expect(params(read, { path: ["a/b", 2] })).toEqual({ path: ["a/b", "2"] });
+  });
+
+  it("have no key for an absent optional catch-all", () => {
+    expect(params(show)).toEqual({});
+    expect(params(show, { slug: [] })).toEqual({});
+  });
+
+  it("lose the prefix that Next removes, once", () => {
+    expect(params(getById, "_NEXTSEP_x")).toEqual({ id: "x" });
+    expect(params(getById, "_NEXTSEP__NEXTSEP_x")).toEqual({ id: "_NEXTSEP_x" });
+    expect(params(getById, "x_NEXTSEP_")).toEqual({ id: "x_NEXTSEP_" });
+    expect(params(read, { path: ["_NEXTSEP_x", "y", "_NEXTSEP_z"] })).toEqual({ path: ["x", "y", "z"] });
+    expect(path(getById, "_NEXTSEP_x")).toBe("/api/post/_NEXTSEP_x");
+  });
+});
+
 describe("query", () => {
   it("repeats array keys and skips undefined", () => {
     expect(path(list, { tags: ["a b", "c&d"], page: 2, draft: false, x: undefined })).toBe(
@@ -125,6 +148,8 @@ describe("query", () => {
     });
     expect(build(manifest, { id: "1", body: { a: 1 }, q: "x" })).toEqual({
       path: "/api/1?q=x",
+      params: { id: "1" },
+      query: new URLSearchParams({ q: "x" }),
       body: '{"a":1}',
     });
   });

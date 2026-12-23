@@ -1,7 +1,7 @@
 // Checked by `pnpm typecheck`. Never executed.
-import { BridgeError, createClient, type FileDownload, type ValidationIssue } from "../../src/client";
+import { BridgeError, type CallOptions, type Client, createClient, type FileDownload, type Result, type ValidationIssue } from "../../src/client";
 import { createServerClient, type FileDownload as ServerFileDownload } from "../../src/client/server";
-import type { Manifest, Operation } from "../../src/codegen/ir";
+import type { Manifest, Operation, Validators } from "../../src/codegen/ir";
 import type { Types } from "./helpers";
 
 type Equal<A, B> = (<T>() => T extends A ? 1 : 2) extends <T>() => T extends B ? 1 : 2 ? true : false;
@@ -60,7 +60,10 @@ interface Api {
   };
 }
 declare const manifest: Manifest<Api>;
+declare const validators: Validators;
+declare const maybeValidators: Validators | undefined;
 const api = createClient(manifest);
+const checked = createClient(manifest, { validators });
 const server = createServerClient(manifest, { baseUrl: "http://127.0.0.1" });
 declare const error: unknown;
 const options = { signal: new AbortController().signal, headers: { a: "b" } };
@@ -286,4 +289,55 @@ export function serverOptions() {
   api.post.getById("1", { forward: false });
   // @ts-expect-error only on the server client
   api.post.getById("1", { cache: "force-cache" });
+}
+
+export async function validation() {
+  const result = await checked.post.update.validate({ id: "1", body: { title: "x" } });
+  assert<Equal<typeof result, Result<undefined, BridgeError<"VALIDATION_ERROR", { issues: ValidationIssue[] }>>>>();
+  if (!result.ok) assert<Equal<typeof result.error.data.issues, ValidationIssue[]>>();
+
+  checked.post.getById.validate("1");
+  checked.post.list.validate();
+  checked.post.comments.one.validate({ id: "1", commentId: "2" });
+  checked.loose.any.validate({ body: 1 });
+  checked.media.ask.validate({ body: { q: "x" } });
+  checked.media.download.validate("1");
+  checked.media.avatar.validate({ id: "1", avatar: new Blob([]) });
+  // The other members stay the same.
+  assert<Equal<Awaited<ReturnType<typeof checked.post.touch>>, undefined>>();
+  checked.post.getById.url("1");
+  checked.media.ask.stream({ body: { q: "x" } }, options);
+
+  // @ts-expect-error input is required
+  checked.post.update.validate();
+  // @ts-expect-error wrong type in the body
+  checked.post.update.validate({ id: "1", body: { title: 1 } });
+  // @ts-expect-error it sends nothing, so it has no options
+  checked.post.getById.validate("1", options);
+  // @ts-expect-error no input
+  checked.health.ping.validate;
+  // @ts-expect-error no input
+  checked.media.ticks.validate;
+
+  // @ts-expect-error no validators
+  api.post.getById.validate;
+  // @ts-expect-error no validators
+  createClient(manifest, {}).post.getById.validate;
+  // @ts-expect-error maybe no validators
+  createClient(manifest, { validators: maybeValidators }).post.getById.validate;
+  // @ts-expect-error only in the browser
+  server.post.getById.validate;
+  // @ts-expect-error only in the browser
+  createServerClient(manifest, { validators });
+  // @ts-expect-error unknown option
+  createClient(manifest, { validator: validators });
+
+  // Code that works with every client.
+  const clients: Client<Api, CallOptions>[] = [api, checked, server];
+  void clients;
+  const explicit: Client<Api, CallOptions, true> = createClient<Api>(manifest, { validators });
+  void explicit;
+  // @ts-expect-error no validators
+  const missing: Client<Api, CallOptions, true> = api;
+  void missing;
 }

@@ -24,6 +24,11 @@ for (const [runtime, name] of [["go", "Go"], ["ts", "TypeScript"]]) {
   const result = await getById.safe("x");
   assert.equal(result.ok, false);
   assert.equal(result.error.code, "VALIDATION_ERROR");
+  // The rules of Go run before the request. The schema is written in the route file, so only the server has it.
+  assert.equal(result.error.status, runtime === "go" ? undefined : 400);
+  const response = await fetch(new URL(getById.url("x"), location.href));
+  assert.equal(response.status, 400);
+  assert.equal((await response.json()).code, "VALIDATION_ERROR");
 
   const { count } = api[runtime].count;
   const values = [];

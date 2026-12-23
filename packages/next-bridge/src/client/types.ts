@@ -1,4 +1,5 @@
 import type { HandlerTypes, Method, Operation, OperationKind } from "../codegen/ir";
+import type { InputError } from "./check";
 import type { BridgeError, BuiltInErrors } from "./errors";
 
 export type CallOptions = {
@@ -33,11 +34,14 @@ export type FileDownload = {
   contentType: string;
 };
 
-/** The nested object of operations. `Options` is the type of the second argument of a call. */
-export type Client<Api, Options> = {
+/**
+ * The nested object of operations. `Options` is the type of the second argument of a call, and
+ * `Validates` is whether the client has validators.
+ */
+export type Client<Api, Options, Validates extends boolean = false> = {
   [K in keyof Api]: Api[K] extends Operation<infer Kind, infer M, infer T>
-    ? OperationClient<Kind, M, T, Options>
-    : Client<Api[K], Options>;
+    ? OperationClient<Kind, M, T, Options> & (Validates extends true ? ValidateMember<T> : unknown)
+    : Client<Api[K], Options, Validates>;
 };
 
 type OperationClient<
@@ -71,6 +75,17 @@ interface StreamMember<T extends HandlerTypes, Options> {
    */
   stream(...args: [...InputArgs<T>, options?: Options]): AsyncIterable<T["output"]>;
 }
+
+/** Empty for an operation without input. */
+type ValidateMember<T extends HandlerTypes> = [keyof Input<T>] extends [never]
+  ? unknown
+  : {
+      /**
+       * Checks the input like a call does, but never sends it. Some rules are only known to the server,
+       * so a call can still fail with a `VALIDATION_ERROR`. Wrong usage throws.
+       */
+      validate(...args: InputArgs<T>): Promise<Result<undefined, InputError>>;
+    };
 
 interface IsErrorMember<T extends HandlerTypes> {
   isError<Code extends ErrorCode<T["errors"]>>(
