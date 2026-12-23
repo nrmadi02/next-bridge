@@ -1,0 +1,355 @@
+{
+  "file": "app/api/rules/route.go",
+  "go": [
+    "package route",
+    "",
+    "import (",
+    "\t\"context\"",
+    "\t\"net/http\"",
+    "\t\"time\"",
+    "",
+    "\tbridge \"github.com/nrmadi02/next-bridge/go\"",
+    ")",
+    "",
+    "type Status string",
+    "",
+    "const (",
+    "\tDraft     Status = \"draft\"",
+    "\tPublished Status = \"published\"",
+    ")",
+    "",
+    "type Req struct {",
+    "\tBody struct {",
+    "\t\tTitle   string            `json:\"title\" validate:\"required,min=3,max=100\"`",
+    "\t\tStatus  Status            `json:\"status\" validate:\"oneof=draft published 'in review'\"`",
+    "\t\tLoose   Status            `json:\"loose\"`",
+    "\t\tNote    *string           `json:\"note\" validate:\"omitempty,max=500\"`",
+    "\t\tOwner   string            `json:\"owner,omitempty\" validate:\"omitempty,uuid\"`",
+    "\t\tEmail   string            `json:\"email\" validate:\"email,endswith=.com\"`",
+    "\t\tAge     uint8             `json:\"age\" validate:\"gte=18,lt=150\"`",
+    "\t\tLevel   int               `json:\"level\" validate:\"oneof=1 2 3\"`",
+    "\t\tBig     int64             `json:\"big,string\" validate:\"gt=0\"`",
+    "\t\tRatio   float32           `json:\"ratio\" validate:\"max=1\"`",
+    "\t\tScore   float64           `json:\"score\" validate:\"min=0.5,max=0x10\"`",
+    "\t\tCode    string            `json:\"code\" validate:\"len=0|len=8\"`",
+    "\t\tEither  string            `json:\"either\" validate:\"len=4|numeric,max=9\"`",
+    "\t\tTags    []string          `json:\"tags\" validate:\"max=5,dive,min=1,alpha\"`",
+    "\t\tLabels  map[string]string `json:\"labels\" validate:\"omitnil,min=1,dive,keys,min=2,endkeys,max=20\"`",
+    "\t\tPoint   [2]float64        `json:\"point\"`",
+    "\t\tAt      time.Time         `json:\"at\" validate:\"required\"`",
+    "\t\tData    []byte            `json:\"data\" validate:\"max=10\"`",
+    "\t\tAny     any               `json:\"any\" validate:\"min=1\"`",
+    "\t\tZero    int               `json:\"zero,omitempty\" validate:\"omitzero,min=5\"`",
+    "\t\tSkipped string            `json:\"skipped\" validate:\"-\"`",
+    "\t}",
+    "}",
+    "",
+    "func create(ctx context.Context, req Req) (bridge.Empty, error) { return bridge.Empty{}, nil }",
+    "",
+    "func POST(w http.ResponseWriter, r *http.Request) { bridge.Handle(create)(w, r) }",
+    ""
+  ],
+  "validators": {
+    "version": 1,
+    "types": [],
+    "operations": {
+      "rules.create": {
+        "runtime": "go",
+        "body": {
+          "name": "body",
+          "type": {
+            "kind": "struct",
+            "fields": [
+              {
+                "name": "title",
+                "type": {
+                  "kind": "string"
+                },
+                "rules": [
+                  {
+                    "rule": "min",
+                    "param": 3
+                  },
+                  {
+                    "rule": "max",
+                    "param": 100
+                  }
+                ]
+              },
+              {
+                "name": "status",
+                "type": {
+                  "kind": "string"
+                },
+                "rules": [
+                  {
+                    "rule": "oneof",
+                    "values": [
+                      "draft",
+                      "published",
+                      "in review"
+                    ]
+                  }
+                ]
+              },
+              {
+                "name": "loose",
+                "type": {
+                  "kind": "string"
+                }
+              },
+              {
+                "name": "note",
+                "type": {
+                  "kind": "string"
+                },
+                "optional": true,
+                "pointer": true,
+                "rules": [
+                  {
+                    "rule": "omitempty"
+                  },
+                  {
+                    "rule": "max",
+                    "param": 500
+                  }
+                ]
+              },
+              {
+                "name": "owner",
+                "type": {
+                  "kind": "string"
+                },
+                "optional": true,
+                "rules": [
+                  {
+                    "rule": "omitempty"
+                  },
+                  {
+                    "rule": "uuid"
+                  }
+                ]
+              },
+              {
+                "name": "email",
+                "type": {
+                  "kind": "string"
+                },
+                "rules": [
+                  {
+                    "rule": "email"
+                  }
+                ]
+              },
+              {
+                "name": "age",
+                "type": {
+                  "kind": "integer",
+                  "format": "uint8"
+                },
+                "rules": [
+                  {
+                    "rule": "gte",
+                    "param": 18
+                  },
+                  {
+                    "rule": "lt",
+                    "param": 150
+                  }
+                ]
+              },
+              {
+                "name": "level",
+                "type": {
+                  "kind": "integer",
+                  "format": "int"
+                },
+                "rules": [
+                  {
+                    "rule": "oneof",
+                    "values": [
+                      "1",
+                      "2",
+                      "3"
+                    ]
+                  }
+                ]
+              },
+              {
+                "name": "big",
+                "type": {
+                  "kind": "integer",
+                  "format": "int64"
+                },
+                "quoted": true,
+                "rules": [
+                  {
+                    "rule": "gt",
+                    "param": 0
+                  }
+                ]
+              },
+              {
+                "name": "ratio",
+                "type": {
+                  "kind": "float",
+                  "format": "float32"
+                }
+              },
+              {
+                "name": "score",
+                "type": {
+                  "kind": "float",
+                  "format": "float64"
+                },
+                "rules": [
+                  {
+                    "rule": "min",
+                    "param": 0.5
+                  }
+                ]
+              },
+              {
+                "name": "code",
+                "type": {
+                  "kind": "string"
+                },
+                "rules": [
+                  {
+                    "rule": "anyOf",
+                    "rules": [
+                      {
+                        "rule": "len",
+                        "param": 0
+                      },
+                      {
+                        "rule": "len",
+                        "param": 8
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "name": "either",
+                "type": {
+                  "kind": "string"
+                },
+                "rules": [
+                  {
+                    "rule": "max",
+                    "param": 9
+                  }
+                ]
+              },
+              {
+                "name": "tags",
+                "type": {
+                  "kind": "array",
+                  "items": {
+                    "kind": "string"
+                  }
+                },
+                "rules": [
+                  {
+                    "rule": "max",
+                    "param": 5
+                  },
+                  {
+                    "rule": "dive",
+                    "rules": [
+                      {
+                        "rule": "min",
+                        "param": 1
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "name": "labels",
+                "type": {
+                  "kind": "map",
+                  "values": {
+                    "kind": "string"
+                  }
+                },
+                "rules": [
+                  {
+                    "rule": "omitempty"
+                  },
+                  {
+                    "rule": "min",
+                    "param": 1
+                  },
+                  {
+                    "rule": "dive",
+                    "rules": [
+                      {
+                        "rule": "max",
+                        "param": 20
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "name": "point",
+                "type": {
+                  "kind": "array",
+                  "items": {
+                    "kind": "float",
+                    "format": "float64"
+                  },
+                  "length": 2
+                }
+              },
+              {
+                "name": "at",
+                "type": {
+                  "kind": "text"
+                }
+              },
+              {
+                "name": "data",
+                "type": {
+                  "kind": "text"
+                }
+              },
+              {
+                "name": "any",
+                "type": {
+                  "kind": "unknown"
+                }
+              },
+              {
+                "name": "zero",
+                "type": {
+                  "kind": "integer",
+                  "format": "int"
+                },
+                "optional": true,
+                "rules": [
+                  {
+                    "rule": "stop"
+                  }
+                ]
+              },
+              {
+                "name": "skipped",
+                "type": {
+                  "kind": "string"
+                },
+                "rules": [
+                  {
+                    "rule": "stop"
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      }
+    }
+  }
+}

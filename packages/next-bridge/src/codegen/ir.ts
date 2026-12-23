@@ -1,3 +1,5 @@
+import type { StandardSchemaV1 } from "@standard-schema/spec";
+
 /**
  * The contract between the scanners, validation, emitter, and client.
  * This file contains types only, so importing it never adds runtime code.
@@ -56,7 +58,11 @@ export type RouteIR = {
   /** Present if and only if `runtime` is "go". `response` is one chunk if `kind` is "stream". */
   go?: { request: TypeRef; response: TypeRef; errors: ErrorIR[] };
   /** Present if and only if `runtime` is "ts". A missing key means the option is not used. */
-  ts?: { schemas: Partial<Record<"params" | "query" | "body" | "form", SchemaImport>> };
+  ts?: {
+    schemas: Partial<Record<"params" | "query" | "body" | "form", SchemaImport>>;
+    /** The option `arrays`, or "unknown" if it is not written as a list of strings in the route file. */
+    arrays?: string[] | "unknown";
+  };
 };
 
 export type RouteParam = { name: string; catchAll: false | "required" | "optional" };
@@ -99,8 +105,8 @@ export type TypeRef =
   | { kind: "boolean" }
   /** TS `number`. `format` gives the range. */
   | { kind: "integer"; format: IntegerFormat }
-  /** TS `number`. */
-  | { kind: "float"; format: "float32" | "float64" }
+  /** TS `number`. "json.Number" also accepts a string, and its rules are those of a string. */
+  | { kind: "float"; format: "float32" | "float64" | "json.Number" }
   /** `time.Time`. TS `string` (RFC 3339). */
   | { kind: "time" }
   /** `[]byte`. TS `string` (base64). */
@@ -170,6 +176,11 @@ export type InputField = {
   request: Presence;
   /** Rules in tag order. `[]` without a tag. */
   validate: ValidateRule[];
+  /**
+   * The field comes from an embedded struct that is a pointer or has a `validate` tag itself. Then
+   * whether its rules run does not depend on this field alone.
+   */
+  conditional?: true;
 };
 
 export type StructField = InputField & { response: Presence };
@@ -271,8 +282,11 @@ export type DiagnosticCode =
   | "validate-without-omitempty"
   /** A request field without a `path`, `query`, or `form` tag that is not `Body`. */
   | "untagged-request-field"
-  // Info, reported from stage 5 on
-  | "inline-schema";
+  // Info
+  /** A TS schema is written in the route file, so the browser cannot use it. One per operation. */
+  | "inline-schema"
+  /** A TS schema is in another file, but that file cannot be part of the browser bundle. */
+  | "server-only-schema";
 
 // ---------------------------------------------------------------------------
 // Manifest
@@ -321,6 +335,110 @@ export type OpMeta = ManifestOperation & { id: string };
 
 /** HTTP and direct calls use the same shape. */
 export type Transport = (op: OpMeta, request: Request) => Promise<Response>;
+
+// ---------------------------------------------------------------------------
+// Validators
+// ---------------------------------------------------------------------------
+
+/**
+ * What the browser checks before it sends a request, in manifest.validators.ts.
+ *
+ * It must never reject an input that the server accepts. So the codegen leaves out everything that
+ * the browser cannot repeat exactly, and the client skips every `kind` and `rule` that it does not know.
+ *
+ * It ends up in the browser bundle, so it has no names of files or Go types.
+ */
+export type Validators = {
+  version: 1;
+  /** Go structs, referenced by index. This is what makes recursion possible. */
+  types: ValueCheck[];
+  /** Same keys as `Manifest.operations`. Operations without anything to check are missing. */
+  operations: Record<string, GoCheck | TsCheck>;
+};
+
+/** An empty list is left out. */
+export type GoCheck = {
+  runtime: "go";
+  path?: FieldCheck[];
+  query?: FieldCheck[];
+  form?: FieldCheck[];
+  body?: FieldCheck;
+};
+
+/** The schemas themselves, imported from the files that the route imports them from. */
+export type TsCheck = {
+  runtime: "ts";
+  params?: StandardSchemaV1;
+  query?: StandardSchemaV1;
+  body?: StandardSchemaV1;
+  form?: StandardSchemaV1;
+  /** The option `arrays` of the handler. Without a readable one, `query` and `form` are left out. */
+  arrays?: string[];
+};
+
+/** A `TypeRef`, reduced to what the browser checks. */
+export type ValueCheck =
+  /** Also for enums: only a `oneof` rule restricts the value, not the constants of a type. */
+  | { kind: "string" }
+  | { kind: "boolean" }
+  | { kind: "integer"; format: IntegerFormat }
+  | { kind: "float"; format: "float32" | "float64" }
+  /** `time`, `text`, and `bytes`: a string, whose content only the server checks. Never has rules. */
+  | { kind: "text" }
+  /** Not checked, also not for null. Never has rules. */
+  | { kind: "unknown" }
+  | { kind: "array"; items: ValueCheck; length?: number }
+  | { kind: "map"; values: ValueCheck }
+  | { kind: "nullable"; type: ValueCheck }
+  | { kind: "struct"; fields: FieldCheck[] }
+  | { kind: "ref"; type: number }
+  /** A file in a form. */
+  | { kind: "upload" };
+
+/** An `InputField`. Everything that is false or empty is left out. */
+export type FieldCheck = {
+  name: string;
+  type: ValueCheck;
+  optional?: true;
+  /** Accepts null in JSON. The rules only run if there is a value. */
+  pointer?: true;
+  quoted?: true;
+  rules?: RuleCheck[];
+};
+
+/**
+ * The rules of a `validate` tag, in order. Go reports only the first rule of a field that fails.
+ *
+ * They run after the types of the whole input are known to be right, on the value that Go has then. A
+ * missing optional field without a pointer has its zero value, and a missing list is nil, not empty.
+ * The rules inside a struct also run if it was missing, unless the chain stops before.
+ *
+ * The codegen
+ * - leaves out rules that the browser cannot repeat. The ones behind them stay, because all have to hold.
+ * - only keeps a rule on a type for which it means the same in Go. Rules of a float32 are left out,
+ *   because its rounding cannot be repeated exactly.
+ * - turns "omitnil" into "omitempty" for a list or map, and leaves it out for everything else.
+ * - turns "-", "omitzero", and "nostructlevel" into "stop", and gives a `conditional` field only "stop".
+ */
+export type RuleCheck =
+  /** Ends the chain if the value is zero, or nil for a list or map. Never for a pointer to a zero value. */
+  | { rule: "omitempty" }
+  /** Ends the chain. The rules inside a struct do not run either. */
+  | { rule: "stop" }
+  /** The value of a number, the code points of a string, or the length of a list or map. */
+  | { rule: "min" | "max" | "len" | "gt" | "gte" | "lt" | "lte"; param: number }
+  /** For a string or an integer in decimal notation. */
+  | { rule: "oneof"; values: string[] }
+  | { rule: "uuid" }
+  /** Only that there is an "@". */
+  | { rule: "email" }
+  /** Holds if one of them does. Left out if one of them cannot be repeated. */
+  | { rule: "anyOf"; rules: RuleCheck[] }
+  /**
+   * Always the last one. `rules` run on every element of a list or map. Without it, the rules inside the
+   * elements do not run. "keys" to "endkeys" is left out.
+   */
+  | { rule: "dive"; rules: RuleCheck[] };
 
 // ---------------------------------------------------------------------------
 // Type-level contract: server SDK -> emitter -> client

@@ -1,0 +1,151 @@
+{
+  "file": "app/api/form/[id]/[...path]/route.go",
+  "go": [
+    "package route",
+    "",
+    "import (",
+    "\t\"context\"",
+    "\t\"net/http\"",
+    "",
+    "\tbridge \"github.com/nrmadi02/next-bridge/go\"",
+    ")",
+    "",
+    "type Req struct {",
+    "\tID    string           `path:\"id\" validate:\"uuid\"`",
+    "\tPath  []string         `path:\"path\" validate:\"max=4,dive,min=2\"`",
+    "\tTitle string           `form:\"title\" validate:\"min=3\"`",
+    "\tPage  int32            `form:\"page,omitempty\" validate:\"omitempty,min=1\"`",
+    "\tDraft *bool            `form:\"draft\"`",
+    "\tTags  []string         `form:\"tags\" validate:\"max=2\"`",
+    "\tCover *bridge.Upload   `form:\"cover\" validate:\"required\"`",
+    "\tFiles []*bridge.Upload `form:\"files,omitempty\" validate:\"max=3\"`",
+    "}",
+    "",
+    "func upload(ctx context.Context, req Req) (bridge.Empty, error) { return bridge.Empty{}, nil }",
+    "",
+    "func POST(w http.ResponseWriter, r *http.Request) { bridge.Handle(upload)(w, r) }",
+    ""
+  ],
+  "validators": {
+    "version": 1,
+    "types": [],
+    "operations": {
+      "form.upload": {
+        "runtime": "go",
+        "path": [
+          {
+            "name": "id",
+            "type": {
+              "kind": "string"
+            },
+            "rules": [
+              {
+                "rule": "uuid"
+              }
+            ]
+          },
+          {
+            "name": "path",
+            "type": {
+              "kind": "array",
+              "items": {
+                "kind": "string"
+              }
+            },
+            "rules": [
+              {
+                "rule": "max",
+                "param": 4
+              },
+              {
+                "rule": "dive",
+                "rules": [
+                  {
+                    "rule": "min",
+                    "param": 2
+                  }
+                ]
+              }
+            ]
+          }
+        ],
+        "form": [
+          {
+            "name": "title",
+            "type": {
+              "kind": "string"
+            },
+            "rules": [
+              {
+                "rule": "min",
+                "param": 3
+              }
+            ]
+          },
+          {
+            "name": "page",
+            "type": {
+              "kind": "integer",
+              "format": "int32"
+            },
+            "optional": true,
+            "rules": [
+              {
+                "rule": "omitempty"
+              },
+              {
+                "rule": "min",
+                "param": 1
+              }
+            ]
+          },
+          {
+            "name": "draft",
+            "type": {
+              "kind": "boolean"
+            },
+            "optional": true,
+            "pointer": true
+          },
+          {
+            "name": "tags",
+            "type": {
+              "kind": "array",
+              "items": {
+                "kind": "string"
+              }
+            },
+            "rules": [
+              {
+                "rule": "max",
+                "param": 2
+              }
+            ]
+          },
+          {
+            "name": "cover",
+            "type": {
+              "kind": "upload"
+            }
+          },
+          {
+            "name": "files",
+            "type": {
+              "kind": "array",
+              "items": {
+                "kind": "upload"
+              }
+            },
+            "optional": true,
+            "rules": [
+              {
+                "rule": "max",
+                "param": 3
+              }
+            ]
+          }
+        ]
+      }
+    }
+  }
+}

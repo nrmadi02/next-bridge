@@ -1,0 +1,206 @@
+{
+  "file": "app/api/nested/route.go",
+  "go": [
+    "package route",
+    "",
+    "import (",
+    "\t\"context\"",
+    "\t\"net/http\"",
+    "",
+    "\tbridge \"github.com/nrmadi02/next-bridge/go\"",
+    ")",
+    "",
+    "type Address struct {",
+    "\tCity string `json:\"city\" validate:\"min=2\"`",
+    "}",
+    "",
+    "type Node struct {",
+    "\tName     string   `json:\"name\" validate:\"min=1\"`",
+    "\tAddress  *Address `json:\"address\"`",
+    "\tChildren []*Node  `json:\"children\" validate:\"max=3,dive\"`",
+    "\tUnseen   []Node   `json:\"unseen,omitempty\"`",
+    "}",
+    "",
+    "type Audit struct {",
+    "\tBy string `json:\"by\" validate:\"min=3\"`",
+    "}",
+    "",
+    "type Plain struct {",
+    "\tKind string `json:\"kind\" validate:\"min=1\"`",
+    "}",
+    "",
+    "type Body struct {",
+    "\t*Audit",
+    "\tPlain",
+    "\tRoot    Node    `json:\"root\"`",
+    "\tHome    Address `json:\"home,omitempty\" validate:\"omitempty\"`",
+    "\tIgnored Address `json:\"ignored\" validate:\"nostructlevel\"`",
+    "}",
+    "",
+    "type Req struct {",
+    "\tBody *Body",
+    "}",
+    "",
+    "func replace(ctx context.Context, req Req) (bridge.Empty, error) { return bridge.Empty{}, nil }",
+    "",
+    "func PUT(w http.ResponseWriter, r *http.Request) { bridge.Handle(replace)(w, r) }",
+    ""
+  ],
+  "validators": {
+    "version": 1,
+    "types": [
+      {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "by",
+            "type": {
+              "kind": "string"
+            },
+            "optional": true,
+            "rules": [
+              {
+                "rule": "stop"
+              }
+            ]
+          },
+          {
+            "name": "kind",
+            "type": {
+              "kind": "string"
+            },
+            "rules": [
+              {
+                "rule": "min",
+                "param": 1
+              }
+            ]
+          },
+          {
+            "name": "root",
+            "type": {
+              "kind": "ref",
+              "type": 1
+            }
+          },
+          {
+            "name": "home",
+            "type": {
+              "kind": "ref",
+              "type": 2
+            },
+            "optional": true,
+            "rules": [
+              {
+                "rule": "omitempty"
+              }
+            ]
+          },
+          {
+            "name": "ignored",
+            "type": {
+              "kind": "ref",
+              "type": 2
+            },
+            "rules": [
+              {
+                "rule": "stop"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "name",
+            "type": {
+              "kind": "string"
+            },
+            "rules": [
+              {
+                "rule": "min",
+                "param": 1
+              }
+            ]
+          },
+          {
+            "name": "address",
+            "type": {
+              "kind": "ref",
+              "type": 2
+            },
+            "optional": true,
+            "pointer": true
+          },
+          {
+            "name": "children",
+            "type": {
+              "kind": "array",
+              "items": {
+                "kind": "nullable",
+                "type": {
+                  "kind": "ref",
+                  "type": 1
+                }
+              }
+            },
+            "rules": [
+              {
+                "rule": "max",
+                "param": 3
+              },
+              {
+                "rule": "dive",
+                "rules": []
+              }
+            ]
+          },
+          {
+            "name": "unseen",
+            "type": {
+              "kind": "array",
+              "items": {
+                "kind": "ref",
+                "type": 1
+              }
+            },
+            "optional": true
+          }
+        ]
+      },
+      {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "city",
+            "type": {
+              "kind": "string"
+            },
+            "rules": [
+              {
+                "rule": "min",
+                "param": 2
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "operations": {
+      "nested.replace": {
+        "runtime": "go",
+        "body": {
+          "name": "body",
+          "type": {
+            "kind": "ref",
+            "type": 0
+          },
+          "optional": true,
+          "pointer": true
+        }
+      }
+    }
+  }
+}

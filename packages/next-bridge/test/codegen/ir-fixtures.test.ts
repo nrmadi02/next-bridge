@@ -90,6 +90,17 @@ it("matches the types in ir.ts", { timeout: 30_000 }, () => {
   expect(check(Object.fromEntries(files.map((file) => [file, typed(text(file))])))).toEqual([]);
 });
 
+it("has examples of validators that match the types in ir.ts", { timeout: 30_000 }, () => {
+  const folder = join(dir, "validators");
+  const sources = readdirSync(folder).map((file) => {
+    const { validators } = JSON.parse(readFileSync(join(folder, file), "utf8"));
+    const code = `import type { Validators } from "../../../src/codegen/ir";\nexport const validators: Validators = ${JSON.stringify(validators)};`;
+    return [`validators-${file}`, code];
+  });
+  expect(sources).toHaveLength(3);
+  expect(check(Object.fromEntries(sources))).toEqual([]);
+});
+
 it("rejects a fixture that does not match the types", { timeout: 30_000 }, () => {
   const fixture = load("get-by-id.go.json");
   const typo = JSON.stringify(fixture).replace(`"kind":"time"`, `"kind":"tiem"`);
