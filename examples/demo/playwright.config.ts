@@ -4,7 +4,8 @@ const { DEMO_DEV_URL, DEMO_PROD_URL } = process.env;
 
 /** `pnpm test` starts the servers. */
 export default defineConfig({
-  testDir: "tests/e2e",
+  testDir: "tests",
+  testMatch: "**/*.spec.ts", // the other tests are for Vitest
   timeout: 60_000,
   expect: { timeout: 30_000 }, // `next dev` compiles a route when it is used for the first time
   fullyParallel: true,
