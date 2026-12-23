@@ -2,7 +2,7 @@ import type { Manifest, OpMeta, Transport, Validators } from "../codegen/ir";
 import { type Check, createCheck, type InputError } from "./check";
 import { BridgeError } from "./errors";
 import { readFile } from "./file";
-import { buildRequest, fail } from "./request";
+import { type BridgeRequest, buildRequest, fail } from "./request";
 import { invalidResponse, parseResponse } from "./response";
 import { createStream } from "./stream";
 import type { CallOptions, Client, Result, WithMeta } from "./types";
@@ -67,7 +67,7 @@ export type Sent = {
   interrupted: (cause: unknown, toBridgeError: () => BridgeError) => unknown;
 };
 
-export type Prepare<Options> = (op: OpMeta, options: Options | undefined) => Call | Promise<Call>;
+export type Prepare<Options> = (op: OpMeta, options: Options | undefined, request: BridgeRequest) => Call | Promise<Call>;
 
 export function buildClient<Api, Options extends CallOptions>(
   manifest: Manifest<Api>,
@@ -96,7 +96,7 @@ function buildOperation<Options extends CallOptions>(
   const send = async (input: unknown, options: Options | undefined): Promise<Sent> => {
     const built = buildRequest(manifest, op, input);
     const { path, body } = built;
-    const call = await prepare(op, options);
+    const call = await prepare(op, options, built);
     const signal = options?.signal ?? null;
     if (check) {
       const error = await orAborted(signal, () => check(op, built));
@@ -205,7 +205,7 @@ function buildOperation<Options extends CallOptions>(
 }
 
 /** Rejects as soon as the signal is aborted, although `run` may never end. */
-function orAborted<T>(signal: AbortSignal | null, run: () => Promise<T>): Promise<T> {
+export function orAborted<T>(signal: AbortSignal | null, run: () => Promise<T>): Promise<T> {
   if (!signal) return run();
   return new Promise<T>((resolve, reject) => {
     const onAbort = () => reject(signal.reason);

@@ -336,6 +336,12 @@ export type OpMeta = ManifestOperation & { id: string };
 /** HTTP and direct calls use the same shape. */
 export type Transport = (op: OpMeta, request: Request) => Promise<Response>;
 
+/**
+ * The `route.ts` modules for direct calls, in manifest.direct.ts. Same keys as `Manifest.operations`.
+ * Operations without an entry use HTTP. A module is only loaded when one of its operations is called.
+ */
+export type DirectRoutes = Record<string, () => Promise<object>>;
+
 // ---------------------------------------------------------------------------
 // Validators
 // ---------------------------------------------------------------------------

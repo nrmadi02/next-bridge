@@ -1,11 +1,13 @@
 import "server-only";
 import { cookies, headers } from "next/headers";
 import { unstable_rethrow } from "next/navigation";
-import type { Manifest, OpMeta } from "../codegen/ir";
+import type { DirectRoutes, Manifest, OpMeta } from "../codegen/ir";
 import { buildClient } from "./client";
+import { callDirect } from "./direct";
 import { fail } from "./request";
 import type { Client, ServerCallOptions } from "./types";
 
+export type { DirectRoutes } from "../codegen/ir";
 export { BridgeError } from "./errors";
 export type { BuiltInErrors, ValidationIssue } from "./errors";
 export type { Client, FileDownload, Result, ServerCallOptions, WithMeta } from "./types";
@@ -15,14 +17,20 @@ const FORWARDED_HEADERS = ["cookie", "authorization", "x-request-id", "accept-la
 export type ServerClientOptions = {
   /** Defaults to `NEXT_BRIDGE_URL`, then to `http://127.0.0.1:$PORT`. */
   baseUrl?: string;
+  /**
+   * From the generated file manifest.direct.ts. Operations in `route.ts` files are then called without
+   * HTTP. This skips proxy.ts, and the rewrites and headers of next.config, so every handler must check
+   * by itself who may call it.
+   */
+  direct?: DirectRoutes | undefined;
 };
 
 /** Client for Server Components, Server Actions, and Route Handlers. */
 export function createServerClient<Api>(
   manifest: Manifest<Api>,
-  { baseUrl }: ServerClientOptions = {},
+  { baseUrl, direct }: ServerClientOptions = {},
 ): Client<Api, ServerCallOptions> {
-  return buildClient(manifest, async (op, options: ServerCallOptions | undefined) => {
+  return buildClient(manifest, async (op, options: ServerCallOptions | undefined, { path, params }) => {
     const { forward = true, cache, next, signal } = options ?? {};
     if (forward && (next || (cache && cache !== "no-store"))) {
       throw fail(op, '"cache" and "next" need `forward: false`, so user data is never shared');
@@ -42,18 +50,26 @@ export function createServerClient<Api>(
     const cacheMode = cache ?? (next ? undefined : "no-store");
     const init: RequestInit = { redirect: "manual", ...(cacheMode && { cache: cacheMode }) };
 
+    const viaHttp = (request: Request) => {
+      // React shares identical GET requests within a render unless `init` has a signal. A signal
+      // inside the Request is not seen, and aborting one call would then abort the others.
+      // Streams always have their own signal, because a shared response would never be closed.
+      const extra = { ...(next && { next }), ...(signal && { signal }) };
+      return request.method === "GET"
+        ? fetch(request.url, { ...init, headers: request.headers, ...extra })
+        : fetch(request, extra);
+    };
+    // The cache belongs to `fetch`.
+    const load = direct && !next && cacheMode === "no-store" && Object.hasOwn(direct, op.id) ? direct[op.id] : undefined;
+
     return {
       resolve: (path) => base + path,
       headers: requestHeaders,
       init,
       transport: (_op, request) => {
-        // React shares identical GET requests within a render unless `init` has a signal. A signal
-        // inside the Request is not seen, and aborting one call would then abort the others.
-        // Streams always have their own signal, because a shared response would never be closed.
-        const extra = { ...(next && { next }), ...(signal && { signal }) };
-        return request.method === "GET"
-          ? fetch(request.url, { ...init, headers: request.headers, ...extra })
-          : fetch(request, extra);
+        if (!load) return viaHttp(request);
+        const url = new URL(path.slice(manifest.basePath.length), base).href;
+        return callDirect(op, { request, url, params, signal, load, viaHttp: () => viaHttp(request) });
       },
       onResponse: (response) => applySetCookie(op, response, forward),
       rethrow: unstable_rethrow,

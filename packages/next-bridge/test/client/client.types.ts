@@ -1,6 +1,6 @@
 // Checked by `pnpm typecheck`. Never executed.
 import { BridgeError, type CallOptions, type Client, createClient, type FileDownload, type Result, type ValidationIssue } from "../../src/client";
-import { createServerClient, type FileDownload as ServerFileDownload } from "../../src/client/server";
+import { createServerClient, type DirectRoutes, type FileDownload as ServerFileDownload } from "../../src/client/server";
 import type { Manifest, Operation, Validators } from "../../src/codegen/ir";
 import type { Types } from "./helpers";
 
@@ -289,6 +289,17 @@ export function serverOptions() {
   api.post.getById("1", { forward: false });
   // @ts-expect-error only on the server client
   api.post.getById("1", { cache: "force-cache" });
+}
+
+export function directCalls() {
+  const direct: DirectRoutes = { "post.getById": () => import("./helpers") };
+  assert<Equal<ReturnType<typeof createServerClient<Api>>, typeof server>>();
+  createServerClient(manifest, { direct });
+  createServerClient(manifest, { direct: undefined, baseUrl: "http://localhost:3000" });
+  // @ts-expect-error the modules must be loaded lazily
+  createServerClient(manifest, { direct: { "post.getById": {} } });
+  // @ts-expect-error only on the server client
+  createClient(manifest, { direct });
 }
 
 export async function validation() {
