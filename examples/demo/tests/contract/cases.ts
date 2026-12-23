@@ -835,3 +835,12 @@ export const groups: Record<string, Case[]> = {
     },
   ],
 };
+
+/** What a caller gets from one runtime, in the form that the tests compare. */
+export function expectedFor(item: Case, runtime: "go" | "ts", mode: Mode): Expected {
+  const expected = (runtime === "ts" && item.differs?.ts) || resolve(item.expected, mode);
+  return { body: undefined, headers: {}, cookies: [], ...expected };
+}
+
+export const resolve = (expected: Case["expected"], mode: Mode) =>
+  typeof expected === "function" ? expected(mode) : expected;

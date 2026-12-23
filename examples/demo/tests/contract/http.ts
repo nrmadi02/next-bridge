@@ -126,7 +126,7 @@ async function* readEvents(incoming: IncomingMessage): AsyncGenerator<ReceivedEv
   }
 }
 
-function parseCookie(header: string): Cookie {
+export function parseCookie(header: string): Cookie {
   const [first = "", ...attributes] = header.split("; ");
   const split = (part: string): [string, string | true] => {
     const at = part.indexOf("=");

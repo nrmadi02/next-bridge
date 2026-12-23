@@ -4,6 +4,7 @@ import { describe, expect, test } from "vitest";
 import { runtimes } from "../../lib/calls";
 import { expectStopped, ticksLog, uniqueId } from "../ticks";
 import { openStream, parseEvents, send } from "./http";
+import { stoppedStreams } from "./lists";
 import { cachedUrl, servers } from "./servers";
 
 // What contract.test.ts cannot see, because it reads whole responses: when something happens.
@@ -35,10 +36,7 @@ describe.concurrent.each(targets)("$mode, $runtime", ({ mode, url, runtime }) =>
     expect(names).toEqual(["data", ":", "data", "done"]);
   });
 
-  test.each([
-    { what: "a stream that is sending", query: "every=20" },
-    { what: "a silent stream", query: "limit=2" },
-  ])("closing the connection stops $what", async ({ what, query }) => {
+  test.each(stoppedStreams)("closing the connection stops $what", async ({ what, query }) => {
     const id = uniqueId(what);
     const events = await openStream(ticks(id, query));
     let leftAt = 0;

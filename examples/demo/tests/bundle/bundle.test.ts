@@ -1,5 +1,5 @@
 import { readdir, readFile } from "node:fs/promises";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { beforeAll, expect, test } from "vitest";
 
 // Looks into the production build that scripts/test.mjs has made.
@@ -45,4 +45,29 @@ test("the browser gets the rules of Go, but no names from Go", async () => {
     expect(browser).not.toContain(name);
   }
   expect(browser).not.toContain("route.go");
+});
+
+// `lib/api.direct.ts` imports the generated table of `route.ts` files.
+const HANDLER = "the route file of the posts in TypeScript";
+
+/** All JavaScript that Next.js loads for a page in the server, also what it only loads later. */
+async function codeOf(page: string): Promise<string> {
+  const file = join(demo, ".next/test-prod/server/app", page, "page.js");
+  const { files } = JSON.parse(await readFile(`${file}.nft.json`, "utf8")) as { files: string[] };
+  const scripts = files.map((name) => join(dirname(file), name)).filter((name) => name.includes("/.next/") && name.endsWith(".js"));
+  return (await Promise.all([file, ...scripts].map((name) => readFile(name, "utf8")))).join("\n");
+}
+
+test.each(["rsc", "rsc/ticks", "actions", "client", "lab"])("the page /%s without direct calls has no handler", async (page) => {
+  expect(await codeOf(page)).not.toContain(HANDLER);
+});
+
+test("a page without direct calls has the server client", async () => {
+  // So the test above does look at the right files.
+  expect(await codeOf("rsc")).toContain("NEXT_BRIDGE_URL");
+});
+
+test.each(["direct", "direct/cases"])("the page /%s with direct calls has the handlers, but the browser does not", async (page) => {
+  expect(await codeOf(page)).toContain(HANDLER);
+  expect(browser).not.toContain(HANDLER);
 });

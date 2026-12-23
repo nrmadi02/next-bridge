@@ -99,6 +99,28 @@ export async function runCalls(api: Operations): Promise<Outcome[]> {
   return outcomes;
 }
 
+/** Sends and receives files whose names, types, and contents are easy to get wrong. */
+export async function exchangeFiles({ lab }: Operations): Promise<Outcome[]> {
+  const content = generate(1_500_000);
+  const uploaded = await lab.upload.send({
+    title: "client",
+    count: 2,
+    flag: false,
+    tags: ["b", "a"],
+    file: new File([content], 'Größe "1".bin', { type: "application/x-demo" }),
+    photos: [new Blob(["x"]), new File([], "empty.txt")],
+  });
+  const name = '../Größe "1"\r\n.txt';
+  const { blob, ...named } = await lab.download.open({ kind: "whole", size: 1_500_000, name, type: "text/plain" });
+  const unnamed = await lab.download.open("whole");
+  return [
+    { call: "upload", result: uploaded },
+    { call: "download with a name", result: { ...named, size: blob.size, sha256: await sha256(blob) } },
+    { call: "empty download without a name", result: { ...unnamed, blob: unnamed.blob.size } },
+    { call: "download with an error", result: summary(await lab.download.open.safe({ kind: "domain" })) },
+  ];
+}
+
 function summary(result: Result<unknown, { code: string; status: number | undefined; data: unknown }>): object {
   if (result.ok) return { data: result.data };
   const { code, status, data } = result.error;

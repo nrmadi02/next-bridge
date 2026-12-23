@@ -7,10 +7,11 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { createClient } from "next-go-bridge/client";
 import { beforeAll, describe, expect, test } from "vitest";
 import { manifest } from "../../.next-bridge/generated/manifest.client";
-import { runtimes } from "../../lib/calls";
+import { exchangeFiles, runtimes } from "../../lib/calls";
 import { generate } from "../../lib/files";
 import { expectStopped, ticksLog, uniqueId } from "../ticks";
 import { checksum, form, formOfSize, send } from "./http";
+import { brokenDownloads, exchangedFiles, stoppedFiles } from "./lists";
 import { cachedUrl, servers, temporaryFolder } from "./servers";
 
 // What contract.test.ts cannot see, because it reads whole responses: connections that break, the time at
@@ -50,13 +51,7 @@ describe.concurrent.each(targets)("$mode, $runtime", ({ mode, url, runtime }) =>
   });
 
   // Next.js compresses text if the client accepts it. The first size fails right after the first chunk.
-  describe.each([
-    { kind: "error", type: "application/octet-stream", size: 1000 },
-    { kind: "error", type: "application/octet-stream", size: 5_000_000 },
-    { kind: "error", type: "text/plain", size: 1000 },
-    { kind: "error", type: "text/plain", size: 5_000_000 },
-    { kind: "panic", type: "text/plain", size: 100_000 },
-  ])("$kind after $size bytes of $type", ({ kind, type, size }) => {
+  describe.each(brokenDownloads)("$kind after $size bytes of $type", ({ kind, type, size }) => {
     test.each(["identity", "gzip"])("breaks the connection, with Accept-Encoding: %s", async (encoding) => {
       const raw = await receive(url, download(kind, { type, size }), encoding);
       const [head = "", ...rest] = raw.toString("latin1").split("\r\n\r\n");
@@ -80,10 +75,7 @@ describe.concurrent.each(targets)("$mode, $runtime", ({ mode, url, runtime }) =>
     });
   });
 
-  test.each([
-    { what: "a file that is sending", size: 2 ** 31 - 1 },
-    { what: "a silent file", size: 1000 },
-  ])("closing the connection stops $what", async ({ what, size }) => {
+  test.each(stoppedFiles)("closing the connection stops $what", async ({ what, size }) => {
     const id = uniqueId(what);
     const response = await open(url + download("endless", { size, id }));
     for await (const _ of response) break; // also closes the connection
@@ -103,40 +95,7 @@ describe.concurrent.each(targets)("$mode, $runtime", ({ mode, url, runtime }) =>
   });
 
   test("the client sends and receives files", async () => {
-    const { lab } = clientFor(url)[runtime];
-    const content = generate(1_500_000);
-    const result = await lab.upload.send({
-      title: "client",
-      count: 2,
-      flag: false,
-      tags: ["b", "a"],
-      file: new File([content], 'Größe "1".bin', { type: "application/x-demo" }),
-      photos: [new Blob(["x"]), new File([], "empty.txt")],
-    });
-    expect(result).toEqual({
-      title: "client",
-      note: null,
-      count: 2,
-      flag: false,
-      tags: ["b", "a"],
-      file: { filename: 'Größe "1".bin', contentType: "application/x-demo", ...checksum(content) },
-      extra: null,
-      photos: [
-        // `FormData` gives a Blob this name, and files without a type this type.
-        { filename: "blob", contentType: "application/octet-stream", ...checksum(Buffer.from("x")) },
-        { filename: "empty.txt", contentType: "application/octet-stream", ...checksum(Buffer.from("")) },
-      ],
-    });
-
-    const name = '../Größe "1"\r\n.txt';
-    const { blob, filename, contentType } = await lab.download.open({ kind: "whole", size: 1_500_000, name, type: "text/plain" });
-    expect({ filename, contentType }).toEqual({ filename: name, contentType: "text/plain" });
-    expect(checksum(new Uint8Array(await blob.arrayBuffer()))).toEqual(checksum(content));
-
-    const unnamed = await lab.download.open("whole");
-    expect({ ...unnamed, blob: unnamed.blob.size }).toEqual({ filename: undefined, contentType: "application/octet-stream", blob: 0 });
-    const failed = await lab.download.open.safe({ kind: "domain" });
-    expect(failed).toMatchObject({ ok: false, error: { code: "OUT_OF_STOCK", status: 409, data: { available: 2 } } });
+    expect(await exchangeFiles(clientFor(url)[runtime])).toEqual(exchangedFiles);
   });
 
   test("proxy.ts cuts off a form of 12 MB, and the message says how to change that", async () => {

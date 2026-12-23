@@ -5,6 +5,7 @@ for (const signal of ["SIGINT", "SIGTERM"]) {
   process.once(signal, () => stopServers().finally(() => process.exit(1)));
 }
 
+const TRANSPORT = "tests/contract/transport.test.ts";
 let failed = false;
 /** Lets the other steps finish, so one run shows all failures. */
 const step = (promise) =>
@@ -22,9 +23,11 @@ try {
   const env = { DEMO_DEV_URL: dev, DEMO_PROD_URL: prod, DEMO_CACHED_URL: cached };
   await Promise.all([
     typecheck,
-    step(run("vitest", "vitest", ["run"], env)),
+    step(run("vitest", "vitest", ["run", "--exclude", TRANSPORT], env)),
     step(run("playwright", "playwright", ["test"], env)),
   ]);
+  // Alone, because its load makes `next dev` so slow that a browser test clicks before React is ready.
+  await step(run("vitest, transport", "vitest", ["run", TRANSPORT], env));
 } catch (error) {
   failed = true;
   console.error(error);

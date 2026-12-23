@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { type Case, type Expected, groups, type Mode } from "./cases";
+import { type Case, type Expected, expectedFor, groups, resolve } from "./cases";
 import { checksum, parseEvents, type Request, type Response, send } from "./http";
 import { servers } from "./servers";
 
@@ -37,14 +37,6 @@ async function call(url: string, runtime: "go" | "ts", item: Case): Promise<Expe
     cookies,
   };
 }
-
-function expectedFor(item: Case, runtime: "go" | "ts", mode: Mode): Expected {
-  const expected = (runtime === "ts" && item.differs?.ts) || resolve(item.expected, mode);
-  return { body: undefined, headers: {}, cookies: [], ...expected };
-}
-
-const resolve = (expected: Case["expected"], mode: Mode) =>
-  typeof expected === "function" ? expected(mode) : expected;
 
 function parse(text: string): unknown {
   try {

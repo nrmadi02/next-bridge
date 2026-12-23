@@ -4,6 +4,7 @@ import { mkdirSync, openSync, readFileSync, rmSync, writeFileSync } from "node:f
 import { createServer } from "node:net";
 import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
+import { pathToFileURL } from "node:url";
 
 export const root = join(import.meta.dirname, "..");
 const bin = (name) => join(root, "node_modules/.bin", name);
@@ -50,7 +51,12 @@ export async function startServer(mode) {
     DEMO_CACHE_COMPONENTS: mode === "cached" ? "1" : "",
     // The tests look for uploads that Go has not removed. See temporaryFolder in tests/contract/servers.ts.
     TMPDIR: join(root, `.next/test-tmp-${mode}`),
+    // For tests/contract/transport.test.ts: the calls to run, and the requests that arrive.
+    DEMO_CASES_DIR: join(root, `.next/test-cases-${mode}`),
+    DEMO_REQUEST_LOG: join(root, `.next/test-cases-${mode}/requests.log`),
   };
+  rmSync(env.DEMO_CASES_DIR, { recursive: true, force: true });
+  mkdirSync(env.DEMO_CASES_DIR, { recursive: true });
   rmSync(env.TMPDIR, { recursive: true, force: true });
   mkdirSync(env.TMPDIR, { recursive: true });
   rmSync(join(root, env.DEMO_DATA_DIR), { recursive: true, force: true });
@@ -70,9 +76,10 @@ export async function startServer(mode) {
   const url = `http://127.0.0.1:${port}`;
   const log = join(logs, `${mode}.log`);
   const output = openSync(log, "w");
+  const preload = `--import=${pathToFileURL(join(root, "scripts/log-requests.mjs"))}`;
   const child = spawn(bin("next"), [mode === "dev" ? "dev" : "start", "-p", String(port), "-H", "127.0.0.1"], {
     cwd: root,
-    env: { ...process.env, ...env, PORT: String(port), NEXT_BRIDGE_URL: "" },
+    env: { ...process.env, ...env, PORT: String(port), NEXT_BRIDGE_URL: "", NODE_OPTIONS: `${process.env.NODE_OPTIONS ?? ""} ${preload}` },
     stdio: ["ignore", output, output],
     detached: true, // a process group, so stopping it also stops the processes that Next starts
   });

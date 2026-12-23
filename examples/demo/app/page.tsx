@@ -8,6 +8,7 @@ export default function Home() {
       <ul>
         <li><Link href="/client">Client Component</Link></li>
         <li><Link href="/rsc" prefetch={false}>Server Component</Link></li>
+        <li><Link href="/direct" prefetch={false}>Direct call</Link></li>
         <li><Link href="/actions">Server Action</Link></li>
         <li><Link href="/chat">Stream in a Client Component</Link></li>
         <li><Link href="/form">Validation in a Client Component</Link></li>
