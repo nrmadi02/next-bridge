@@ -41,7 +41,7 @@ Middleware, OpenAPI, WebSockets, and the Pages Router are not planned for versio
 
 ## Direct calls
 
-- [Direct calls](direct-calls.md) skip `proxy.ts`, and the `rewrites` and `headers` of your Next.js config. Every handler must check by itself who may call it.
+- [Direct calls](direct-calls.md) skip `proxy.ts`, and the `redirects`, `rewrites`, and `headers` of your Next.js config. Every handler must check by itself who may call it.
 - They only work for `route.ts`. Calls to a `route.go`, and [some others](direct-calls.md#calls-that-still-use-http), still use HTTP.
 - A few things [differ from HTTP](direct-calls.md#differences-from-http).
 

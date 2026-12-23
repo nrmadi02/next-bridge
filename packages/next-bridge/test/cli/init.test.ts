@@ -133,8 +133,8 @@ import { manifest } from "../.next-bridge/generated/manifest.server";
 
 export const api = createServerClient(manifest, {
   // Calls route.ts files without HTTP. To turn it on, uncomment \`direct\` and its import.
-  // Warning: these calls skip proxy.ts, and the rewrites and headers of next.config. Every handler
-  // must then check by itself who may call it.
+  // Warning: these calls skip proxy.ts, and the redirects, rewrites, and headers of next.config.
+  // Every handler must then check by itself who may call it.
   // direct,
 });
 `);

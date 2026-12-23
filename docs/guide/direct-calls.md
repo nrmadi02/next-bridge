@@ -1,7 +1,7 @@
 # Direct calls
 
 > [!WARNING]
-> A direct call skips `proxy.ts`, and the `rewrites` and `headers` of your Next.js config. If `proxy.ts` is the only place that checks who is logged in, a direct call runs without any check. **Before you turn this on, make sure that every handler in a `route.ts` checks by itself who may call it.**
+> A direct call skips `proxy.ts`, and the `redirects`, `rewrites`, and `headers` of your Next.js config. If one of them is the only place that checks who is logged in, a direct call runs without any check. **Before you turn this on, make sure that every handler in a `route.ts` checks by itself who may call it.**
 
 A direct call runs the handler of a `route.ts` inside the server, without an HTTP request. It works for calls with the server client, in Server Components, Server Actions, and Route Handlers. It is off by default.
 
@@ -25,7 +25,7 @@ export const GET = defineHandler({
 });
 ```
 
-Do not use `cookies()` or `headers()` from `next/headers` in the handler. In a direct call, `headers()` has the headers of the page that the visitor opened, and not the ones that the call sends. `request` is right in both cases: it has the [forwarded headers](calling-routes.md#cookies-and-headers) and those of the `headers` option, and no cookies of the visitor with `forward: false`.
+Do not use `cookies()`, `headers()`, or `draftMode()` from `next/headers` in the handler. In a direct call, they belong to the page that the visitor opened, and not to the request that the call sends. With `forward: false`, the handler would still see who the visitor is. `request` is right in both cases: it has the [forwarded headers](calling-routes.md#cookies-and-headers) and those of the `headers` option, and no cookies of the visitor with `forward: false`. The calls that a handler makes with the server client also forward the cookies and headers of `request`.
 
 ## Turn it on
 
@@ -52,6 +52,7 @@ With `direct`, next-bridge still sends an HTTP request for:
 - Calls with the option `next`, or a `cache` other than `no-store`, because `fetch` does the [caching](calling-routes.md#caching)
 - Routes that export `runtime = "edge"`, or `dynamic` with the value `"force-static"` or `"error"`
 - `GET` routes that export `generateStaticParams`, or a `revalidate` other than 0
+- Calls from a page or route with `runtime = "edge"`
 - Calls in `"use cache"`, `unstable_cache`, `generateStaticParams`, `after()` of a page, and pages with `dynamic = "force-static"`
 
 So keep the [address of your app](calling-routes.md#on-the-server) correct, also if you turn on direct calls.
@@ -89,4 +90,7 @@ export const sessions: Map<string, Session> = (shared.sessions ??= new Map());
 - With Cache Components, Next.js can store the result of a `GET` that reads nothing from the request during the build. A direct call runs the handler each time.
 - `revalidatePath` and `revalidateTag` in a handler fail while a Server Component renders. They work in a Server Action.
 - React combines equal `GET` requests while it renders a page. Two equal direct calls run the handler twice.
-- Headers about the connection are missing, such as `connection`, `accept-encoding`, and `content-length` in the request, and `date` and `vary` in the response.
+- `fetch` in a handler belongs to the page. The `fetchCache` of the page applies to it, and React combines equal `GET` requests of the page and its direct calls. They also share the results of `React.cache`.
+- `cookies()` in `after()` of a handler fails if a Server Component made the call. `request.cookies` works.
+- With both `item/[id]` and `item/latest`, a call to `item/[id]` with the ID `"latest"` runs the handler of `item/[id]`. Over HTTP, Next.js runs the one of `item/latest`.
+- Headers about the connection are missing, such as `connection`, `accept-encoding`, `cache-control`, and `content-length` in the request, and `date` and `vary` in the response.
