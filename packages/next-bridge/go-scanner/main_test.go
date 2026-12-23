@@ -310,7 +310,7 @@ func TestTypeTable(t *testing.T) {
 		{"timeEmpty?: string<time>", "timeEmpty: string<time>"}, {"textEmpty?: string<text>", "textEmpty: string<text>"},
 		{"structZero?: " + route + "Inner"}, {"timeZero?: string<time>"}, {"strZero?: string"},
 		// Types with their own JSON
-		{"any: unknown"}, {"raw: unknown"}, {"number: float64"}, {"text: string<text>"}, {"addrs: string<text>[]"},
+		{"any: unknown"}, {"raw: unknown"}, {"number: json.Number"}, {"text: string<text>"}, {"addrs: string<text>[]"},
 		{"custom: unknown"}, {"big: (unknown|null)[]"}, {"notJson: " + route + "NotJSON"},
 		// Enums
 		{`oneof: "a"|"b c"`}, {`oneofPtr?: "a"|"b"|null`, `oneofPtr: "a"|"b"|null`}, {`oneofDive: "a"|"b"[][]`},
@@ -343,6 +343,38 @@ func TestTypeTable(t *testing.T) {
 		if got := tsField(fields[i], true); got != want[i][len(want[i])-1] {
 			t.Errorf("response: got %s, want %s", got, want[i][len(want[i])-1])
 		}
+	}
+}
+
+// Whether the rules of a field run can depend on the struct that it is promoted from.
+func TestConditional(t *testing.T) {
+	t.Parallel()
+	conditional := func(fields []Field) string {
+		var names []string
+		for _, f := range fields {
+			if f.Conditional {
+				names = append(names, f.Name)
+			}
+		}
+		return strings.Join(names, " ")
+	}
+	request := operation(t, "embedded").Go.Request.(*RequestType)
+	if got := conditional(request.Query); got != "deep pointed tagged" {
+		t.Errorf("query: got %q", got)
+	}
+	body := request.Body.Type.Fields
+	if got := conditional(body); got != "deep pointed tagged" {
+		t.Errorf("body: got %q", got)
+	}
+	list := body[len(body)-1].Type.Items
+	if got := conditional(scanApp(t).Types[list.ID].Type.Fields); got != "deep pointed tagged" {
+		t.Errorf("named struct: got %q", got)
+	}
+	if request.Body.Conditional {
+		t.Error("the body is conditional")
+	}
+	if !operation(t, "pointerBody").Go.Request.(*RequestType).Body.Conditional {
+		t.Error("the body of an embedded pointer is not conditional")
 	}
 }
 

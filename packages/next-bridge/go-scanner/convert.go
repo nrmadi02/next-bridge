@@ -74,7 +74,7 @@ func (c *converter) ref(t types.Type, rules []ValidateRule, at site) *TypeRef {
 		return &TypeRef{Kind: kind}
 	}
 	if isNumber(t) {
-		return &TypeRef{Kind: "float", Format: "float64"} // a string in Go, but a number in JSON
+		return &TypeRef{Kind: "float", Format: "json.Number"} // a string in Go, but a number in JSON
 	}
 	if isEmpty(t) {
 		return &TypeRef{Kind: "struct", Fields: []Field{}}
@@ -222,13 +222,24 @@ func (c *converter) constants(named *types.Named) []string {
 
 // jsonField is a struct field that encoding/json would use.
 type jsonField struct {
-	v        *types.Var
-	tag      reflect.StructTag
-	name     string
-	options  []string
-	tagged   bool
-	index    []int
-	optional bool // promoted from an embedded pointer
+	v       *types.Var
+	tag     reflect.StructTag
+	name    string
+	options []string
+	tagged  bool
+	index   []int
+	embedding
+}
+
+// embedding says what the embedded structs around a field mean for it.
+type embedding struct {
+	optional    bool // one of them is a pointer
+	conditional bool // one of them is a pointer or has a validate tag, so the rules may not run
+}
+
+func (e embedding) in(v *types.Var, tag reflect.StructTag) embedding {
+	pointer := isPointer(v.Type())
+	return embedding{e.optional || pointer, e.conditional || pointer || tag.Get("validate") != ""}
 }
 
 func (c *converter) structFields(s *types.Struct, at site) []Field {
@@ -237,6 +248,7 @@ func (c *converter) structFields(s *types.Struct, at site) []Field {
 		field := c.field(f.v, f.name, f.options, f.tag, true, c.siteOf(f.v, at))
 		field.Request.Optional = field.Request.Optional || f.optional
 		field.Response.Optional = field.Response.Optional || f.optional
+		field.Conditional = f.conditional
 		fields = append(fields, field)
 	}
 	return fields
@@ -245,9 +257,9 @@ func (c *converter) structFields(s *types.Struct, at site) []Field {
 // jsonFields follows the rules of encoding/json for embedded structs and duplicate names.
 func (c *converter) jsonFields(root *types.Struct) []jsonField {
 	type level struct {
-		s        *types.Struct
-		index    []int
-		optional bool
+		s     *types.Struct
+		index []int
+		embedding
 	}
 	var fields []jsonField
 	seen := map[string]bool{}
@@ -276,12 +288,12 @@ func (c *converter) jsonFields(root *types.Struct) []jsonField {
 				if name == "" && v.Embedded() && isStruct {
 					// A type may occur more than once at the same level, but not again below it.
 					if id := c.typeID(t); !seen[id] {
-						next = append(next, level{embedded, index, parent.optional || isPointer(v.Type())})
+						next = append(next, level{embedded, index, parent.in(v, tag)})
 						ids = append(ids, id)
 					}
 					continue
 				}
-				fields = append(fields, jsonField{v, tag, cmp.Or(name, v.Name()), options[1:], name != "", index, parent.optional})
+				fields = append(fields, jsonField{v, tag, cmp.Or(name, v.Name()), options[1:], name != "", index, parent.embedding})
 			}
 		}
 		for _, id := range ids {

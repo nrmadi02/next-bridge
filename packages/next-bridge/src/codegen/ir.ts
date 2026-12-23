@@ -418,7 +418,11 @@ export type FieldCheck = {
  * - only keeps a rule on a type for which it means the same in Go. Rules of a float32 are left out,
  *   because its rounding cannot be repeated exactly.
  * - turns "omitnil" into "omitempty" for a list or map, and leaves it out for everything else.
- * - turns "-", "omitzero", and "nostructlevel" into "stop", and gives a `conditional` field only "stop".
+ * - turns "-", "omitzero", "structonly", "nostructlevel", and a last "endkeys" into "stop", and gives a
+ *   `conditional` field only "stop".
+ * - turns "omitempty" into "stop" for a fixed-length array, and for a struct that can be zero in Go
+ *   without looking like it in JSON, for example because of a time.
+ * - turns json.Number into "unknown".
  */
 export type RuleCheck =
   /** Ends the chain if the value is zero, or nil for a list or map. Never for a pointer to a zero value. */

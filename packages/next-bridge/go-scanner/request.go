@@ -45,7 +45,7 @@ func (s *routeScanner) request(route *RouteIR, handler *types.Func, t types.Type
 
 	s.inRequest = true
 	defer func() { s.inRequest = false }()
-	inputs := s.inputs(fields, false, at, map[string]bool{})
+	inputs := s.inputs(fields, embedding{}, at, map[string]bool{})
 	s.checkRules(t, at)
 	seen := map[string]bool{}
 	for _, in := range inputs {
@@ -108,7 +108,7 @@ func (s *routeScanner) request(route *RouteIR, handler *types.Func, t types.Type
 }
 
 // inputs collects the fields of the request struct, including those of embedded structs.
-func (s *routeScanner) inputs(t *types.Struct, optional bool, at site, seen map[string]bool) []input {
+func (s *routeScanner) inputs(t *types.Struct, outer embedding, at site, seen map[string]bool) []input {
 	var found []input
 	for i := range t.NumFields() {
 		v := t.Field(i)
@@ -134,7 +134,8 @@ func (s *routeScanner) inputs(t *types.Struct, optional bool, at site, seen map[
 				continue
 			}
 			field := s.field(v, parts[0], parts[1:], tag, false, at)
-			field.Request.Optional = field.Request.Optional || optional
+			field.Request.Optional = field.Request.Optional || outer.optional
+			field.Conditional = outer.conditional
 			switch {
 			case source == "form" && (isUpload(v.Type()) || isUploads(v.Type())):
 				s.checkUploadRules(v, field.Validate, at)
@@ -150,12 +151,13 @@ func (s *routeScanner) inputs(t *types.Struct, optional bool, at site, seen map[
 			s.checkEmbedded(v, at)
 			if id := s.typeID(deref(v.Type())); !seen[id] {
 				seen[id] = true
-				found = append(found, s.inputs(embedded, optional || isPointer(v.Type()), at, seen)...)
+				found = append(found, s.inputs(embedded, outer.in(v, tag), at, seen)...)
 			}
 		case v.Name() == "Body":
 			field := s.field(v, "body", nil, tag, true, at)
 			field.Response = nil
-			field.Request.Optional = field.Request.Optional || optional
+			field.Request.Optional = field.Request.Optional || outer.optional
+			field.Conditional = outer.conditional
 			found = append(found, input{field, "body", at, v})
 		case v.Exported():
 			s.report(at, "warning", "untagged-request-field",

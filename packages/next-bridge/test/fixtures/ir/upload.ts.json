@@ -24,7 +24,8 @@
               "from": "inline",
               "line": 5
             }
-          }
+          },
+          "arrays": ["attachments"]
         }
       }
     ],

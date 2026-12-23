@@ -10,7 +10,7 @@ const goPost = "internal/blog/blog.go";
 const tsPost = "app/api/ts/posts/[id]/route.ts";
 
 async function readGenerated(root: string): Promise<Record<string, string>> {
-  const names = ["types.d.ts", "manifest.client.ts", "manifest.server.ts"];
+  const names = ["types.d.ts", "manifest.client.ts", "manifest.server.ts", "manifest.validators.ts"];
   expect((await readdir(join(root, generated))).sort()).toEqual([...names].sort());
   const contents = await Promise.all(names.map((name) => readFile(join(root, generated, name), "utf8")));
   return Object.fromEntries(names.map((name, index) => [name, contents[index]!]));
@@ -96,7 +96,8 @@ describe("generate", { timeout: 120_000 }, () => {
          export const GET = defineHandler({ params: ${schema}, handler: async function read() {} });`,
       );
     }
-    expect((await generate({ root })).diagnostics).toEqual([]);
+    const { diagnostics } = await generate({ root });
+    expect(diagnostics.map(({ code }) => code)).toEqual(schemas.map(() => "inline-schema"));
     const errors = await tsc(root);
     const reported = errors.map((error) => {
       expect(error).toMatch(/^\.next-bridge\/generated\/manifest\.client\.ts.*the keys of the .* folders: .*id/);

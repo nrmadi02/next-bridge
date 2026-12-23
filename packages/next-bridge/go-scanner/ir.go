@@ -78,7 +78,9 @@ type Field struct {
 	Quoted   bool           `json:"quoted,omitempty"`
 	Request  Presence       `json:"request"`
 	Validate []ValidateRule `json:"validate"`
-	Response *Presence      `json:"response,omitempty"`
+	// Conditional is set if the rules may not run, depending on an embedded struct.
+	Conditional bool      `json:"conditional,omitempty"`
+	Response    *Presence `json:"response,omitempty"`
 }
 
 type Presence struct {

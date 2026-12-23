@@ -505,6 +505,29 @@ describe("schemas", () => {
     expect(shorthand.ts?.schemas.body).toMatchObject({ from: "import", export: "body" });
   });
 
+  it.each([
+    ["a list", `["a", 'b']`, ["a", "b"]],
+    ["an empty list", `[]`, []],
+    ["assertions", `(["a" as const] satisfies string[]) as const`, ["a"]],
+    ["constants of the file", `names`, ["x"]],
+    ["undefined", `undefined`, undefined],
+    ["an import", `listQuery`, "unknown"],
+    ["a variable that can change", `changing`, "unknown"],
+    ["a circular constant", `loop`, "unknown"],
+    ["a constant in the list", `[name]`, "unknown"],
+    ["a spread", `[...names]`, "unknown"],
+    ["a hole", `["a", , "b"]`, "unknown"],
+    ["a call", `Object.keys(x)`, "unknown"],
+  ])("reads the option arrays from %s", (_, value, arrays) => {
+    const { ts } = route(
+      `import { listQuery } from "./schema";`,
+      `const names = other as const, other = ["x"], loop = loop2, loop2 = loop, name = "a";`,
+      `let changing = ["x"];`,
+      `export const GET = defineHandler({ query: listQuery, arrays: ${value}, handler: function list() {} });`,
+    );
+    expect(ts?.arrays).toEqual(arrays);
+  });
+
   it("sets input and body", () => {
     expect(options()).toMatchObject({ input: "none", body: false, ts: { schemas: {} } });
     expect(options(`  query: q,`)).toMatchObject({ input: "query", body: false });

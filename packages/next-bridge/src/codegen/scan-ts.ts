@@ -71,7 +71,7 @@ const otherMethods = ["HEAD", "OPTIONS"];
 type Binding =
   /** `name` is null for `import * as x`. */
   | { kind: "import"; specifier: string; name: string | null }
-  | { kind: "variable"; init: t.Expression }
+  | { kind: "variable"; init: t.Expression; constant: boolean }
   /** Functions, classes, and destructured variables. Only searched for uses of the SDK. */
   | { kind: "other"; node: t.Node };
 
@@ -90,9 +90,7 @@ export function scanTsSource(file: string, code: string): Pick<ScanResult, "rout
 
   let body: t.Statement[];
   try {
-    const plugins: ParserPlugin[] = ["typescript", "decorators-legacy", "explicitResourceManagement"];
-    if (file.endsWith(".tsx")) plugins.push("jsx");
-    body = parse(code, { sourceType: "module", plugins }).program.body;
+    body = parseModule(file, code).body;
   } catch (error) {
     if (!(error instanceof SyntaxError)) throw error;
     const { loc } = error as SyntaxError & { loc?: { line: number } };
@@ -209,6 +207,8 @@ export function scanTsSource(file: string, code: string): Pick<ScanResult, "rout
       const schema = property && readSchema(property, bindings);
       if (schema) schemas[option] = schema;
     }
+    const arrays = properties.get("arrays");
+    const names = arrays && readArrays(arrays, bindings);
     routes.push({
       runtime: "ts",
       kind: builders[builder],
@@ -218,10 +218,19 @@ export function scanTsSource(file: string, code: string): Pick<ScanResult, "rout
       input: schemas.form ? "form" : schemas.query ? "query" : "none",
       body: schemas.body !== undefined,
       source: { file, line },
-      ts: { schemas },
+      ts: { schemas, ...(names && { arrays: names }) },
     });
   }
   return { routes, diagnostics };
+}
+
+/** Throws a SyntaxError if the code has one. */
+export function parseModule(file: string, code: string): t.Program {
+  const plugins: ParserPlugin[] = ["decorators-legacy", "explicitResourceManagement"];
+  if (/\.[cm]?tsx?$/.test(file)) plugins.push("typescript");
+  // In .ts files, JSX would conflict with the assertion "<T>x".
+  if (!/\.[cm]?ts$/.test(file)) plugins.push("jsx");
+  return parse(code, { sourceType: "module", plugins }).program;
 }
 
 /** Collects the top-level values. Types and type-only imports are left out. */
@@ -249,9 +258,10 @@ function readBindings(body: t.Statement[]): Bindings {
         ? statement.declaration
         : statement;
     if (t.isVariableDeclaration(declaration)) {
+      const constant = declaration.kind === "const";
       for (const { id, init } of declaration.declarations) {
         if (t.isIdentifier(id)) {
-          bindings.set(id.name, init ? { kind: "variable", init } : { kind: "other", node: id });
+          bindings.set(id.name, init ? { kind: "variable", init, constant } : { kind: "other", node: id });
         } else if (init) {
           for (const name of Object.keys(t.getBindingIdentifiers(id))) {
             bindings.set(name, { kind: "other", node: init });
@@ -386,7 +396,7 @@ function addDeclaredNames(node: t.Function | t.VariableDeclarator | t.Class | t.
 }
 
 /** Visits the values below `node`, not its types, until `visit` returns true. */
-function walk(node: t.Node, parent: t.Node | undefined, visit: (node: t.Node, parent?: t.Node) => boolean): boolean {
+export function walk(node: t.Node, parent: t.Node | undefined, visit: (node: t.Node, parent?: t.Node) => boolean): boolean {
   if (isAssertion(node)) return walk(node.expression, node, visit);
   if (t.isTypeScript(node) && !t.isTSParameterProperty(node)) return false;
   if (visit(node, parent)) return true;
@@ -431,6 +441,23 @@ function readSchema(property: t.ObjectProperty | t.ObjectMethod, bindings: Bindi
   const [name, ...members] = reference?.path ?? [];
   if (!reference || name === undefined) return { from: "inline", line };
   return { from: "import", specifier: reference.specifier, export: name, members, line };
+}
+
+/** The option `arrays`, as described in ir.ts. */
+function readArrays(property: t.ObjectProperty | t.ObjectMethod, bindings: Bindings): string[] | "unknown" | undefined {
+  if (t.isObjectMethod(property)) return "unknown";
+  let value = unwrap(property.value);
+  if (t.isIdentifier(value, { name: "undefined" })) return undefined;
+  const seen = new Set<string>();
+  while (t.isIdentifier(value) && !seen.has(value.name)) {
+    seen.add(value.name);
+    const binding = bindings.get(value.name);
+    if (binding?.kind !== "variable" || !binding.constant) return "unknown";
+    value = unwrap(binding.init);
+  }
+  if (!t.isArrayExpression(value)) return "unknown";
+  const names = value.elements.map((item) => item && unwrap(item));
+  return names.every((name) => t.isStringLiteral(name)) ? names.map((name) => name.value) : "unknown";
 }
 
 const isAssertion = (node: t.Node) =>

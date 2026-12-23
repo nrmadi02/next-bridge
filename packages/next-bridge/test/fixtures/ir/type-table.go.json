@@ -244,6 +244,7 @@
                 "nullable": false
               },
               "validate": [],
+              "conditional": true,
               "response": {
                 "optional": true,
                 "nullable": false

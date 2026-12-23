@@ -9,6 +9,7 @@ import { checkGoVersion } from "./gomod";
 import type { Diagnostic, NextOptions, ScanResult } from "./ir";
 import { run } from "./run";
 import { findRouteFiles, scanTs } from "./scan-ts";
+import { checkSchemas } from "./schemas";
 import { validate } from "./validate";
 
 export type * from "./ir";
@@ -21,6 +22,12 @@ export type GenerateOptions = {
    * removes the routes that changed. Without it, everything is scanned.
    */
   scans?: Map<string, ScanResult>;
+  /**
+   * Is filled with the absolute paths of the files, other than routes, that decide which TS schemas the
+   * browser can use. If one of them changes, the result can change without a change in a route. Some do
+   * not exist, but would be used if they did.
+   */
+  schemaFiles?: Set<string>;
 } & Partial<NextOptions>;
 
 export type GenerateResult = {
@@ -39,6 +46,7 @@ export async function generate({
   basePath = "",
   trailingSlash = false,
   scans,
+  schemaFiles = new Set(),
 }: GenerateOptions): Promise<GenerateResult> {
   root = resolve(root);
   const files = await findRouteFiles(root);
@@ -46,14 +54,17 @@ export async function generate({
     ? await scanEach(root, files, scans)
     : await Promise.all([scanGo(root, files.go), scanTs(root, files.ts)]);
   const routes = [...go.routes, ...ts.routes];
-  const diagnostics = [...go.diagnostics, ...ts.diagnostics, ...validate(routes)].sort(
+  // Not part of the scan of a route, because it depends on other files.
+  schemaFiles.clear();
+  const schemas = await checkSchemas(root, ts.routes, schemaFiles);
+  const diagnostics = [...go.diagnostics, ...ts.diagnostics, ...validate(routes), ...schemas.diagnostics].sort(
     (a, b) => (a.file === b.file ? a.line - b.line : a.file < b.file ? -1 : 1),
   );
 
   if (!diagnostics.some(({ severity }) => severity === "error")) {
     const folder = join(root, ".next-bridge/generated");
     await mkdir(folder, { recursive: true });
-    const output = emit({ routes, types: go.types }, { basePath, trailingSlash });
+    const output = emit({ routes, types: go.types }, { basePath, trailingSlash }, schemas.skipped);
     for (const [name, content] of Object.entries(output)) await writeIfChanged(join(folder, name), content);
   }
   return { diagnostics, watch: go.watch };

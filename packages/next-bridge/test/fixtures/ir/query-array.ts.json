@@ -27,7 +27,8 @@
               "members": [],
               "line": 10
             }
-          }
+          },
+          "arrays": ["tags"]
         }
       }
     ],
