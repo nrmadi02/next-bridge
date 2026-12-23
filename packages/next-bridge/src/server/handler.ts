@@ -95,7 +95,7 @@ export function inputReader(
       form && validateFields(form, rawForm!, arrays),
     ]);
     const issues = issuesOf(results);
-    if (issues.length > 0) throw ErrValidation.new({ issues }, "The request is not valid");
+    if (issues.length > 0) throw ErrValidation.new({ issues }, "The input is not valid");
     const [paramsResult, queryResult, bodyResult, formResult] = results;
     return { params: paramsResult?.value, query: queryResult?.value, body: bodyResult?.value, form: formResult?.value };
   };

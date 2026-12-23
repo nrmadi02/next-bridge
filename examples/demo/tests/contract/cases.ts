@@ -728,6 +728,13 @@ export const groups: Record<string, Case[]> = {
     { name: "no content type", request: { ...sent(title), headers: {} }, expected: wrongType },
     { name: "no boundary", request: { ...sent(title), headers: { "content-type": "multipart/form-data" } }, expected: badRequest },
     { name: "another boundary", request: { ...sent(title), headers: { "content-type": "multipart/form-data; boundary=x" } }, expected: cutOff },
+    {
+      name: "an encoded file name, which forms do not allow",
+      request: form("/lab/upload", [title, upload("file", "a.txt")], (body) =>
+        Buffer.from(body.toString("latin1").replace('filename="a.txt"', "filename*=UTF-8''a.txt"), "latin1"),
+      ),
+      expected: badRequest,
+    },
     { name: "not a form", request: { ...sent(title), body: "x" }, expected: cutOff },
     // In the headers of the first part, after its value, in the headers of the file, in its content, right
     // after it, and before the end of the last boundary.

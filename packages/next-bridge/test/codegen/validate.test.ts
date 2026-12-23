@@ -132,7 +132,12 @@ describe("validate", () => {
 
     it("reports a Go and a TS twin in the same folder", () => {
       const twins = [go("app/api/post/route.go", "list"), ts("app/api/post/route.ts", "list")];
-      expect(only(twins)).toMatchObject({ code: "duplicate-operation", file: "app/api/post/route.ts", line: 3 });
+      expect(only(twins)).toMatchObject({
+        code: "duplicate-operation",
+        file: "app/api/post/route.ts",
+        line: 3,
+        hint: "Delete one of the two files. Next.js allows only one route file in a folder.",
+      });
       // With different names the client is unambiguous. Next itself rejects the shared URL.
       expect(validate([twins[0]!, ts("app/api/post/route.ts", "all")])).toEqual([]);
     });

@@ -1,3 +1,4 @@
+import { dirname } from "node:path/posix";
 import type { Diagnostic, DiagnosticCode, RouteIR, RouteParam } from "./ir";
 
 /**
@@ -82,7 +83,9 @@ function checkOperations(routes: RouteIR[]): Diagnostic[] {
           "duplicate-operation",
           source,
           `Operation "${id}" is already defined at ${first.source.file}:${first.source.line}.`,
-          "Rename one of the two handler functions.",
+          first.runtime !== route.runtime && dirname(first.source.file) === dirname(source.file)
+            ? "Delete one of the two files. Next.js allows only one route file in a folder."
+            : "Rename one of the two handler functions.",
         ),
       );
     } else {
