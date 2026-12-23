@@ -11,6 +11,9 @@ export type Check = (op: OpMeta, request: BridgeRequest) => Promise<InputError |
 
 export function createCheck({ types, operations }: Validators): Check {
   return async (op, { params, query, body }) => {
+    // On a route with path parameters, Next loses values of a query that has a name like "__proto__". What is
+    // left can be valid, so only the server can decide.
+    if ([...query.keys()].some((name) => name in {})) return undefined;
     const check = operations[op.id];
     const wire: Wire = {
       params,

@@ -165,9 +165,27 @@ describe("rules", () => {
     ["leaves out rules of the keys", { kind: "map", values: string }, "dive,keys,min=2,endkeys", undefined],
     ["ends at a dive that Go panics on", string, "dive,min=1", undefined],
     ["leaves out all alternatives", int, "min=1|eq=0,max=3", [{ rule: "max", param: 3 }]],
-    ["only uses control rules for a struct", struct(), "required,min=1,omitempty", [{ rule: "omitempty" }]],
+    ["leaves out dive behind an unknown rule", list(string), "unique,max=3,dive,min=1", [{ rule: "max", param: 3 }]],
+    ["leaves out dive behind unknown alternatives", list(string), "len=0|unique,dive,min=1", undefined],
+    ["leaves out dive behind a parameter it cannot read", list(string), "min=010,dive,min=1", undefined],
+    ["leaves out only the inner dive", list(list(string)), "dive,unique,dive,min=1", undefined],
+    ["keeps dive behind required", list(string), "required,dive,required,min=1", [{ rule: "dive", rules: number(1) }]],
+    ["leaves out dive behind required of a fixed array", { ...list(int), length: 2 } as TypeRef, "required,max=2,dive,min=1", [{ rule: "max", param: 2 }]],
+    ["leaves out required of a string", string, "required,min=1", number(1)],
+    ["turns required of a struct into omitempty", struct(), "required", [{ rule: "omitempty" }]],
+    ["ends at required of a struct that can be zero", struct(field("at", { kind: "time" })), "required", [{ rule: "stop" }]],
+    ["ends at an unknown rule of a struct", struct(), "omitempty,custom", [{ rule: "omitempty" }, { rule: "stop" }]],
+    ["ends at an unknown rule of a struct in a list", list(struct()), "dive,custom", [{ rule: "dive", rules: [{ rule: "stop" }] }]],
   ])("%s", (_, type, tag, rules) => {
     expect(rulesOf(type, tag)).toEqual(rules);
+  });
+
+  it("leaves out required of a pointer, which always has a value when the rules run", () => {
+    expect(rulesOf(struct(), "required", { pointer: true })).toBeUndefined();
+    expect(rulesOf({ ...list(int), length: 2 } as TypeRef, "required,dive,min=1", { pointer: true })).toEqual([
+      { rule: "dive", rules: number(1) },
+    ]);
+    expect(rulesOf(struct(), "custom", { pointer: true })).toEqual([{ rule: "stop" }]);
   });
 
   it("does not check content that it cannot read", () => {

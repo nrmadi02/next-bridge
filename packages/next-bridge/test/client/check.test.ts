@@ -305,6 +305,15 @@ describe("Go", () => {
     expect(await pathsOf(goClient(post, { form: check }).validate({ a: 5 }))).toEqual([]);
   });
 
+  it("does not check a query with a name like __proto__, because Next can lose its values", async () => {
+    const check = [{ name: "a", type: { kind: "integer", format: "int32" } }];
+    const { validate } = goClient({ input: "query" }, { query: check });
+    for (const name of ["__proto__", "constructor", "toString"]) {
+      expect(await pathsOf(validate(Object.fromEntries([["a", "x"], [name, "1"]])))).toEqual([]);
+    }
+    expect(await pathsOf(validate({ a: "x", other: "1" }))).toEqual(["a"]);
+  });
+
   it("does not see a parameter that is empty without the prefix of Next", async () => {
     const rules = [{ rule: "min", param: 1 }];
     const single = goClient({ segments: ["api", id] }, { path: [{ name: "id", type: text, optional: true, pointer: true, rules }] });

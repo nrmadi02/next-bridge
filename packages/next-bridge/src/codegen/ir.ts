@@ -414,7 +414,11 @@ export type FieldCheck = {
  * The rules inside a struct also run if it was missing, unless the chain stops before.
  *
  * The codegen
- * - leaves out rules that the browser cannot repeat. The ones behind them stay, because all have to hold.
+ * - leaves out rules that the browser cannot repeat. The ones behind them stay, because all have to hold,
+ *   except "dive". The chain of a struct ends with "stop" then. If such a rule fails, Go looks at nothing
+ *   inside the value.
+ * - turns "required" into "omitempty" for a struct, because Go reports a zero struct itself, and nothing
+ *   inside it. For a pointer, list, or map, it changes nothing for the rules behind it.
  * - only keeps a rule on a type for which it means the same in Go. Rules of a float32 are left out,
  *   because its rounding cannot be repeated exactly.
  * - turns "omitnil" into "omitempty" for a list or map, and leaves it out for everything else.

@@ -200,10 +200,13 @@ class GoChecks {
     if (type.kind === "float" && type.format === "float32") return [];
 
     const checks: RuleCheck[] = [];
+    /** Whether Go may have stopped at a rule that the browser does not know. Then it looks at nothing inside the value. */
+    let mayHaveStopped = false;
     for (const [index, rule] of rules.entries()) {
       if ("anyOf" in rule) {
         const alternatives = rule.anyOf.map((alternative) => ruleCheck(alternative, type));
         if (alternatives.every((check) => check !== undefined)) checks.push({ rule: "anyOf", rules: alternatives });
+        else mayHaveStopped = true;
         continue;
       }
       switch (rule.rule) {
@@ -224,7 +227,20 @@ class GoChecks {
             checks.push({ rule: "omitempty" });
           }
           break;
+        case "required":
+          // Always holds for a pointer, because the rules only run if there is a value. A nil list or map has no
+          // elements that "dive" could report.
+          if (pointer || type.kind === "map" || (type.kind === "array" && type.length === undefined)) break;
+          if (!isStruct(type)) {
+            mayHaveStopped = true;
+            break;
+          }
+          // Go reports a zero struct itself, and nothing inside it.
+          if (this.hasUnclearZero(type)) return [...checks, { rule: "stop" }];
+          checks.push({ rule: "omitempty" });
+          break;
         case "dive": {
+          if (mayHaveStopped) return checks;
           const items = type.kind === "array" ? type.items : type.kind === "map" ? type.values : undefined;
           if (!items) return checks; // panics
           const inner = this.rules(elementRules(rules.slice(index + 1)), items, false);
@@ -234,9 +250,11 @@ class GoChecks {
         default: {
           const check = ruleCheck(rule, type);
           if (check) checks.push(check);
+          else mayHaveStopped = true;
         }
       }
     }
+    if (mayHaveStopped && isStruct(type)) checks.push({ rule: "stop" });
     return checks;
   }
 
