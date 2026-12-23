@@ -243,7 +243,11 @@ class GoChecks {
           if (mayHaveStopped) return checks;
           const items = type.kind === "array" ? type.items : type.kind === "map" ? type.values : undefined;
           if (!items) return checks; // panics
-          const inner = this.rules(elementRules(rules.slice(index + 1)), items, false);
+          const behind = rules.slice(index + 1);
+          const ofItems = elementRules(behind);
+          // Without rules behind the keys, Go only follows one pointer to a struct.
+          if (behind.length > 0 && ofItems.length === 0 && items.kind === "nullable" && items.type.kind === "nullable") return checks;
+          const inner = this.rules(ofItems, items, false);
           if (inner.length > 0 || isStruct(items)) checks.push({ rule: "dive", rules: inner });
           return checks;
         }

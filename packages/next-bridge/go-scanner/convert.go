@@ -334,7 +334,8 @@ func isValidName(name string) bool {
 // field converts a field of the request or of a JSON object. The options come from its json, path,
 // query, or form tag.
 func (c *converter) field(v *types.Var, name string, options []string, tag reflect.StructTag, isJSON bool, at site) Field {
-	t, pointer := types.Unalias(deref(v.Type())), isPointer(v.Type())
+	t := types.Unalias(deref(v.Type()))
+	_, pointer := v.Type().Underlying().(*types.Pointer) // also for `type T *S`, whose zero value is nil too
 	rules := parseRules(tag.Get("validate"))
 	field := Field{Name: name, Type: c.ref(t, rules, at), Pointer: pointer, Validate: rules}
 

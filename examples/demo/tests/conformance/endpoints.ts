@@ -116,6 +116,8 @@ export const endpoints: Record<string, Endpoint> = {
     samples: {
       "body.keys": [{}, { a: "a" }, { abc: "a", "é😀": "b" }],
       "body.onlyKeys": [{}, { ab: "" }],
+      "body.keysOnePtr": [{}, { a: null }, { abc: { name: "ab", size: 1 } }],
+      "body.keysTwoPtrs": [{}, { a: null }, { abc: { name: "a", size: 10 } }],
       "body.nilFails": [[], ["ab"]],
       "body.omitArray": [[0, 0], [1, 1]],
       "body.omitzero": [[], ["a", "b"]],
@@ -127,10 +129,16 @@ export const endpoints: Record<string, Endpoint> = {
       "body.uniqueDive": [["ab", "ab"], ["a", "a"]],
       "body.unique": [["a", "a"]],
       "body.keys": [{ abcd: "a" }, { abcd: "" }],
+      "body.onlyKeys": [{ a: "" }],
+      "body.nilFails": [[null]],
+      "body.keysOnePtr": [{ abcd: { name: "ab", size: null } }],
+      "body.keysTwoPtrs": [{ abcd: { name: "ab", size: null } }, { a: { name: "a", size: null } }],
     },
     leftToServer: {
       "body.keys.*": ["max=3"],
       "body.onlyKeys.*": ["min=2"],
+      "body.keysOnePtr.*": ["max=3"],
+      "body.keysTwoPtrs.*": ["max=3"],
       "body.nilFails.*": ["nil: min=2"],
       "body.omitArray.*": ["min=1"], // whether an array is zero depends on its elements
       "body.omitzero": ["min=2"],
@@ -150,6 +158,7 @@ export const endpoints: Record<string, Endpoint> = {
     broken: {
       "body.omitzero": [{ x: 10, y: 0.5 }],
       "body.required": [{ text: "" }],
+      "body.taggedText": [""],
     },
     leftToServer: {
       "body": ["required"], // of the embedded struct Tagged, which has no name of its own

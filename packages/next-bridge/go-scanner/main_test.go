@@ -326,6 +326,7 @@ func TestTypeTable(t *testing.T) {
 		{"anonymous: {a?: {b: string}|null}", "anonymous: {a: {b: string}|null}"}, {"nothing: {}"},
 		// Names
 		{"NoTag: string"}, {"NoName?: string"}, {"BadName: string"}, {"-: string"},
+		{"namedPtr?: " + route + "InnerPtr|null", "namedPtr: " + route + "InnerPtr|null"},
 	}
 	echo := operation(t, "echo")
 	body := echo.Go.Request.(*RequestType).Body

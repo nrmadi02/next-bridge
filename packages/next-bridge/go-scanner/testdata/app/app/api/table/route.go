@@ -12,6 +12,8 @@ import (
 	b "github.com/nrmadi02/next-bridge/go"
 )
 
+type InnerPtr *Inner
+
 type Inner struct {
 	Value string `json:"value"`
 }
@@ -167,6 +169,9 @@ type Table struct {
 	NoName  string `json:",omitempty"`
 	BadName string `json:"bad'name"`
 	Dash    string `json:"-,"`
+
+	NamedPtr InnerPtr `json:"namedPtr"`
+
 	Ignored func() `json:"-"`
 	private func()
 }

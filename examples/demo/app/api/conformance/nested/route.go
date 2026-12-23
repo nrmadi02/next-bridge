@@ -20,6 +20,8 @@ type Point struct {
 	Y float64 `json:"y,omitempty" validate:"lt=0.5,omitempty"`
 }
 
+type PointPtr *Point
+
 type Plain struct {
 	PlainText string `json:"plainText" validate:"len=2"`
 	PlainDeep
@@ -56,13 +58,14 @@ type Req struct {
 			Point *Point `json:"point"`
 			Text  string `json:"text" validate:"min=1"`
 		} `json:"pointer"`
-		Missing    Point  `json:"missing,omitempty"`
-		Inside     Point  `json:"inside,omitzero" validate:"omitempty"`
-		NoLevel    Point  `json:"noLevel" validate:"nostructlevel"`
-		StructOnly Point  `json:"structOnly" validate:"structonly"`
-		Ignored    Point  `json:"ignored" validate:"-"`
-		Omitzero   Point  `json:"omitzero" validate:"omitzero"`
-		NilStruct  *Point `json:"nilStruct" validate:"omitnil"`
+		Missing    Point    `json:"missing,omitempty"`
+		Inside     Point    `json:"inside,omitzero" validate:"omitempty"`
+		NoLevel    Point    `json:"noLevel" validate:"nostructlevel"`
+		StructOnly Point    `json:"structOnly" validate:"structonly"`
+		Ignored    Point    `json:"ignored" validate:"-"`
+		Omitzero   Point    `json:"omitzero" validate:"omitzero"`
+		NamedPtr   PointPtr `json:"namedPtr" validate:"omitempty"`
+		NilStruct  *Point   `json:"nilStruct" validate:"omitnil"`
 		// Go reports a zero struct itself, and otherwise the fields inside it.
 		Required Named `json:"required" validate:"required"`
 	}

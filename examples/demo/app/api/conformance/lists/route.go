@@ -36,12 +36,15 @@ type Req struct {
 		NoDive  []Item          `json:"noDive" validate:"max=3"`
 		NoRules map[string]Item `json:"noRules"`
 		// Only the server checks these rules, or some of them.
-		Keys      map[string]string `json:"keys" validate:"max=3,dive,keys,max=3,endkeys,min=1"`
-		OnlyKeys  map[string]string `json:"onlyKeys" validate:"dive,keys,min=2,endkeys"`
-		NilFails  []*string         `json:"nilFails" validate:"dive,min=2"`
-		OmitArray [2]int32          `json:"omitArray" validate:"omitempty,dive,min=1"`
-		Omitzero  []string          `json:"omitzero" validate:"omitzero,min=2"`
-		Unique    []string          `json:"unique" validate:"max=3,unique"`
+		Keys     map[string]string `json:"keys" validate:"max=3,dive,keys,max=3,endkeys,min=1"`
+		OnlyKeys map[string]string `json:"onlyKeys" validate:"dive,keys,min=2,endkeys"`
+		// Without rules behind the keys, Go only follows one pointer to a struct.
+		KeysOnePtr  map[string]*Item  `json:"keysOnePtr" validate:"dive,keys,max=3,endkeys"`
+		KeysTwoPtrs map[string]**Item `json:"keysTwoPtrs" validate:"dive,keys,max=3,endkeys"`
+		NilFails    []*string         `json:"nilFails" validate:"dive,min=2"`
+		OmitArray   [2]int32          `json:"omitArray" validate:"omitempty,dive,min=1"`
+		Omitzero    []string          `json:"omitzero" validate:"omitzero,min=2"`
+		Unique      []string          `json:"unique" validate:"max=3,unique"`
 		// The rule that the browser does not know is about the list, and the others about its items.
 		UniqueDive []string `json:"uniqueDive" validate:"unique,dive,min=2"`
 	}
