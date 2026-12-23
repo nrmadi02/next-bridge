@@ -139,7 +139,7 @@ export default function Page() {
 }
 ```
 
-`post` has the type `{ id: string; title: string }`. If you rename `Title` or its tag in Go, TypeScript reports an error in both components.
+`post` has the type `{ id: string; title: string }`. The names come from the `json` tags. If you change `json:"title"` in Go to another name, TypeScript reports an error in both components. If you only rename `Title`, callers do not notice.
 
 ## Next steps
 

@@ -51,7 +51,8 @@ The callers do not change. That includes React Query and SWR, because the keys s
 **Input**
 
 - All rules of the schema are in `validate` tags or in [`Validate()`](validation.md#rules-across-fields). Changes that the schema made to a value, such as `trim()` or `default()`, are now code in the handler.
-- `optional()` becomes `omitempty`, and `nullish()` becomes a pointer. With `omitempty`, the handler cannot tell a missing value from an empty one. With a pointer, it can. See [Required fields](validation.md#required-fields).
+- Rules in `validate` tags see the value before such a change. For `trim().min(2)`, check the length after `strings.TrimSpace` in `Validate()`. The `path` of that issue is then `""`.
+- `optional()` becomes `omitempty`, and `nullish()` becomes a pointer. With `omitempty`, the handler cannot tell a missing value from `""` or `0`, and rules such as `min=1` do not run for those. With a pointer, they do, but the caller can also send `null`. See [Required fields](validation.md#required-fields).
 - Rules of an optional field start with `omitempty`.
 - The browser knows [fewer rules from Go](validation.md#rules-from-go) than from an imported schema. The others now fail after a request. A form must handle that error too.
 - If other files import the `schema.ts`, such as a form, they still use the old rules. Change or delete it.
@@ -70,6 +71,7 @@ The callers do not change. That includes React Query and SWR, because the keys s
 - [Direct calls](direct-calls.md) stop for this route. The server client now sends an HTTP request, so the [address of your app](deployment.md#the-address-of-the-app) must be right. The request goes through `proxy.ts`, if it matches.
 - `React.cache`, `revalidatePath`, `cookies()`, and everything else from Next.js and npm does not exist in Go.
 - Variables of a module, such as a cache or a pool of connections, are not shared between the two languages. In `next dev`, they are not shared between Go routes either. In production they are, if they are in a package that the routes import.
+- Go runs requests at the same time, also in the middle of a handler. Protect a variable that handlers change, for example with a `sync.Mutex`.
 - A panic in a goroutine that you start [ends the Go program](errors.md#other-errors) with all its requests.
 - The build machine needs Go, and [the same system as the server](deployment.md#build).
 
@@ -89,8 +91,10 @@ These are known, and stay as they are:
 | | Go | TypeScript |
 |---|---|---|
 | Text of validation messages | From next-bridge | From your schema library |
+| `message` of the built-in errors | Can differ, so use `code` | |
 | A rule across fields | `path` is `""` | `path` is `body`, if the rule is on the body schema |
 | A time with whole seconds | `2026-01-02T03:04:05Z` | `2026-01-02T03:04:05.000Z`. Both are valid RFC 3339 |
+| Fractions of a second | Up to 9 digits | 3 digits |
 | `min` and `max` of a string | Count characters | Zod counts UTF-16 units, so many emoji count as two |
 | Numbers in the query | `""` and `0x10` are errors | `z.coerce.number()` accepts both, `""` as 0 |
 | Booleans in the query | `false` is false | `z.coerce.boolean()` reads the text `"false"` as true |

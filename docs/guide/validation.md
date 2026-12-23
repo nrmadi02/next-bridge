@@ -68,7 +68,7 @@ func POST(w http.ResponseWriter, r *http.Request) {
 
 - All broken rules are reported together.
 - Start the tag of an optional field with `omitempty`. Without it, the rules also run if the field is missing. next-bridge warns about this.
-- With `omitempty`, a plain `string` can also be `""`, although `min=3` follows. A `*string` that points to `""` is checked.
+- With `omitempty`, a plain field can also have its zero value: a `string` can be `""` although `min=3` follows, and an `int` can be `0` although `min=1` follows. A pointer to `""` or `0` is checked.
 - Rules after `dive` apply to the items of a list. Without `dive`, the tags inside the items do not run.
 - next-bridge reports an error for a rule that does not exist. You cannot add your own rules to the tag. Use `Validate` for them.
 
