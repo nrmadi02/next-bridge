@@ -12,6 +12,8 @@ export default function Home() {
         <li><Link href="/actions">Server Action</Link></li>
         <li><Link href="/chat">Stream in a Client Component</Link></li>
         <li><Link href="/form">Validation in a Client Component</Link></li>
+        <li><Link href="/react-query" prefetch={false}>React Query</Link></li>
+        <li><Link href="/swr" prefetch={false}>SWR</Link></li>
       </ul>
     </main>
   );
