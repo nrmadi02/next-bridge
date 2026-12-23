@@ -2,6 +2,25 @@
 
 next-bridge is published on npm as `next-go-bridge`.
 
+## 1.1.0-beta.2
+
+You do not have to change your code.
+
+### Added
+
+- A [skill for AI agents](docs/guide/ai-agents.md), such as Claude Code, Codex, Antigravity, and opencode. Install it with `npx skills add nrmadi02/next-bridge`
+- The guide is part of the package, in `node_modules/next-go-bridge/docs`, so that agents read the pages of the installed version
+
+### Changed
+
+- The guide has the commands for pnpm, Yarn, and Bun, and the tests cover a new app with each of them
+- Messages that tell you to run `init` use the package manager that you use, such as `bunx next-go-bridge init`
+
+### Fixed
+
+- ESLint, as set up by `create-next-app`, reported errors in `.next-bridge/generated`
+- With Yarn 2 or later and its default, Plug'n'Play, `init` said that the package was not installed. It now says that the app needs `nodeLinker: node-modules`, because Turbopack does not support Plug'n'Play
+
 ## 1.1.0-beta.1
 
 The code of the package is the same as in 1.1.0-beta.0, so you do not have to change anything.
