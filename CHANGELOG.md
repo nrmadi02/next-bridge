@@ -2,9 +2,19 @@
 
 next-bridge is published on npm as `next-go-bridge`.
 
+## 1.1.0-beta.0
+
+next-bridge is in beta. Version 1.0.0 was called stable too early: it has not been used enough in real projects. The code of this version is the same as in 1.0.0, and only the README and the version number are different.
+
+The API can still change before 1.1.0, which will be the first stable version. This file lists every change that breaks your code.
+
+If you use 1.0.0, run `npm install next-go-bridge@beta`, and then `npx next-go-bridge init`.
+
 ## 1.0.0
 
-The first stable version. From now on, a change that breaks your code needs a new major version. Routes in Go still depend on `experimental.goRoutes`, which Next.js can change in any release.
+Deprecated. Use 1.1.0-beta.0 instead, which has the same code.
+
+Routes in Go depend on `experimental.goRoutes`, which Next.js can change in any release.
 
 ### Breaking changes since 0.1.0-alpha.0
 

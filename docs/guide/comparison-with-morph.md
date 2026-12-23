@@ -1,6 +1,6 @@
 # Comparison with Morph
 
-[Morph](https://github.com/morphtools/morph) also gives Next.js routes in Go a typed TypeScript client. This page compares next-bridge 1.0 with Morph 0.2.0, which was released on 2026-12-22. It was checked on 2026-12-23, in the documentation and the source of that version. Morph changes quickly, so check its [current documentation](https://morphtools.dev/docs) too.
+[Morph](https://github.com/morphtools/morph) also gives Next.js routes in Go a typed TypeScript client. This page compares next-bridge 1.1.0-beta.0 with Morph 0.2.0, which was released on 2026-12-22. It was checked on 2026-12-23, in the documentation and the source of that version. Morph changes quickly, so check its [current documentation](https://morphtools.dev/docs) too.
 
 Both projects are MIT licensed, and both use the Go routes of Next.js, which are experimental.
 
@@ -26,7 +26,7 @@ Both projects are MIT licensed, and both use the Go routes of Next.js, which are
 
 ## Details
 
-| | Morph 0.2.0 | next-bridge 1.0 |
+| | Morph 0.2.0 | next-bridge 1.1.0-beta.0 |
 |---|---|---|
 | Routes in `route.go` | Yes | Yes |
 | Routes in `route.ts` | No | Yes |
@@ -45,7 +45,7 @@ Both projects are MIT licensed, and both use the Go routes of Next.js, which are
 | Largest body | 1 MB | 1 MB for JSON and 10 MB for forms. Can be changed for each route |
 | Cookies in Server Components | You pass them on | Forwarded, and can be turned off |
 | Oldest Go version | 1.27 | 1.26 |
-| API | Can change before 1.0 | Stable since 1.0 |
+| API | Can change before 1.0 | Can change before 1.1 |
 | Windows | Not supported | Not tested |
 | Vercel and similar platforms | Not tested | Not tested |
 

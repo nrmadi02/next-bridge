@@ -10,11 +10,11 @@ You need a Next.js app, version 16.5 or later, with the App Router and Turbopack
 In the folder of your app:
 
 ```bash
-npm install next-go-bridge
+npm install next-go-bridge@beta
 npx next-go-bridge init
 ```
 
-With pnpm, use `pnpm add next-go-bridge` and `pnpm exec next-go-bridge init`.
+With pnpm, use `pnpm add next-go-bridge@beta` and `pnpm exec next-go-bridge init`.
 
 `init` changes these files, and prints what it did. You can run it again at any time.
 

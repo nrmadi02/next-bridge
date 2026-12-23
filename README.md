@@ -13,7 +13,9 @@ const post = await api.posts.getById("42");
 
 The types come from your handlers. Both languages follow the same contract, so you can move an endpoint from TypeScript to Go, or back, without changing the code that calls it.
 
-> [!IMPORTANT]
+> [!WARNING]
+> **next-bridge is in beta.** The API can still change before version 1.1.
+>
 > **Routes in Go are experimental in Next.js.** They need `experimental.goRoutes`, which Next.js can change in any release. Routes in TypeScript do not depend on it. Read the [limitations](docs/guide/limitations.md) before you use next-bridge in a real project.
 
 ## Features
@@ -42,7 +44,7 @@ The types come from your handlers. Both languages follow the same contract, so y
 Run this in your Next.js app:
 
 ```bash
-npm install next-go-bridge
+npm install next-go-bridge@beta
 npx next-go-bridge init
 ```
 
@@ -178,7 +180,7 @@ The Go SDK is part of the npm package. `init` points `go.mod` to it, so both alw
 
 ## Roadmap
 
-Version 1.0 has everything that was planned for it. The next steps are to follow the changes of Go routes in Next.js, and to test more places to run: containers, reverse proxies, managed platforms, and other browsers. Middleware, OpenAPI, and WebSockets are not planned at the moment. If you need one of them, please [open an issue](https://github.com/nrmadi02/next-bridge/issues).
+The beta has everything that is planned for version 1.1, the first stable version. Until then, the next steps are to use it in real projects, to follow the changes of Go routes in Next.js, and to test more places to run: containers, reverse proxies, managed platforms, and other browsers. Middleware, OpenAPI, and WebSockets are not planned at the moment. If you need one of them, please [open an issue](https://github.com/nrmadi02/next-bridge/issues).
 
 ## Contributing
 

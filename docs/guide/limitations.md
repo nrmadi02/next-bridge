@@ -1,6 +1,6 @@
 # Limitations
 
-Read this page before you use next-bridge in a real project.
+Read this page before you use next-bridge in a real project. next-bridge is in beta, so its API can still change before version 1.1.
 
 > [!IMPORTANT]
 > **Routes in Go are experimental in Next.js.** They need `experimental.goRoutes`, and Next.js can change them in any release, also in a way that next-bridge has to follow first. Routes in TypeScript use only stable parts of Next.js.
