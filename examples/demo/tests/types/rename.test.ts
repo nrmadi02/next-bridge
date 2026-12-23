@@ -42,7 +42,8 @@ test.each([
 /** Generates the types and returns the errors of `tsc`. */
 async function check(): Promise<string[]> {
   const { diagnostics } = await generate({ root });
-  expect(diagnostics).toEqual([]);
+  // Schemas that are written in a route file give an info.
+  expect(diagnostics.filter(({ severity }) => severity !== "info")).toEqual([]);
   try {
     await promisify(execFile)(join(demo, "node_modules/.bin/tsc"), ["-p", root, "--pretty", "false"], { cwd: root });
     return [];

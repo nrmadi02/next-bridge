@@ -35,6 +35,19 @@ for (const runtime of runtimes) {
       await expect(section.getByTestId("status")).toHaveText("VALIDATION_ERROR");
     });
 
+    test("the server rejects a form without a file", async ({ page }) => {
+      await page.goto("/lab");
+      await page.waitForFunction(() => window.demo);
+      const outcome = await page.evaluate(async (runtime) => {
+        // What an <input type="file"> without a file gives.
+        const file = new File([], "", { type: "application/octet-stream" });
+        const result = await window.demo!.unchecked[runtime].lab.upload.send.safe({ title: "From a form", tags: [], file });
+        if (result.ok || result.error.code !== "VALIDATION_ERROR") return "something else";
+        return { status: result.error.status, paths: result.error.data.issues.map(({ path }) => path) };
+      }, runtime);
+      expect(outcome).toEqual({ status: 400, paths: ["file"] });
+    });
+
     test("the client downloads a file, and reports one that fails", async ({ page }) => {
       await page.goto("/files");
       const section = page.getByTestId(runtime);

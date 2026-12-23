@@ -1,8 +1,8 @@
 import { createHash } from "node:crypto";
-import type { Outcome } from "../../lib/calls";
+import type { Outcome, Runtime } from "../../lib/calls";
 import { generate } from "../../lib/files";
 
-/** The outcomes of `runCalls`, for both runtimes and from everywhere. */
+/** The outcomes of `runCalls`, for both runtimes, if every call reaches the server. */
 export const expected: Outcome[] = [
   { call: "list", result: { titles: ["Hello from both runtimes"], total: 2 } },
   {
@@ -59,3 +59,13 @@ export const expected: Outcome[] = [
   { call: "download with an error", result: { code: "OUT_OF_STOCK", status: 409, data: { available: 2 } } },
   { call: "download that fails", result: { code: "NETWORK_ERROR", status: 200 } },
 ];
+
+/** The same for the browser client with validators. An invalid input has no status, because it is not sent. */
+export function expectedWithValidators(runtime: Runtime): Outcome[] {
+  // The schema of the upload in TypeScript is in the route file, so only the server checks it.
+  const stopped = ["create with invalid input", ...(runtime === "go" ? ["upload with invalid input"] : [])];
+  return expected.map(({ call, result }) => ({
+    call,
+    result: stopped.includes(call) ? { ...(result as object), status: undefined } : result,
+  }));
+}

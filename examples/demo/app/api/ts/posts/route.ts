@@ -1,18 +1,10 @@
 import { randomUUID } from "node:crypto";
 import { defineHandler } from "next-go-bridge/server";
-import { z } from "zod";
 import { listPosts, type Post, savePost } from "@/lib/posts";
-import { text } from "@/lib/schemas";
-
-const status = z.enum(["draft", "published"]);
+import { createBody, listQuery } from "./schema";
 
 export const GET = defineHandler({
-  query: z.object({
-    status: status.optional(),
-    tags: z.array(z.string()).optional(),
-    // Query values are strings. The type argument makes the caller pass a number.
-    limit: z.coerce.number<number>().pipe(z.int32().min(1).max(100)).optional(),
-  }),
+  query: listQuery,
   arrays: ["tags"],
   // Returns the posts that have the status and all of the tags.
   handler: async function list({ query: { status, tags = [], limit } }) {
@@ -24,12 +16,7 @@ export const GET = defineHandler({
 });
 
 export const POST = defineHandler({
-  body: z.object({
-    title: text(3, 100),
-    status,
-    tags: z.array(z.string().min(1)).max(5),
-    note: text(0, 500).nullish(),
-  }),
+  body: createBody,
   handler: async function create({ body, res }) {
     const post: Post = {
       id: randomUUID(),
@@ -44,6 +31,8 @@ export const POST = defineHandler({
     await savePost(post);
     res.status(201);
     res.headers.set("X-Post-Id", post.id);
+    // The bundle test looks for this text, which must never be in the browser.
+    res.headers.set("X-Written-In", "the route file of the posts in TypeScript");
     return post;
   },
 });

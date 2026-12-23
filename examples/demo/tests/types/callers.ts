@@ -1,7 +1,8 @@
 // Checked by `tsc` only.
 import { api as browser } from "../../lib/api.client";
 import { api as server } from "../../lib/api.server";
-import type { FileDownload } from "next-go-bridge/client";
+import type { CallOptions, Client, FileDownload } from "next-go-bridge/client";
+import type { Api } from "../../.next-bridge/generated/types";
 import type { Operations } from "../../lib/calls";
 
 type Equal<A, B> = (<T>() => T extends A ? 1 : 2) extends <T>() => T extends B ? 1 : 2 ? true : false;
@@ -9,7 +10,10 @@ const assert = <T extends true>(_value?: T) => {};
 
 // Every operation in Go has a twin in TypeScript with a compatible type, for both clients.
 export const swapped: Operations[] = [browser.go, browser.ts, server.go, server.ts];
-export const swappedBack: (typeof browser.ts)[] = [browser.go, browser.ts, server.go, server.ts];
+export const swappedBack: Client<Api["ts"], CallOptions>[] = [browser.go, browser.ts, server.go, server.ts];
+// Only the browser client has validators.
+export const validating: (typeof browser.go)[] = [browser.go, browser.ts];
+export const validatingBack: (typeof browser.ts)[] = [browser.go, browser.ts];
 
 type Input<T extends (...args: any) => unknown> = NonNullable<Parameters<T>[0]>;
 type Output<T extends (...args: any) => unknown> = Awaited<ReturnType<T>>;
@@ -53,6 +57,10 @@ export function mistakes(error: unknown, file: File, list: FileList) {
     api.posts.create({ body: { title: "abc", status: "deleted", tags: [] } });
     // @ts-expect-error a catch-all is an array
     api.files.read({ path: "a" });
+    // @ts-expect-error `tags` is required
+    api.posts.create.validate({ body: { title: "abc", status: "draft" } });
+    // @ts-expect-error no input
+    api.session.logout.validate;
     // @ts-expect-error an error of another operation
     api.posts.getById.isError(error, "VERSION_CONFLICT");
     // @ts-expect-error a stream has no other way to be called
@@ -76,6 +84,8 @@ export function mistakes(error: unknown, file: File, list: FileList) {
     // @ts-expect-error only a GET operation has a URL
     api.lab.upload.send.url({ title: "a", tags: [], file });
   }
+  // @ts-expect-error the server client has no validators
+  server.go.posts.create.validate;
   if (browser.go.posts.update.isError(error, "VERSION_CONFLICT")) assert<Equal<typeof error.data, { current: number }>>();
   if (browser.go.chat.send.isError(error, "CONTENT_FILTERED")) assert<Equal<typeof error.data, { word: string }>>();
   if (browser.ts.chat.send.isError(error, "CONTENT_FILTERED")) assert<Equal<typeof error.data, { word: string }>>();

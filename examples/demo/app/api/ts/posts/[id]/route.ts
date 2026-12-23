@@ -1,24 +1,17 @@
 import { defineHandler } from "next-go-bridge/server";
-import { z } from "zod";
 import { ErrLocked, ErrVersionConflict, getPost, type Post, removePost, savePost } from "@/lib/posts";
-import { text, uuid } from "@/lib/schemas";
-
-const params = z.object({ id: uuid });
+import { postParams, updateBody } from "./schema";
 
 export const GET = defineHandler({
-  params,
+  params: postParams,
   handler: async function getById({ params }) {
     return getPost(params.id);
   },
 });
 
 export const PATCH = defineHandler({
-  params,
-  body: z.object({
-    title: text(3, 100),
-    note: text(0, 500).nullish(),
-    version: z.int32(),
-  }),
+  params: postParams,
+  body: updateBody,
   errors: [ErrLocked, ErrVersionConflict],
   // Needs the version that the caller has seen, so nobody overwrites the edit of another user.
   handler: async function update({ params, body }) {
@@ -40,7 +33,7 @@ export const PATCH = defineHandler({
 });
 
 export const DELETE = defineHandler({
-  params,
+  params: postParams,
   handler: async function remove({ params }) {
     await removePost(params.id);
   },

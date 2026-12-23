@@ -1,5 +1,5 @@
-import type { Result } from "next-go-bridge/client";
-import type { api } from "./api.client";
+import type { CallOptions, Client, Result } from "next-go-bridge/client";
+import type { Api } from "../.next-bridge/generated/types";
 import { generate, sha256 } from "./files";
 
 export const runtimes = ["go", "ts"] as const;
@@ -9,7 +9,7 @@ export type Runtime = (typeof runtimes)[number];
  * The operations of one runtime. `runCalls` is written against the Go types and is also called with
  * the TypeScript operations and with the server client, so `tsc` checks that they can be swapped.
  */
-export type Operations = typeof api.go;
+export type Operations = Client<Api["go"], CallOptions>;
 
 export type Outcome = { call: string; result: unknown };
 
