@@ -6,7 +6,6 @@ next-bridge is an alpha version. Its API can still change.
 
 These are planned, and do not exist in this version:
 
-- Calls from Server Components to `route.ts` without HTTP
 - React Query and SWR
 
 Middleware, OpenAPI, WebSockets, and the Pages Router are not planned for version 1.
@@ -39,6 +38,12 @@ Middleware, OpenAPI, WebSockets, and the Pages Router are not planned for versio
 - Cookie values must be [safe in a URL](calling-routes.md#cookies-and-headers).
 - With a `proxy.ts` that matches the route, a body [stops at 10 MB](files.md#size-limits), also if you raised the limit of the route.
 - Go and TypeScript have small [differences](go-and-typescript.md#differences).
+
+## Direct calls
+
+- [Direct calls](direct-calls.md) skip `proxy.ts`, and the `rewrites` and `headers` of your Next.js config. Every handler must check by itself who may call it.
+- They only work for `route.ts`. Calls to a `route.go`, and [some others](direct-calls.md#calls-that-still-use-http), still use HTTP.
+- A few things [differ from HTTP](direct-calls.md#differences-from-http).
 
 ## Validation in Go
 

@@ -147,6 +147,8 @@ export const api = createServerClient(manifest, { baseUrl: "https://internal.exa
 
 A redirect is not followed. It becomes an `INVALID_RESPONSE` error.
 
+For routes in TypeScript, you can also turn on [direct calls](direct-calls.md), which skip HTTP. They also skip `proxy.ts`, so read that page first.
+
 ### Suspense
 
 By default, a call forwards cookies and is not cached, so it can only run when a visitor opens the page. With Cache Components, which new Next.js apps turn on, the component that makes the call must then be inside `<Suspense>`, as above. Otherwise `next build` fails.

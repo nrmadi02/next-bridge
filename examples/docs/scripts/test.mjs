@@ -1,5 +1,6 @@
 // Runs the examples of the docs. The same callers and tests run against the routes in Go and in
 // TypeScript: apps/go is shared/ + go/, and apps/ts is shared/ + ts/.
+// In apps/ts, the server client calls the routes without HTTP.
 //
 //   pnpm test [go] [ts]
 import { spawn } from "node:child_process";
@@ -42,6 +43,8 @@ function assemble(runtime) {
   if (existsSync(app)) {
     for (const name of readdirSync(app)) if (!kept.includes(name)) rmSync(join(app, name), { recursive: true });
   }
+  // The keys contain the port of the server, which can be the same as in an earlier run.
+  rmSync(join(app, ".next/cache/fetch-cache"), { recursive: true, force: true });
   for (const folder of ["shared", runtime]) cpSync(join(root, folder), app, { recursive: true });
   return app;
 }
@@ -60,7 +63,7 @@ async function test(runtime) {
   for (const deadline = Date.now() + 60_000; !(await fetch(url).then(({ ok }) => ok, () => false)); await sleep(200)) {
     if (server.exitCode !== null || Date.now() > deadline) throw new Error("next start did not start");
   }
-  await run("playwright", ["test"], { cwd: root, env: { ...env, DOCS_URL: url } });
+  await run("playwright", ["test"], { cwd: root, env: { ...env, DOCS_URL: url, DOCS_RUNTIME: runtime } });
 }
 
 function stopServers() {

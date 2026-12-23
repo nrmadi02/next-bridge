@@ -11,6 +11,7 @@ next-bridge is published on npm as `next-go-bridge`.
 - Validation in the browser: a call with an invalid input fails without a request, and `call.validate(input)` checks without sending. It uses the types and `validate` tags in Go, and the schemas that a `route.ts` imports from another file
 - `next-go-bridge gen` and `next dev` print an info for a schema that is written in `route.ts`, because the browser cannot use it
 - A field whose type is a named pointer, such as `type ItemPtr *Item`, is now optional in the generated types, as it is in Go
+- Direct calls: with the new option `direct` of `createServerClient`, Server Components, Server Actions, and Route Handlers call `route.ts` handlers without HTTP. It is off by default. These calls skip `proxy.ts`, so read [Direct calls](docs/guide/direct-calls.md) before you turn it on
 
 To turn on validation in the browser in an existing app, change `lib/api.client.ts` as shown in [Validation](docs/guide/validation.md#in-the-browser). See also [Uploads and downloads](docs/guide/files.md).
 

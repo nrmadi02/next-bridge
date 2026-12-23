@@ -27,6 +27,15 @@ test("a Server Action logs in, and the page reads the cookie", async ({ page }) 
   await expect(page.getByText("ann")).toBeVisible();
 });
 
+test("a call without HTTP checks the session, and shares it with HTTP", async ({ page }) => {
+  test.skip(process.env.DOCS_RUNTIME !== "ts", "Only route.ts files are called without HTTP");
+  await page.goto("/account");
+  await expect(page.getByText("UNAUTHORIZED")).toBeVisible();
+  expect((await page.request.post("/api/account", { data: { user: "ann" } })).status()).toBe(204);
+  await page.reload();
+  await expect(page.getByText("ann")).toBeVisible();
+});
+
 test("the examples have the results that the docs describe", async ({ page }) => {
   await page.goto("/examples");
   await page.getByRole("button", { name: "Run" }).click();

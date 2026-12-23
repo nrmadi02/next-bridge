@@ -50,4 +50,5 @@ These are known, and stay as they are:
 | An uploaded file without a content type | `ContentType` is `""` | `type` is `text/plain` |
 | Files of a form | 1 MB in memory, the rest in a temporary file | In memory |
 | Variables in `next dev` | Each `route.go` is a process of its own, so routes do not share variables | |
+| [Direct calls](direct-calls.md) | Not available. The server client always uses HTTP | Can be turned on |
 | `GET` during `next build` | Never runs | With Cache Components, Next.js can run a handler that reads nothing from the request, and store its result. Call `await connection()` from `next/server` first to prevent it |

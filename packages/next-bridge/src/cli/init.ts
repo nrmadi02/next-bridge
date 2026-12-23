@@ -92,11 +92,24 @@ export async function init(root: string): Promise<boolean> {
   ] as const) {
     const path = `${source}lib/api.${name}`;
     const generated = `${up}.next-bridge/generated/manifest`;
-    const isClient = name === "client";
-    const content = `import { ${factory} } from "${module}";
-import { manifest } from "${generated}.${name}";
-${isClient ? `import { validators } from "${generated}.validators";\n` : ""}
-export const api = ${factory}(manifest${isClient ? ", { validators }" : ""});
+    const content =
+      name === "client"
+        ? `import { ${factory} } from "${module}";
+import { manifest } from "${generated}.client";
+import { validators } from "${generated}.validators";
+
+export const api = ${factory}(manifest, { validators });
+`
+        : `import { ${factory} } from "${module}";
+// import { direct } from "${generated}.direct";
+import { manifest } from "${generated}.server";
+
+export const api = ${factory}(manifest, {
+  // Calls route.ts files without HTTP. To turn it on, uncomment \`direct\` and its import.
+  // Warning: these calls skip proxy.ts, and the rewrites and headers of next.config. Every handler
+  // must then check by itself who may call it.
+  // direct,
+});
 `;
     const existing = ["ts", "tsx", "js", "jsx", "mjs"].map((extension) => `${path}.${extension}`).find((file) => existsSync(join(root, file)));
     if (existing) {

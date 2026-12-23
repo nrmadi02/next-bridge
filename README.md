@@ -155,6 +155,7 @@ for await (const chunk of api.chat.send.stream({ body: { prompt: "Tell me a stor
 ## Guide
 
 - [Calling routes](docs/guide/calling-routes.md): input, options, cookies, caching, and `next build`
+- [Direct calls](docs/guide/direct-calls.md): call a `route.ts` from the server without HTTP, and what to check first
 - [Writing routes](docs/guide/writing-routes.md): names, input, types, and responses
 - [Validation](docs/guide/validation.md) and [errors](docs/guide/errors.md)
 - [Streaming](docs/guide/streaming.md)
@@ -167,7 +168,7 @@ for await (const chunk of api.chat.send.stream({ body: { prompt: "Tell me a stor
 
 1. next-bridge reads your route files. A small Go program reads the types in `route.go`, and `route.ts` is parsed without running it.
 2. It writes types and a manifest to `.next-bridge/generated`. This happens in `next dev`, in `next build`, and when you run `npx next-go-bridge gen`.
-3. `api` uses the manifest to send a normal HTTP request, and turns the response into data or a typed error.
+3. `api` uses the manifest to send a normal HTTP request, and turns the response into data or a typed error. On the server, it can also [call a `route.ts` directly](docs/guide/direct-calls.md), if you turn that on.
 
 The Go SDK is part of the npm package. `init` points `go.mod` to it, so both always have the same version.
 
@@ -178,7 +179,7 @@ The Go SDK is part of the npm package. `init` points `go.mod` to it, so both alw
 - [x] Streaming, and the first alpha release
 - [x] File uploads and downloads
 - [x] Validation in the browser, before a request is sent
-- [ ] Direct calls from Server Components to `route.ts`, without HTTP
+- [x] Direct calls from Server Components to `route.ts`, without HTTP
 - [ ] React Query and SWR
 
 ## Contributing

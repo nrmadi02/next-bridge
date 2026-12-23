@@ -4,6 +4,7 @@
 |---|---|
 | [Quick start](quick-start.md) | Install next-bridge, write a route, and call it |
 | [Calling routes](calling-routes.md) | Input, options, the server client, cookies, caching, and `next build` |
+| [Direct calls](direct-calls.md) | Call a `route.ts` from the server without HTTP, and what to check first |
 | [Writing routes](writing-routes.md) | Folders and names, input, types, and responses, in Go and TypeScript |
 | [Validation](validation.md) | Required fields, rules, rules across fields, and checks in the browser |
 | [Errors](errors.md) | Your own typed errors, and the built-in ones |

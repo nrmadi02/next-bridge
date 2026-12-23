@@ -3,7 +3,7 @@ import { chmod, mkdir, readFile, readdir, realpath, rm, stat, writeFile } from "
 import { existsSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { packageRoot, removeTemporaryFolders, temporaryFolder } from "../codegen/helpers";
+import { packageRoot, removeTemporaryFolders, temporaryFolder, tsc, writeTsconfig } from "../codegen/helpers";
 import {
   BUILD,
   createTsApp,
@@ -127,7 +127,17 @@ describe("next-go-bridge init", { timeout: 120_000, concurrent: true }, () => {
       files["tsconfig.json"].replace(`"**/*.ts"\n`, `"**/*.ts",\n    ".next-bridge/generated"\n`),
     );
     expect(await text(root, "lib/api.client.ts")).toBe(await readFile(join(packageRoot, "../../examples/demo/lib/api.client.ts"), "utf8"));
-    expect(await text(root, "lib/api.server.ts")).toBe(await readFile(join(packageRoot, "../../examples/demo/lib/api.server.ts"), "utf8"));
+    expect(await text(root, "lib/api.server.ts")).toBe(`import { createServerClient } from "next-go-bridge/client/server";
+// import { direct } from "../.next-bridge/generated/manifest.direct";
+import { manifest } from "../.next-bridge/generated/manifest.server";
+
+export const api = createServerClient(manifest, {
+  // Calls route.ts files without HTTP. To turn it on, uncomment \`direct\` and its import.
+  // Warning: these calls skip proxy.ts, and the rewrites and headers of next.config. Every handler
+  // must then check by itself who may call it.
+  // direct,
+});
+`);
     expect(await text(root, ".vscode/settings.json")).toBe(`{
   "go.toolsEnvVars": {
     "GOPACKAGESDRIVER": "\${workspaceFolder}/.vscode/next-bridge-driver"
@@ -173,6 +183,32 @@ describe("next-go-bridge init", { timeout: 120_000, concurrent: true }, () => {
     expect(await text(root, "next.config.js")).toContain("  basePath: '/docs',\n  experimental: { goRoutes: true },\n})");
     expect(existsSync(join(root, "go.mod"))).toBe(true);
     expect(await text(root, "src/lib/api.client.js")).toBe("// mine\n");
+  });
+
+  it.each(["", "src/"])("creates a lib/api.server.ts whose direct calls can be uncommented (%s)", async (source) => {
+    const root = await createTsApp({ "tsconfig.json": "{}" });
+    if (source) {
+      await mkdir(join(root, "src"));
+      await run("mv", [join(root, "app"), join(root, "src/app")]);
+    }
+    expect((await init(root)).code).toBe(0);
+    const tsconfig = await text(root, "tsconfig.json");
+    await writeTsconfig(root);
+    await write(root, { "tsconfig.json": (await text(root, "tsconfig.json")).replace('"include":["app","lib",', `"include":["${source}app","${source}lib",`) });
+    expect(await tsc(root)).toEqual([]);
+
+    const file = `${source}lib/api.server.ts`;
+    const enabled = (await text(root, file)).replace("// import { direct }", "import { direct }").replace("// direct,", "direct,");
+    expect(enabled).toMatch(/^import \{ direct \}/m);
+    expect(enabled).toMatch(/^  direct,$/m);
+    const use = `import { api } from "./api.server";\nexport const posts: Promise<unknown[]> = api.post.list();\n`;
+    await write(root, { [file]: enabled, [`${source}lib/use.ts`]: use });
+    expect(await tsc(root)).toEqual([]);
+
+    // Next would also follow the paths to src/ that `tsc` needs here.
+    await write(root, { "tsconfig.json": tsconfig });
+    expect((await init(root)).output).toContain("No files were changed.");
+    expect(await text(root, file)).toBe(enabled);
   });
 
   it("creates next.config if there is none", async () => {
