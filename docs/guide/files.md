@@ -100,7 +100,7 @@ In Go, an upload can be opened until the handler returns. Copy what you need for
 
 ## Send files from the browser
 
-Pass a `File` or a `Blob`. The fields are at the top level of the input, next to the path parameters:
+Pass a `File`. A route in Go also accepts a `Blob`, but `z.file()` in TypeScript does not. The fields are at the top level of the input, next to the path parameters:
 
 <!-- source: shared/examples/files.ts#upload -->
 ```ts
