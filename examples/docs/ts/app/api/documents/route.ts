@@ -15,7 +15,7 @@ export const POST = defineHandler({
   maxBodySize: 5 * 1024 * 1024, // 5 MB for the whole form
   handler: async function upload({ form }) {
     const id = randomBytes(16).toString("hex"); // not the name from the browser, which could be anything
-    await writeFile(join(tmpdir(), `document-${id}`), form.file.stream());
+    await writeFile(join(tmpdir(), `document-${id}`), Buffer.from(await form.file.arrayBuffer()));
     return { id, name: form.file.name, size: form.file.size, attachments: form.attachments?.length ?? 0 };
   },
 });
