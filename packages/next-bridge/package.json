@@ -1,6 +1,6 @@
 {
   "name": "next-go-bridge",
-  "version": "0.1.0-alpha.0",
+  "version": "1.0.0",
   "description": "Call Next.js Route Handlers written in Go or TypeScript as typed functions.",
   "license": "MIT",
   "author": "nrmadi02",
@@ -19,11 +19,10 @@
     "route-handlers",
     "rpc",
     "sse",
-    "streaming"
+    "streaming",
+    "react-query",
+    "swr"
   ],
-  "publishConfig": {
-    "tag": "alpha"
-  },
   "type": "module",
   "sideEffects": false,
   "engines": {
