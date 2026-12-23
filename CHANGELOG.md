@@ -2,6 +2,14 @@
 
 next-bridge is published on npm as `next-go-bridge`.
 
+## 1.1.0-beta.1
+
+The code of the package is the same as in 1.1.0-beta.0, so you do not have to change anything.
+
+### Fixed
+
+- The TypeScript upload example in the guide did not compile in a new Next.js app, because it needed a `lib` that the default `tsconfig.json` does not have. If you copied it, replace `form.file.stream()` with `Buffer.from(await form.file.arrayBuffer())`.
+
 ## 1.1.0-beta.0
 
 next-bridge is in beta. Version 1.0.0 was called stable too early: it has not been used enough in real projects. The code of this version is the same as in 1.0.0, and only the README and the version number are different.
