@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { validators } from "../../.next-bridge/generated/manifest.validators";
-import { Comparison, describeDifferences, encode, type Issue } from "./compare";
+import { Comparison, describeDifferences, encode, type Issue, type SchemaOutcome } from "./compare";
 import { endpoints } from "./endpoints";
 import { Generator } from "./generate";
 import { Random } from "./random";
@@ -42,6 +42,13 @@ test("the browser and Go agree about forms", async ({ page }, { project }) => {
       if (result.error.code !== "VALIDATION_ERROR") throw result.error;
       return result.error.data.issues;
     };
+    // As in schemaOutcome, which is not in the page.
+    const schema = api.conformance.form.check.schema();
+    const schemaOutcome = (input: any) => {
+      const result: any = schema["~standard"].validate(input);
+      const issues = (result.issues ?? []).map(({ path, message }: any) => ({ path: path.join("."), message }));
+      return { issues, isPromise: result instanceof Promise, isSameValue: result.value === input };
+    };
     const outcomes: unknown[] = [];
     let next = 0;
     const work = async () => {
@@ -50,6 +57,7 @@ test("the browser and Go agree about forms", async ({ page }, { project }) => {
         const input = inputs[index];
         outcomes[index] = {
           browser: issues(await api.conformance.form.check.validate(input)),
+          schema: schemaOutcome(input),
           go: issues(await unchecked.conformance.form.check.safe(input)),
         };
       }
@@ -59,12 +67,12 @@ test("the browser and Go agree about forms", async ({ page }, { project }) => {
   }, `[${inputs.map(({ input }) => encode(input)).join(",")}]`);
 
   const comparison = new Comparison(check, validators, leftToServer);
-  const outcomes = JSON.parse(json) as { browser: Issue[]; go: Issue[] }[];
+  const outcomes = JSON.parse(json) as { browser: Issue[]; schema: SchemaOutcome; go: Issue[] }[];
   expect(outcomes).toHaveLength(count);
-  const differences = outcomes.flatMap(({ browser, go }, index) => {
+  const differences = outcomes.flatMap(({ browser, schema, go }, index) => {
     const { input, changes } = inputs[index]!;
-    const problem = comparison.add(input, browser, go);
-    return problem ? [{ index, problem, changes, input, browser, go }] : [];
+    const problems = [comparison.add(input, browser, go), comparison.addSchema(input, schema, browser, go)];
+    return problems.flatMap((problem) => (problem ? [{ index, problem, changes, input, browser, schema: schema.issues, go }] : []));
   });
   const { accepted, rejected } = comparison;
   console.log(`conformance: forms in the browser: ${accepted} accepted, ${rejected} rejected, ${differences.length} differ`);

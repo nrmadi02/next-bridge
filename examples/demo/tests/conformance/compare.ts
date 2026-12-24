@@ -5,7 +5,20 @@ import { type GoCheck, type Input, isAbout, isRaw, keyOf, type Slot, slotsOf } f
 export type Issue = { path: string; message: string };
 
 /** An input about which the browser and Go do not agree. An accepted input has no issues. */
-export type Difference = { index: number; problem: string; changes: string[]; input: Input; browser: Issue[]; go: Issue[] };
+export type Difference = { index: number; problem: string; changes: string[]; input: Input; browser: Issue[]; schema: Issue[]; go: Issue[] };
+
+/** What the check for form libraries returned. */
+export type SchemaOutcome = { issues: Issue[]; isPromise: boolean; isSameValue: boolean };
+
+type StandardResult = { value?: unknown; issues?: readonly { message: string; path?: readonly unknown[] }[] };
+export type FormSchema = { "~standard": { validate(value: unknown): unknown } };
+
+/** `schema()` of a Go route must answer at once. It also fails if `validate` throws, because it never may. */
+export function schemaOutcome(schema: FormSchema, input: unknown): SchemaOutcome {
+  const result = schema["~standard"].validate(input) as StandardResult;
+  const issues = (result.issues ?? []).map(({ path = [], message }) => ({ path: path.join("."), message }));
+  return { issues, isPromise: result instanceof Promise, isSameValue: "value" in result && Object.is(result.value, input) };
+}
 
 const isRule = ({ message }: Issue) => message.startsWith("must satisfy the rule ");
 
@@ -13,6 +26,8 @@ const isRule = ({ message }: Issue) => message.startsWith("must satisfy the rule
 export class Comparison {
   accepted = 0;
   rejected = 0;
+  /** Inputs for which `schema()` reported broken rules that Go would only report after other issues are fixed. */
+  ahead = 0;
   readonly failedRules = new Set<string>();
   readonly passedRules = new Set<string>();
   /** The entries of `leftToServer` that were needed, as "pattern: what". */
@@ -67,6 +82,34 @@ export class Comparison {
         if (rule && go.some(({ path, message }) => path === issue.path && isAbout(rule, message))) this.failedRules.add(keyOf(slot, rule));
       }
     }
+    return undefined;
+  }
+
+  /** Compares `schema()` with `validate`, whose issues are `browser`, and with Go. Returns what is wrong, or `undefined`. */
+  addSchema(input: Input, { issues, isPromise, isSameValue }: SchemaOutcome, browser: Issue[], go: Issue[]): string | undefined {
+    if (isPromise) return "schema() gives a promise";
+    if (go.length === 0 && issues.length > 0) return "schema() rejects what Go accepts";
+    if (browser.length === 0 && issues.length > 0) return "schema() rejects what validate() accepts";
+    if (browser.length > 0 && issues.length === 0) return "schema() accepts what validate() rejects";
+    if (issues.length === 0 && !isSameValue) return "schema() does not give back the same object";
+
+    const paths = new Set(issues.map(({ path }) => path));
+    const repeated = issues.filter(({ path }, i) => issues.findIndex((issue) => issue.path === path) !== i);
+    if (repeated.length > 0) return `schema() repeats ${list(repeated)}`;
+    const lost = browser.filter(({ path, message }) => !issues.some((issue) => issue.path === path && issue.message === message));
+    if (lost.length > 0) return `schema() does not report ${list(lost)}, but validate() does`;
+
+    if (!this.isQueryLost(input)) {
+      const slots = slotsOf(this.check, this.validators, input);
+      const missing = go.filter((issue) => !paths.has(issue.path) && !this.exceptionFor(issue, slots.filter(({ path }) => path === issue.path)));
+      if (missing.length > 0) return `schema() does not report ${list(missing)}, but Go does`;
+    }
+
+    // It may only have more than validate() if that stopped before the rules, and then only rules.
+    const more = issues.filter(({ path, message }) => !browser.some((issue) => issue.path === path && issue.message === message));
+    const unexpected = browser.every(isRule) ? more : more.filter((issue) => !isRule(issue));
+    if (unexpected.length > 0) return `validate() does not report ${list(unexpected)}, but schema() does`;
+    if (more.length > 0) this.ahead++;
     return undefined;
   }
 
@@ -151,11 +194,12 @@ export function encode(value: unknown): string {
 /** At most five. The shortest one of each problem, because it is the easiest to understand. */
 export function describeDifferences(seed: string, count: number, differences: Difference[]): string {
   const texts = new Map<string, string>();
-  for (const { index, problem, changes, input, browser, go } of differences) {
+  for (const { index, problem, changes, input, browser, schema, go } of differences) {
     const text = [
       `Input ${index}: ${problem}`,
       `  changed: ${changes.map((change) => JSON.stringify(change)).join(", ") || "nothing"}`,
       `  browser: ${list(browser) || "accepted"}`,
+      `  schema:  ${list(schema) || "accepted"}`,
       `  Go:      ${list(go) || "accepted"}`,
       `  input:   ${encode(input)}`,
     ].join("\n");

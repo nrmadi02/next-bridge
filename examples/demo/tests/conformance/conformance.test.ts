@@ -2,7 +2,7 @@ import { type BridgeError, createClient } from "next-go-bridge/client";
 import { beforeAll, describe, expect, test } from "vitest";
 import { manifest } from "../../.next-bridge/generated/manifest.client";
 import { validators } from "../../.next-bridge/generated/manifest.validators";
-import { Comparison, describeDifferences, type Difference, type Issue } from "./compare";
+import { Comparison, describeDifferences, type Difference, type FormSchema, type Issue, schemaOutcome } from "./compare";
 import { endpoints } from "./endpoints";
 import { Generator } from "./generate";
 import { Random } from "./random";
@@ -10,6 +10,7 @@ import { type GoCheck, type Input, type RuleCheck, rulesOf, type ValueCheck } fr
 
 // Sends random inputs to the routes in app/api/conformance and compares the answer of Go with that of the
 // validators in the browser. The browser must never reject what Go accepts, and has to report the same fields.
+// The same goes for schema(), the check for form libraries. schema.test.ts has the inputs that cannot be sent.
 // Other seeds and more inputs: CONFORMANCE_SEED=2 CONFORMANCE_INPUTS=5000 pnpm --filter demo test
 
 const DEFAULT_SEED = "next-bridge";
@@ -24,6 +25,7 @@ const MIN_SHARE = 0.15;
 type Operation = {
   validate(input: Input): Promise<{ ok: true } | { ok: false; error: BridgeError }>;
   safe(input: Input): Promise<{ ok: true } | { ok: false; error: BridgeError }>;
+  schema(): FormSchema;
 };
 
 /** An absolute `basePath` lets the client be used without a page. */
@@ -68,6 +70,7 @@ describe.each(Object.keys(endpoints))("%s", (name) => {
     const comparison = new Comparison(check, validators, leftToServer);
     const generator = new Generator(check, validators, samples, broken);
     const differences: Difference[] = [];
+    const formSchema = checked[name]!.check.schema();
     const started = Date.now();
     const count = Number(CONFORMANCE_INPUTS);
 
@@ -78,14 +81,17 @@ describe.each(Object.keys(endpoints))("%s", (name) => {
         const { input, changes } = generator.input(new Random(`${CONFORMANCE_SEED} ${name} ${index}`));
         const browser = outcomeOf(await checked[name]!.check.validate(input));
         const go = outcomeOf(await unchecked[name]!.check.safe(input));
-        const problem = comparison.add(input, browser, go);
-        if (problem) differences.push({ index, problem, changes, input, browser, go });
+        const schema = schemaOutcome(formSchema, input);
+        const problems = [comparison.add(input, browser, go), comparison.addSchema(input, schema, browser, go)];
+        for (const problem of problems) {
+          if (problem) differences.push({ index, problem, changes, input, browser, schema: schema.issues, go });
+        }
       }
     };
     await Promise.all(Array.from({ length: CONCURRENCY }, work));
 
-    const { accepted, rejected } = comparison;
-    console.log(`conformance: ${name}: ${accepted} accepted, ${rejected} rejected, ${differences.length} differ, ${Date.now() - started} ms`);
+    const { accepted, rejected, ahead } = comparison;
+    console.log(`conformance: ${name}: ${accepted} accepted, ${rejected} rejected, ${ahead} with more issues from schema(), ${differences.length} differ, ${Date.now() - started} ms`);
     // Soft, so one run shows everything.
     if (differences.length > 0) expect.soft(differences.length, describeDifferences(CONFORMANCE_SEED, count, differences)).toBe(0);
 
@@ -95,6 +101,7 @@ describe.each(Object.keys(endpoints))("%s", (name) => {
 
     // A test that rejects or accepts nearly everything would find nothing.
     expect.soft(Math.min(accepted, rejected) / count).toBeGreaterThan(MIN_SHARE);
+    expect.soft(ahead, "inputs with a wrong type and a broken rule").toBeGreaterThan(0);
     const rules = [...rulesOf(check, validators)].map(([key, { pattern }]) => ({ key, pattern }));
     expect.soft(rules.filter(({ key }) => !comparison.failedRules.has(key)), "rules that no input has broken").toEqual([]);
     expect.soft(rules.filter(({ key }) => !comparison.passedRules.has(key)), "rules that no input has passed").toEqual([]);
