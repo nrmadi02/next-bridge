@@ -2,6 +2,15 @@
 
 next-bridge is published on npm as `next-go-bridge`.
 
+## 1.1.0-beta.6
+
+You do not have to change your code.
+
+### Added
+
+- [`next-go-bridge openapi`](docs/guide/openapi.md) writes an OpenAPI 3.1 document of all operations in Go and TypeScript, with their errors, forms, files, and streams. The document has the rules of Go `validate` tags that mean the same in JSON Schema, and your comments as descriptions. Routes in TypeScript need TypeScript 5.9, 6.0, or 7.1 or later for it
+- Tested examples that show the document with [Swagger UI and Scalar](docs/guide/openapi.md#show-an-api-reference), only for users who are logged in
+
 ## 1.1.0-beta.5
 
 You do not have to change your code.
