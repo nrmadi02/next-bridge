@@ -2,6 +2,26 @@
 
 next-bridge is published on npm as `next-go-bridge`.
 
+## 1.1.0-beta.4
+
+You do not have to change your code.
+
+### Added
+
+- [Guards](docs/guide/authentication.md#write-a-guard), which check the caller before the input is read: `bridge.DefineGuard` and `bridge.Before` in Go, `defineGuard` and `before` in TypeScript. A caller without a session now gets a 401 for a wrong input too, and an upload from such a caller is not stored. The handler calls the same guard to get the user, without a second lookup
+- [`onInternalError`](docs/guide/errors.md#send-them-to-another-service), to send internal errors of TypeScript routes to another service
+- A tested recipe for [refresh tokens](docs/guide/refresh-tokens.md), in the browser and for Server Components
+- [`next-go-bridge routes`](docs/guide/authentication.md#find-routes-without-a-guard) lists all operations with their guards. With `--json`, a script can fail in CI if a new route has none
+
+### Changed
+
+- If the caller leaves and a handler of `defineHandler` stops because of that, it is no longer logged as an internal error. Streams and files already worked like this
+- In Go, an option that is wrapped in a conversion, such as `bridge.Option(bridge.WithErrors(ErrX))`, is now an error of the code generation. Before, its errors were missing in the types without a message
+
+### Fixed
+
+- The example that renews a session in [Calling routes](docs/guide/calling-routes.md#one-function-for-all-requests) did so once for each call that failed. If you copied it, and your refresh tokens can be used only once, use the new version
+
 ## 1.1.0-beta.3
 
 ### Added

@@ -59,6 +59,7 @@ There is no schema file to write, and no second copy of the types to maintain.
 - **[Uploads and downloads](docs/guide/files.md).** Send and receive files with the same typed calls.
 - **[Validation](docs/guide/validation.md), also in the browser.** The server checks every request, and the browser does not send an input that breaks a rule it knows. Use struct tags in Go, and Zod, Valibot, or any other [Standard Schema](https://standardschema.dev) library in TypeScript.
 - **[Typed errors](docs/guide/errors.md).** Each error code has its own type of `data`.
+- **[Guards](docs/guide/authentication.md).** Check who is calling before the input is read. The handler gets the user without a second lookup.
 - **[React Query and SWR](docs/guide/react-query-and-swr.md).** Every `GET` call gives them the key, the function, and the types.
 - **Client and server.** Call from Client Components, Server Components, and Server Actions. The server client forwards the cookies of the visitor, and can call a `route.ts` [without HTTP](docs/guide/direct-calls.md).
 - **[Ready for AI agents](docs/guide/ai-agents.md).** A skill teaches Claude Code, Codex, Antigravity, opencode, and others how to use it.
@@ -221,7 +222,7 @@ The [website](https://nrmadi.my.id/en/library/next-go-bridge) shows a route chan
 | | Pages |
 |---|---|
 | **Start** | [Quick start](docs/guide/quick-start.md) · [Writing routes](docs/guide/writing-routes.md) · [Calling routes](docs/guide/calling-routes.md) · [AI agents](docs/guide/ai-agents.md) |
-| **Build** | [Validation](docs/guide/validation.md) · [Errors](docs/guide/errors.md) · [Authentication](docs/guide/authentication.md) · [Streaming](docs/guide/streaming.md) · [Uploads and downloads](docs/guide/files.md) · [React Query and SWR](docs/guide/react-query-and-swr.md) · [Direct calls](docs/guide/direct-calls.md) |
+| **Build** | [Validation](docs/guide/validation.md) · [Errors](docs/guide/errors.md) · [Authentication](docs/guide/authentication.md) · [Refresh tokens](docs/guide/refresh-tokens.md) · [Streaming](docs/guide/streaming.md) · [Uploads and downloads](docs/guide/files.md) · [React Query and SWR](docs/guide/react-query-and-swr.md) · [Direct calls](docs/guide/direct-calls.md) |
 | **Ship** | [Testing](docs/guide/testing.md) · [Deployment](docs/guide/deployment.md) · [Limitations](docs/guide/limitations.md) |
 | **Decide** | [Go and TypeScript](docs/guide/go-and-typescript.md) · [Comparison with Morph](docs/guide/comparison-with-morph.md) |
 
@@ -230,7 +231,7 @@ The [website](https://nrmadi.my.id/en/library/next-go-bridge) shows a route chan
 - **next-go-bridge is in beta.** Version 1.1 will be the first stable version. More features are planned before it, and the API can still change.
 - **Routes in Go are experimental in Next.js.** They need `experimental.goRoutes`, which Next.js can change in any release. Routes in TypeScript do not depend on it.
 - **Next steps:** use it in real projects, follow the changes of Go routes in Next.js, and test managed platforms and more browsers.
-- **Planned for later betas:** checks such as a login that run before the validation, forms, and an OpenAPI document.
+- **Planned for later betas:** forms, and an OpenAPI document.
 - **Not planned at the moment:** general middleware, and WebSockets. If you need one of them, please [open an issue](https://github.com/nrmadi02/next-bridge/issues).
 
 The [limitations](docs/guide/limitations.md) list what does not work, and what is not tested.
