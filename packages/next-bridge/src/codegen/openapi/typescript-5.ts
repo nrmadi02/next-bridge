@@ -8,6 +8,7 @@ import {
   isStringName,
   kindOf,
   type Project,
+  readOnly,
   rootFiles,
   type SyntaxNode,
 } from "./project";
@@ -29,7 +30,7 @@ export function openTypeScript5(ts: typeof import("typescript"), project: Projec
     throw new Error(`next-bridge: ${project.config} cannot be read. ${reasons}`);
   }
 
-  const options = { ...config.options, noEmit: true, incremental: false };
+  const options = { ...config.options, ...readOnly };
   const program = ts.createProgram(rootFiles(project, config.fileNames), options);
   const checker = program.getTypeChecker();
 

@@ -9,6 +9,7 @@ import {
   isStringName,
   kindOf,
   type Project,
+  readOnly,
   rootFiles,
   type SyntaxNode,
 } from "./project";
@@ -73,7 +74,7 @@ type Options = { strict?: boolean; strictNullChecks?: boolean };
 type TypeScript7 = {
   API: new (options: { cwd: string }) => {
     parseConfigFile(file: string): { fileNames: string[]; options: Options; errors: Diagnostic7[] };
-    createProgram(files: string[], options: Options & { noEmit: boolean; incremental: boolean }): Program7;
+    createProgram(files: string[], options: Options & typeof readOnly): Program7;
     close(): void;
   };
   flattenDiagnosticMessage(diagnostic: Diagnostic7, newLine: string): string;
@@ -110,8 +111,7 @@ function readProgram(ts: TypeScript7, ast: Ast7, api: InstanceType<TypeScript7["
   const config = api.parseConfigFile(project.config);
   const program = api.createProgram(rootFiles(project, config.fileNames), {
     ...config.options,
-    noEmit: true,
-    incremental: false,
+    ...readOnly,
   });
   const { checker } = program.getProject();
   const fileNames = program.getSourceFileNames();

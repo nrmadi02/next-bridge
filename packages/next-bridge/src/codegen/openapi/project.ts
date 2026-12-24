@@ -20,6 +20,12 @@ export function rootFiles({ files }: Project, configured: readonly string[]): st
   return [...new Set([...files, ...global])];
 }
 
+/**
+ * Replaces options of the app. Nothing is written, and only some of its files are read, which is an error in a
+ * `composite` project.
+ */
+export const readOnly = { noEmit: true, incremental: false, composite: false };
+
 /** `TypeFlags` has the same names in all versions, but other values. */
 export function kindOf(flags: number, names: Record<string, number | string>): Kind {
   const has = (...list: string[]) => list.some((name) => (flags & (names[name] as number)) !== 0);

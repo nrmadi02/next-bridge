@@ -1,4 +1,5 @@
 import { execFileSync } from "node:child_process";
+import { existsSync } from "node:fs";
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import Module from "node:module";
 import { join } from "node:path";
@@ -218,6 +219,27 @@ export const GET = defineHandler({ handler: function get(): Shared { return { a:
     ]);
   });
 
+  it("warns about inputs whose schema does not tell the type", async () => {
+    const schemas = await schemasOf(`
+type Category = { name: string; children: Category[] };
+const category: z.ZodType<Category> = z.lazy(() => z.object({ name: z.string(), children: z.array(category) }));
+export const GET = defineHandler({
+  query: z.object({ page: z.coerce.number(), limit: z.coerce.number<number>() }),
+  handler: function list(): { raw: unknown } { return { raw: 1 }; },
+});
+export const POST = defineHandler({ body: z.object({ category }), handler: function create() {} });
+`);
+    expect(operation(schemas, "test.list").query.map(({ name, schema }) => [name, schema])).toEqual([
+      ["limit", { type: "number" }],
+      ["page", {}],
+    ]);
+    // A handler that returns `unknown` says it on purpose.
+    expect(schemas.warnings).toEqual([
+      'test.create body.category has the type "unknown", so the document accepts every value',
+      'test.list query.page has the type "unknown", so the document accepts every value',
+    ]);
+  });
+
   it("does not take the types of an app for those of the platform", async () => {
     const schemas = await outputs(
       { get: "{ file: T.File; date: T.Date; map: T.Map }" },
@@ -370,6 +392,7 @@ export const DELETE = defineHandler({ body: z.any(), handler: function anything(
     expect(operation(schemas, "test.anything").body).toEqual({ schema: {}, required: false });
     expect(schemas.warnings).toEqual([
       'test.anything body has the type "any", so the document accepts every value',
+      'test.open body has the type "unknown", so the document accepts every value',
       "test.open query accepts names that are not listed in the schema, so they are missing in the document",
     ]);
   });
@@ -423,6 +446,13 @@ export const DELETE = defineHandler({ handler: function none() {} });`,
     const { diagnostics } = await read(root);
     const removed = "tsconfig.json:1 TS5102: Option 'baseUrl' has been removed. Please remove it from your configuration.";
     expect(diagnostics.map(formatDiagnostic)).toEqual(version.startsWith("7.") ? [removed] : []);
+  });
+
+  it("reads an app that is part of a composite project", async () => {
+    const root = await createApp(shop, folder);
+    await configure(root, { composite: true, incremental: true, tsBuildInfoFile: ".cache/tsbuildinfo" });
+    expect((await read(root)).diagnostics).toEqual([]);
+    expect(existsSync(join(root, ".cache"))).toBe(false);
   });
 
   it("uses another tsconfig.json, and reports one that does not exist", async () => {

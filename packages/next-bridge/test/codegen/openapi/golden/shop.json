@@ -498,5 +498,7 @@
       }
     }
   },
-  "warnings": []
+  "warnings": [
+    "products.list query.page has the type \"unknown\", so the document accepts every value"
+  ]
 }

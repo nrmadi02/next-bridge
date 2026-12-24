@@ -28,6 +28,12 @@ export class Converter {
   /** The file of the operation that is being read, relative to `root`. */
   routeFile = "";
 
+  /**
+   * Whether the type of an input is being read. There, `unknown` often comes from a schema that does not tell its
+   * type, such as `z.coerce.number()`. A handler that returns it says so on purpose.
+   */
+  isInput = false;
+
   /** Paths in the result are relative to `root`. */
   constructor(
     private readonly compiler: Compiler,
@@ -40,7 +46,7 @@ export class Converter {
     if (parts.length === 0) return undefined;
     // Every value is possible, whatever else is in the union.
     const open = parts.find(({ kind }) => kind === "any") ?? parts.find(({ kind }) => kind === "unknown");
-    if (open) return open.kind === "any" ? this.unreadable(type, where) : {};
+    if (open) return open.kind === "any" || this.isInput ? this.unreadable(type, where) : {};
     if (this.compiler.kind(type) === "union") return this.structure(type, where, () => this.union(parts, where));
     return this.single(type, parts[0]!.kind, where);
   }

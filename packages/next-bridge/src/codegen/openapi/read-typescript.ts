@@ -86,13 +86,18 @@ function readOperation(
 
   const part = (name: string) => typeOf(types, name)!;
   const body = part("body");
+  converter.isInput = true;
   const bodySchema = converter.schema(body, [id, "body"]);
-  const output = kind === "file" ? undefined : converter.schema(result, [id, "output"]);
-  return {
-    ...(handler.description && { description: handler.description }),
+  const inputs = {
     params: converter.fields(part("params"), [id, "params"]),
     query: converter.fields(part("query"), [id, "query"]),
     form: converter.fields(part("form"), [id, "form"], true),
+  };
+  converter.isInput = false;
+  const output = kind === "file" ? undefined : converter.schema(result, [id, "output"]);
+  return {
+    ...(handler.description && { description: handler.description }),
+    ...inputs,
     ...(bodySchema && { body: { schema: bodySchema, required: !converter.mayBeOmitted(body) && !isOpen(compiler, body) } }),
     ...(output && { output }),
     ...(output && kind === "json" && converter.mayBeOmitted(result) && { outputOptional: true as const }),

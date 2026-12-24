@@ -5,9 +5,10 @@ import type { ApiSchemas, JsonSchema, NamedSchema, OperationSchemas, SchemaField
 /**
  * Describes the Go routes of a scan without errors. The result does not depend on the order of the routes.
  *
- * A schema never rejects what the server accepts or sends. So a rule of a `validate` tag is left out if
+ * A schema never rejects what the server accepts. So a rule of a `validate` tag is left out if
  * JSON Schema cannot say the same, or if it does not always run. Responses have no rules, because the
- * server does not check them.
+ * server does not check them. But a type with constants is an enum there, as for the client, although a handler
+ * can also send its empty value.
  */
 export function goSchemas({ routes, types }: Pick<ScanResult, "routes" | "types">): ApiSchemas {
   const sorted = routes
