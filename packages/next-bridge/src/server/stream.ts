@@ -54,7 +54,7 @@ export function defineStream<
   C = unknown,
 >(
   options: StreamOptions<P, Q, B, F, A, E, C> & HandlerChecks<P, Q, B, F, A> & ChunkCheck<C>,
-): RouteHandler<TypesOfHandler<P, Q, B, F, E, Jsonify<Awaited<C>>>> {
+): RouteHandler<TypesOfHandler<P, Q, B, F, E, Jsonify<Awaited<C>>>, Awaited<C>> {
   const { handler, errors = [] } = options as StreamOptions<P, Q, B, F, A, E, C>;
   const readInput = inputReader(options);
 

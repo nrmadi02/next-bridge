@@ -45,7 +45,7 @@ export function defineHandler<
   R = unknown,
 >(
   options: HandlerOptions<P, Q, B, F, A, E, R> & HandlerChecks<P, Q, B, F, A>,
-): RouteHandler<TypesOfHandler<P, Q, B, F, E, Jsonify<Awaited<R>>>> {
+): RouteHandler<TypesOfHandler<P, Q, B, F, E, Jsonify<Awaited<R>>>, Awaited<R>> {
   const { handler, errors = [] } = options as HandlerOptions<P, Q, B, F, A, E, R>;
   const readInput = inputReader(options);
 
