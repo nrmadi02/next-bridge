@@ -47,6 +47,7 @@ func (s *routeScanner) request(route *RouteIR, handler *types.Func, t types.Type
 	defer func() { s.inRequest = false }()
 	inputs := s.inputs(fields, embedding{}, at, map[string]bool{})
 	s.checkRules(t, at)
+	s.checkUncalled(t, inputs)
 	seen := map[string]bool{}
 	for _, in := range inputs {
 		if in.source != "form" || !isUpload(in.v.Type()) && !isUploads(in.v.Type()) {

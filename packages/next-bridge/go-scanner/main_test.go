@@ -204,7 +204,7 @@ func TestDiagnostics(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	warnings := []string{"int64-precision", "custom-json-marshaler", "enum-without-oneof", "validate-without-omitempty", "untagged-request-field"}
+	warnings := []string{"int64-precision", "custom-json-marshaler", "enum-without-oneof", "validate-without-omitempty", "untagged-request-field", "uncalled-validate-method"}
 	got := map[string]int{}
 	for _, d := range scanApp(t).Diagnostics {
 		key := fmt.Sprintf("%s:%d %s", d.File, d.Line, d.Code)
@@ -621,7 +621,7 @@ func TestOperations(t *testing.T) {
 
 func TestWatch(t *testing.T) {
 	t.Parallel()
-	want := []string{"../shared/money", "internal/broken", "internal/codes", "internal/domain", "internal/handlers", "other/internal/hidden"}
+	want := []string{"../shared/money", "../shared/rules", "internal/broken", "internal/codes", "internal/domain", "internal/handlers", "other/internal/hidden"}
 	if got := scanApp(t).Watch; !slices.Equal(got, want) {
 		t.Errorf("got %q, want %q", got, want)
 	}
@@ -662,6 +662,96 @@ func TestProjectWithoutSDK(t *testing.T) {
 		if len(result.Diagnostics) != 1 || result.Diagnostics[0].Code != "invalid-source" || result.Diagnostics[0].File != "app/api/[id]/route.go" {
 			t.Errorf("%q: got %+v", module, result.Diagnostics)
 		}
+	}
+}
+
+// uncalled returns the hints for methods that are never called, by request type.
+func uncalled(result *ScanResult, dir string) map[string][]string {
+	hints := map[string][]string{}
+	name := regexp.MustCompile(`func \(r (\w+)`)
+	for _, d := range result.Diagnostics {
+		if d.Code == "uncalled-validate-method" && strings.HasPrefix(d.File, dir) {
+			_, code, _ := strings.Cut(d.Hint, ": ")
+			request := name.FindStringSubmatch(code)[1]
+			hints[request] = append(hints[request], strings.TrimPrefix(code, "func (r "+request))
+		}
+	}
+	return hints
+}
+
+func TestUncalledValidate(t *testing.T) {
+	t.Parallel()
+	const dir = "app/api/validate-methods/"
+	want := map[string][]string{
+		"BodyReq": {") Validate() error { return r.Body.Validate() }"},
+		"NestedReq": {") Validate() error { if r.Body != nil { if r.Body.Group.Rows != nil { for _, item := range *r.Body.Group.Rows " +
+			"{ for _, item := range item { for _, item := range item { if item != nil { if err := item.Validate(); err != nil { return err } } } } } } }; return nil }"},
+		"TreeReq":    {") Validate() error { return r.Body.Validate() }"},
+		"QueryReq":   {") Validate() error { for _, item := range r.Kinds { if err := item.Validate(); err != nil { return err } }; return nil }"},
+		"ForeignReq": {") Validate() error { if r.Body.Range.Range != nil { if *r.Body.Range.Range != nil { if err := (*r.Body.Range.Range).Validate(); err != nil { return err } } }; return nil }"},
+		"GenericReq": {"[T, U]) Validate() error. For a value of a type parameter, add the method to its constraint."},
+		"Request": {
+			") Validate() error { for _, item := range r.Body.Items { if err := item.Validate(); err != nil { return err } }; return nil }",
+			") Validate() error { return r.Body.Validate() }",
+		},
+		"ManyReq": {
+			") Validate() error { return r.Text.Validate() }",
+			") Validate() error { if r.Code != nil { if err := r.Code.Validate(); err != nil { return err } }; return nil }",
+		},
+		"OrderReq": {
+			") Validate() error { return r.Body.Both.A.Validate() }",
+			") Validate() error { return r.Body.Both.B.Validate() }",
+			") Validate() error { for _, item := range r.Body.Order.Items { if err := item.Validate(); err != nil { return err } }; return nil }",
+			") Validate() error { return r.Body.Order.Validate() }",
+			") Validate() error { if r.Body.Code != nil { if err := (*r.Body.Code).Validate(); err != nil { return err } }; return nil }",
+		},
+	}
+	got := uncalled(scanApp(t), dir)
+	for request := range want {
+		if !slices.Equal(got[request], want[request]) {
+			t.Errorf("%s:\ngot  %q\nwant %q", request, got[request], want[request])
+		}
+	}
+	if len(got) != len(want) {
+		t.Errorf("got %d requests, want %d", len(got), len(want))
+	}
+	for _, d := range scanApp(t).Diagnostics {
+		if d.File == dir+"route.go" && strings.Contains(d.Hint, "BodyReq") {
+			if want := "The method Validate of Checked is never called, because the SDK only calls the one of the request type BodyReq."; d.Message != want {
+				t.Errorf("got %q, want %q", d.Message, want)
+			}
+		}
+	}
+}
+
+// TestUncalledHints adds the code of the hints to the app, which has to compile and end the warnings.
+func TestUncalledHints(t *testing.T) {
+	t.Parallel()
+	root := t.TempDir()
+	if err := os.CopyFS(root, os.DirFS("testdata")); err != nil {
+		t.Fatal(err)
+	}
+	const file = "app/api/validate-methods/route.go"
+	name := filepath.Join(root, "app", filepath.FromSlash(file))
+	source, err := os.ReadFile(name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for request, hints := range uncalled(scanApp(t), file) {
+		if len(hints) != 1 {
+			t.Fatalf("got %d hints for %s, want 1", len(hints), request)
+		}
+		source = append(source, "\nfunc (r "+request+hints[0]+"\n"...)
+	}
+	if err := os.WriteFile(name, source, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	result, err := scan(filepath.Join(root, "app"), []string{file})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(result.Diagnostics) > 0 || len(result.Routes) != 5 {
+		t.Errorf("got %d routes and %+v", len(result.Routes), result.Diagnostics)
 	}
 }
 

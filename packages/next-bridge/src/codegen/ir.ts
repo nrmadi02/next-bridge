@@ -258,6 +258,8 @@ export type DiagnosticCode =
   | "operation-namespace-conflict" // 2
   | "segment-collision" // 3
   | "reserved-name" // 4
+  /** Two route files for the same URL. Reported at line 1, because a file may have no operation. */
+  | "duplicate-route" // 13
   // Errors reported by the Go scanner for Go, and by validate.ts for TS where it applies
   | "path-param-mismatch" // 5
   | "duplicate-input-name" // 6
@@ -282,6 +284,8 @@ export type DiagnosticCode =
   | "validate-without-omitempty"
   /** A request field without a `path`, `query`, or `form` tag that is not `Body`. */
   | "untagged-request-field"
+  /** A type inside a Go request has a method `Validate`, but the request type has none that calls it. */
+  | "uncalled-validate-method"
   // Info
   /** A TS schema is written in the route file, so the browser cannot use it. One per operation. */
   | "inline-schema"
