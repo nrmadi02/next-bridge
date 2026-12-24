@@ -16,6 +16,8 @@ type routeScanner struct {
 	routes []*RouteIR
 	// declarations has the functions and variables of the route package.
 	declarations map[types.Object]ast.Node
+	// descriptions has the doc comments of the functions of the route package.
+	descriptions map[types.Object]string
 }
 
 func newRouteScanner(l *loader, route *routePackage) *routeScanner {
@@ -43,10 +45,12 @@ func (s *routeScanner) scan() {
 	}
 
 	s.declarations = map[types.Object]ast.Node{}
+	s.descriptions = map[types.Object]string{}
 	for _, file := range s.self.files {
 		for _, decl := range file.Decls {
 			switch decl := decl.(type) {
 			case *ast.FuncDecl:
+				s.descriptions[s.self.info.Defs[decl.Name]] = commentText(decl.Doc)
 				if decl.Body != nil {
 					s.declarations[s.self.info.Defs[decl.Name]] = decl.Body
 				}
@@ -148,7 +152,7 @@ func (s *routeScanner) scanFunc(decl *ast.FuncDecl) {
 	pattern, namespace, params := routePath(s.route.file)
 	route := &RouteIR{
 		Runtime: "go", Kind: builders[builder], Method: method, Path: pattern, Namespace: namespace, Name: handler.Name(),
-		Params: params, Input: "none", Source: source,
+		Params: params, Input: "none", Description: s.descriptions[handler], Source: source,
 	}
 	signature := s.self.info.TypeOf(calls[0].Args[0]).Underlying().(*types.Signature)
 	if !s.request(route, handler, signature.Params().At(1).Type()) {

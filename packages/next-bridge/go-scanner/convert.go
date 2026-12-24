@@ -337,7 +337,7 @@ func (c *converter) field(v *types.Var, name string, options []string, tag refle
 	t := types.Unalias(deref(v.Type()))
 	_, pointer := v.Type().Underlying().(*types.Pointer) // also for `type T *S`, whose zero value is nil too
 	rules := parseRules(tag.Get("validate"))
-	field := Field{Name: name, Type: c.ref(t, rules, at), Pointer: pointer, Validate: rules}
+	field := Field{Name: name, Type: c.ref(t, rules, at), Pointer: pointer, Validate: rules, Description: c.description(v)}
 
 	omitempty, omitzero := slices.Contains(options, "omitempty"), slices.Contains(options, "omitzero")
 	field.Request = Presence{Optional: pointer && !isUpload(v.Type()) || omitempty || omitzero, Nullable: pointer && isJSON}

@@ -66,16 +66,19 @@ type loader struct {
 	imports map[string]*types.Package
 	broken  map[string]*sourcePackage
 	sources map[string]*sourcePackage
+	// comments has the doc comments of struct fields, by absolute file name.
+	comments map[string]map[fieldKey]string
 }
 
 func newLoader(root string) *loader {
 	return &loader{
-		root:    root,
-		fset:    token.NewFileSet(),
-		metas:   map[string]*packages.Package{},
-		imports: map[string]*types.Package{},
-		broken:  map[string]*sourcePackage{},
-		sources: map[string]*sourcePackage{},
+		root:     root,
+		fset:     token.NewFileSet(),
+		metas:    map[string]*packages.Package{},
+		imports:  map[string]*types.Package{},
+		broken:   map[string]*sourcePackage{},
+		sources:  map[string]*sourcePackage{},
+		comments: map[string]map[fieldKey]string{},
 	}
 }
 
@@ -111,7 +114,7 @@ func (l *loader) parseRoute(file string) (*routePackage, error) {
 		if err != nil {
 			return nil, err
 		}
-		syntax, err := parser.ParseFile(l.fset, name, source, 0)
+		syntax, err := parser.ParseFile(l.fset, name, source, parser.ParseComments)
 		if err != nil {
 			// Imports after the syntax error are missing from the tree.
 			usesSDK = usesSDK || strings.Contains(string(source), `"`+sdkPath+`"`)
@@ -126,6 +129,7 @@ func (l *loader) parseRoute(file string) (*routePackage, error) {
 		usesSDK = usesSDK || importsSDK(syntax)
 		route.files = append(route.files, syntax)
 		route.fileNames = append(route.fileNames, name)
+		l.comments[name] = fieldComments(l.fset, syntax)
 	}
 	if !usesSDK {
 		return nil, nil

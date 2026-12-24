@@ -658,7 +658,7 @@ func TestOperations(t *testing.T) {
 
 func TestWatch(t *testing.T) {
 	t.Parallel()
-	want := []string{"../shared/money", "../shared/rules", "internal/auth", "internal/broken", "internal/codes", "internal/domain", "internal/handlers", "other/internal/hidden"}
+	want := []string{"../shared/money", "../shared/rules", "internal/auth", "internal/broken", "internal/codes", "internal/domain", "internal/handlers", "internal/notes", "other/internal/hidden"}
 	if got := scanApp(t).Watch; !slices.Equal(got, want) {
 		t.Errorf("got %q, want %q", got, want)
 	}
@@ -809,4 +809,51 @@ func TestUnknownRules(t *testing.T) {
 	if len(slices.Collect(maps.Keys(knownRules))) < 170 {
 		t.Errorf("only %d known rules", len(knownRules))
 	}
+}
+
+// descriptions returns the comments of fields as "name: comment", also those of anonymous structs.
+func descriptions(fields []Field) []string {
+	var found []string
+	for _, f := range fields {
+		if f.Description != "" {
+			found = append(found, f.Name+": "+f.Description)
+		}
+		if f.Type.Kind == "struct" {
+			found = append(found, descriptions(f.Type.Fields)...)
+		}
+	}
+	return found
+}
+
+func TestComments(t *testing.T) {
+	t.Parallel()
+	check := func(subject string, got []string, want ...string) {
+		t.Helper()
+		if !slices.Equal(got, want) {
+			t.Errorf("%s: got %q, want %q", subject, got, want)
+		}
+	}
+	route := operation(t, "comment")
+	request := route.Go.Request.(*RequestType)
+	check("handler", []string{route.Description}, "comment saves a note.")
+	check("query", descriptions(request.Query),
+		"page: Page starts at 1.", "q: Q is the text to look for.", "sort: Sort has a block comment.")
+	check("body", descriptions([]Field{*request.Body}),
+		"body: Body is what to save.",
+		"title: Title is shown in lists.\n\nIt has two paragraphs.",
+		"First: First and Second share a comment.", "Second: First and Second share a comment.",
+		"mixed: Mixed has directives.",
+		"notes: Notes are in another package.",
+	)
+	note := []string{
+		"createdBy: CreatedBy is promoted.", "value: Value is generic.", "inner: Inner is anonymous.",
+		"deep: Deep is in an anonymous struct.", "named: Named is embedded under a name.",
+	}
+	const id = "example.com/app/internal/notes.Note"
+	check("generic", descriptions(scanApp(t).Types[id+"[string]"].Type.Fields), note...)
+	check("another instance", descriptions(scanApp(t).Types[id+"[int32]"].Type.Fields), note...)
+	check("local module", descriptions(scanApp(t).Types["example.com/shared/money.Price"].Type.Fields), "currency: Currency is an ISO 4217 code.")
+
+	bare := operation(t, "bare")
+	check("without comments", append(descriptions(bare.Go.Response.Fields), bare.Description), "")
 }

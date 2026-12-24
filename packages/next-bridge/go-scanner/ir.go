@@ -11,18 +11,20 @@ type ScanResult struct {
 }
 
 type RouteIR struct {
-	Runtime   string         `json:"runtime"`
-	Kind      string         `json:"kind"`
-	Method    string         `json:"method"`
-	Path      string         `json:"path"`
-	Namespace []string       `json:"namespace"`
-	Name      string         `json:"name"`
-	Params    []RouteParam   `json:"params"`
-	Input     string         `json:"input"`
-	Body      bool           `json:"body"`
-	Guard     string         `json:"guard,omitempty"`
-	Source    SourceLocation `json:"source"`
-	Go        GoTypes        `json:"go"`
+	Runtime   string       `json:"runtime"`
+	Kind      string       `json:"kind"`
+	Method    string       `json:"method"`
+	Path      string       `json:"path"`
+	Namespace []string     `json:"namespace"`
+	Name      string       `json:"name"`
+	Params    []RouteParam `json:"params"`
+	Input     string       `json:"input"`
+	Body      bool         `json:"body"`
+	Guard     string       `json:"guard,omitempty"`
+	// Description must not reach the generated files, and neither must the one of a field.
+	Description string         `json:"description,omitempty"`
+	Source      SourceLocation `json:"source"`
+	Go          GoTypes        `json:"go"`
 }
 
 type GoTypes struct {
@@ -81,6 +83,7 @@ type Field struct {
 	Validate []ValidateRule `json:"validate"`
 	// Conditional is set if the rules may not run, depending on an embedded struct.
 	Conditional bool      `json:"conditional,omitempty"`
+	Description string    `json:"description,omitempty"`
 	Response    *Presence `json:"response,omitempty"`
 }
 

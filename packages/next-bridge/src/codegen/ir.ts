@@ -60,6 +60,12 @@ export type RouteIR = {
    * It must not reach the generated files, because the browser gets the manifest.
    */
   guard?: string;
+  /**
+   * The doc comment of the handler function, only for Go and only for the OpenAPI document. Like the
+   * descriptions of fields, it must not reach the generated files: the browser gets some of them, and
+   * a changed comment would build the client again. Directives such as `//nolint` are left out.
+   */
+  description?: string;
   /** The exported HTTP function: `func GET(` in Go, `export const GET` in TS. */
   source: SourceLocation;
   /** Present if and only if `runtime` is "go". `response` is one chunk if `kind` is "stream". */
@@ -188,6 +194,8 @@ export type InputField = {
    * whether its rules run does not depend on this field alone.
    */
   conditional?: true;
+  /** The doc comment of the field, unless it is declared in a downloaded module. See `RouteIR.description`. */
+  description?: string;
 };
 
 export type StructField = InputField & { response: Presence };
