@@ -5,6 +5,8 @@ import (
 	"net/http"
 
 	bridge "github.com/nrmadi02/next-bridge/go"
+
+	"example.com/shared/rules"
 )
 
 type A struct {
@@ -88,3 +90,11 @@ func unnamed(ctx context.Context, req struct{ Body Order }) (bridge.Empty, error
 }
 
 func PATCH(w http.ResponseWriter, r *http.Request) { bridge.Handle(unnamed)(w, r) }
+
+type PromotedReq struct {
+	Body rules.Wrap
+}
+
+func promoted(ctx context.Context, req PromotedReq) (bridge.Empty, error) { return bridge.Empty{}, nil }
+
+func DELETE(w http.ResponseWriter, r *http.Request) { bridge.Handle(promoted)(w, r) }

@@ -50,13 +50,16 @@ export function validate(input: RouteIR[], files: string[]): Diagnostic[] {
   ].sort(compareLocation);
 }
 
-/** Equal for URL patterns that Next cannot tell apart, such as "/api/[id]" and "/api/[slug]". */
+/**
+ * Equal for URL patterns that Next cannot tell apart, such as "/api/[id]" and "/api/[slug]". Also for a required and
+ * an optional catch-all: `next build` accepts both together, but `next dev` stops.
+ */
 const patternKey = (path: string) =>
   path
     .split("/")
     .map((segment) => {
       const param = parseParam(segment);
-      return param ? `[${param.catchAll}]` : `/${segment}`;
+      return param ? `[${Boolean(param.catchAll)}]` : `/${segment}`;
     })
     .join("");
 

@@ -263,6 +263,7 @@ import (
 In `next dev`, each `route.go` is a process of its own, so a route without the import does not send its errors. In production, one import is enough for all routes.
 
 - The attribute `error` is the error that your handler returned, so `errors.Is` and `errors.As` work. The other attributes are `method` and `path`.
+- The handler decides how to write the error. `slog.NewJSONHandler` uses `MarshalJSON` if the error has it, and otherwise the text.
 - For a panic, `error` has only its text, and `stack` says where it happened.
 - If the caller has left, and the error is `context.Canceled`, the level is `DEBUG`, and this package does not send it.
 - `send` runs before the caller gets the answer, so it should not wait for the network.

@@ -8,7 +8,8 @@ import (
 )
 
 // checkUncalled warns about a method Validate of the types in the request. The SDK only calls the one
-// of the request itself, which is where the others can be called.
+// of the request itself, which is where the others can be called. The user may call them somewhere else,
+// such as in UnmarshalJSON or in the handler, so the warning only says what the SDK does.
 func (s *routeScanner) checkUncalled(request types.Type, inputs []input) {
 	// Also if it is not callable, which checkValidateMethod reports.
 	if _, index, _ := types.LookupFieldOrMethod(request, true, nil, "Validate"); index != nil {
@@ -64,7 +65,7 @@ func (u *uncalledChecker) visit(t types.Type, a access, promoted *types.Func, at
 		if id := u.typeID(t); method != promoted && !u.warned[id] {
 			u.warned[id] = true
 			u.report(at, "warning", "uncalled-validate-method",
-				fmt.Sprintf("The method Validate of %s is never called, because the SDK only calls the one of the request type %s.",
+				fmt.Sprintf("next-bridge does not call the method Validate of %s. It only calls the one of the request type %s.",
 					u.display(named), u.display(u.request)),
 				u.hint(a))
 		}
@@ -93,6 +94,9 @@ func (u *uncalledChecker) visit(t types.Type, a access, promoted *types.Func, at
 			outer = method
 		}
 		field := access{operand(a.expr) + "." + v.Name(), a.around}
+		if v.Embedded() && !v.Exported() && v.Pkg() != u.self.types {
+			field = a // other packages cannot use the name, only what the struct gets from it
+		}
 		u.visit(v.Type(), field, outer, u.siteOf(v, at))
 	}
 }

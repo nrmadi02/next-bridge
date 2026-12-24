@@ -111,7 +111,7 @@ It runs after the other checks. The text of the error is sent to the caller, wit
 
 Write `(req CreateReq)`, and not `(req *CreateReq)`.
 
-`Validate` runs only on the request struct. If the type of `Body`, or a type inside it, has a `Validate` too, call it yourself: `func (r CreateReq) Validate() error { return r.Body.Validate() }`. If the request struct has no `Validate`, next-bridge warns about the methods that are never called.
+`Validate` runs only on the request struct. If the type of `Body`, or a type inside it, has a `Validate` too, call it yourself: `func (r CreateReq) Validate() error { return r.Body.Validate() }`. If the request struct has no `Validate`, next-bridge warns about the methods that it does not call.
 
 ## In TypeScript
 

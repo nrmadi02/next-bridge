@@ -10,7 +10,11 @@ export const api = createClient(manifest, {
     const copy = request.clone(); // the body of a request can be read only once
     const response = await fetch(request);
     if (response.status !== 401) return response;
-    await renewSession();
+    try {
+      await renewSession();
+    } catch {
+      return response; // so the call fails with UNAUTHORIZED
+    }
     return fetch(copy);
   },
 });

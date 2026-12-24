@@ -149,6 +149,40 @@ it("ends an aborted call although the function ignores the signal", async () => 
   expect(custom).toHaveBeenCalledTimes(1);
 });
 
+it("ends an aborted call while the body arrives although the function ignores the signal", async () => {
+  server.handle = (response) => {
+    response.writeHead(200, { "content-type": "application/json" });
+    response.write("[1");
+  };
+  const ignoring = clientWith((request) => fetch(request.url));
+  for (const operation of [ignoring.a.get, ignoring.a.file]) {
+    const controller = new AbortController();
+    setTimeout(() => controller.abort(), 100);
+    expect(await rejection(operation(undefined, { signal: controller.signal }))).toBe(controller.signal.reason);
+  }
+});
+
+it("closes a response that comes after the call was aborted", async () => {
+  const closed = new Promise<void>((resolve) => {
+    server.handle = (response) => {
+      response.on("close", resolve);
+      events("event: data\ndata: 1\n\n")(response);
+    };
+  });
+  const controller = new AbortController();
+  const api = clientWith(async (request) => {
+    const response = await fetch(request.url);
+    controller.abort();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    return response;
+  });
+  const read = async () => {
+    for await (const _ of api.a.watch.stream(undefined, { signal: controller.signal }));
+  };
+  expect(await rejection(read())).toBe(controller.signal.reason);
+  await closed;
+});
+
 it.each(["break", "abort"])("closes the connection of a stream after %s", async (way) => {
   const closed = new Promise<void>((resolve) => {
     server.handle = (response) => {

@@ -125,11 +125,17 @@ interface IsErrorMember<T extends HandlerTypes> {
    * may send other codes, so give a `switch` a `default`. With `code`, only the code is compared, so an error of
    * another operation matches too.
    */
-  isError<Code extends ErrorCode<T["errors"]> = ErrorCode<T["errors"]>>(
+  isError<Code extends ErrorCode<T["errors"]> = never>(
     error: unknown,
     code?: Code,
-  ): error is ErrorsOf<T["errors"], Code>;
+  ): error is [Code] extends [never] ? OwnError<T["errors"]> : ErrorsOf<T["errors"], Code>;
 }
+
+/**
+ * Narrower than `ErrorsOf`. Otherwise, TypeScript would exclude the errors of every operation with the same
+ * codes if `isError(error)` is false.
+ */
+type OwnError<E> = ErrorsOf<E> & { readonly operation: string };
 
 /**
  * For the helper types. The property never exists at runtime. It has methods, because TypeScript compares those
@@ -146,12 +152,14 @@ interface TypesMember<T extends HandlerTypes, Output> {
 type AnyOperation = { readonly __types?: { input(input: any): void; output: unknown; error(code: any): unknown } };
 type TypesOfOperation<Op extends AnyOperation> = NonNullable<Op["__types"]>;
 type InputOf<Op extends AnyOperation> = Parameters<TypesOfOperation<Op>["input"]>[0];
+/** Distributive, because a union of inputs can have no key in common. */
+type EmptyToUndefined<Input> = Input extends unknown ? ([keyof Input] extends [never] ? undefined : Input) : never;
 
 /**
  * The input of an operation as an object, or `undefined` if it has none:
  * `InferInput<typeof api.posts.update>`.
  */
-export type InferInput<Op extends AnyOperation> = [keyof InputOf<Op>] extends [never] ? undefined : InputOf<Op>;
+export type InferInput<Op extends AnyOperation> = EmptyToUndefined<InputOf<Op>>;
 
 /** The data that an operation returns. For a stream, one chunk. */
 export type InferOutput<Op extends AnyOperation> = TypesOfOperation<Op>["output"];

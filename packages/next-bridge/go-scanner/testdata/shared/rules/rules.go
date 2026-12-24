@@ -14,3 +14,10 @@ func (r Range) Validate() error {
 	}
 	return nil
 }
+
+// Wrap has the fields of a type whose name other packages cannot use.
+type Wrap struct{ base }
+
+type base struct {
+	Range Range `json:"range"` // want uncalled-validate-method
+}

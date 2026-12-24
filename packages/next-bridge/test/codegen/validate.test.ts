@@ -367,6 +367,8 @@ describe("validate", () => {
       ]);
       expect(duplicates("app/api/[...a]/route.ts", "app/api/[...b]/route.ts")).toHaveLength(1);
       expect(duplicates("app/api/[[...a]]/route.ts", "app/api/[[...b]]/route.ts")).toHaveLength(1);
+      // `next build` accepts it, but `next dev` stops.
+      expect(duplicates("app/api/x/[...a]/route.ts", "app/api/x/[[...b]]/route.ts")).toHaveLength(1);
     });
 
     it("allows different URLs", () => {

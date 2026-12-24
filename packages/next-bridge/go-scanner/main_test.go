@@ -686,10 +686,11 @@ func TestUncalledValidate(t *testing.T) {
 		"BodyReq": {") Validate() error { return r.Body.Validate() }"},
 		"NestedReq": {") Validate() error { if r.Body != nil { if r.Body.Group.Rows != nil { for _, item := range *r.Body.Group.Rows " +
 			"{ for _, item := range item { for _, item := range item { if item != nil { if err := item.Validate(); err != nil { return err } } } } } } }; return nil }"},
-		"TreeReq":    {") Validate() error { return r.Body.Validate() }"},
-		"QueryReq":   {") Validate() error { for _, item := range r.Kinds { if err := item.Validate(); err != nil { return err } }; return nil }"},
-		"ForeignReq": {") Validate() error { if r.Body.Range.Range != nil { if *r.Body.Range.Range != nil { if err := (*r.Body.Range.Range).Validate(); err != nil { return err } } }; return nil }"},
-		"GenericReq": {"[T, U]) Validate() error. For a value of a type parameter, add the method to its constraint."},
+		"TreeReq":     {") Validate() error { return r.Body.Validate() }"},
+		"QueryReq":    {") Validate() error { for _, item := range r.Kinds { if err := item.Validate(); err != nil { return err } }; return nil }"},
+		"ForeignReq":  {") Validate() error { if r.Body.Range.Range != nil { if *r.Body.Range.Range != nil { if err := (*r.Body.Range.Range).Validate(); err != nil { return err } } }; return nil }"},
+		"PromotedReq": {") Validate() error { return r.Body.Range.Validate() }"},
+		"GenericReq":  {"[T, U]) Validate() error. For a value of a type parameter, add the method to its constraint."},
 		"Request": {
 			") Validate() error { for _, item := range r.Body.Items { if err := item.Validate(); err != nil { return err } }; return nil }",
 			") Validate() error { return r.Body.Validate() }",
@@ -707,6 +708,7 @@ func TestUncalledValidate(t *testing.T) {
 		},
 	}
 	got := uncalled(scanApp(t), dir)
+	maps.Copy(got, uncalled(scanApp(t), "../shared/rules/"))
 	for request := range want {
 		if !slices.Equal(got[request], want[request]) {
 			t.Errorf("%s:\ngot  %q\nwant %q", request, got[request], want[request])
@@ -717,7 +719,7 @@ func TestUncalledValidate(t *testing.T) {
 	}
 	for _, d := range scanApp(t).Diagnostics {
 		if d.File == dir+"route.go" && strings.Contains(d.Hint, "BodyReq") {
-			if want := "The method Validate of Checked is never called, because the SDK only calls the one of the request type BodyReq."; d.Message != want {
+			if want := "next-bridge does not call the method Validate of Checked. It only calls the one of the request type BodyReq."; d.Message != want {
 				t.Errorf("got %q, want %q", d.Message, want)
 			}
 		}

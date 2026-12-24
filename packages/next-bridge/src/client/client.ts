@@ -42,9 +42,16 @@ export function createClient<Api>(
     return {
       resolve: (path) => new URL(path, location.href).href,
       headers: options?.headers,
-      transport: (_op, request) =>
+      transport: (_op, request) => {
+        if (!customFetch) return fetch(request);
+        const signal = options?.signal ?? null;
         // The function may ignore the signal, or wait for something else first.
-        customFetch ? orAborted(options?.signal ?? null, () => customFetch(request)) : fetch(request),
+        return orAborted(signal, async () => {
+          const response = await customFetch(request);
+          if (signal?.aborted) response.body?.cancel().catch(() => {});
+          return response;
+        });
+      },
     };
   };
   return buildClient(manifest, prepare, validators && createCheck(validators));
@@ -165,8 +172,9 @@ function buildOperation<Options extends CallOptions>(
     };
     return {
       response,
-      text: () => response.text().catch(bodyFailed),
-      blob: () => response.blob().catch(bodyFailed),
+      // The signal does not reach the body if the option `fetch` ignores it.
+      text: () => orAborted(signal, () => response.text()).catch(bodyFailed),
+      blob: () => orAborted(signal, () => response.blob()).catch(bodyFailed),
       interrupted,
     };
   };

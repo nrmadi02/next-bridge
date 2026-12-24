@@ -376,8 +376,10 @@ export async function validation() {
 export async function anyErrorOfAnOperation() {
   const { getById } = api.post;
   if (getById.isError(error)) {
-    assert<Equal<typeof error, InferError<typeof getById>>>();
-    assert<Equal<typeof error.operation, string | undefined>>();
+    const same: InferError<typeof getById> = error;
+    void same;
+    assert<Equal<typeof error.code, InferError<typeof getById>["code"]>>();
+    assert<Equal<typeof error.operation, string>>();
     switch (error.code) {
       case "NO_STOCK":
         assert<Equal<typeof error.data, { available: number }>>();
@@ -396,7 +398,16 @@ export async function anyErrorOfAnOperation() {
     }
   }
   if (api.media.watch.isError(error) && error.code === "LOCKED") assert<Equal<typeof error.data, undefined>>();
-  if (server.media.download.isError(error)) assert<Equal<typeof error, InferError<typeof api.media.download>>>();
+  if (server.media.download.isError(error)) assert<Equal<typeof error.code, InferError<typeof api.media.download>["code"]>>();
+  // Two operations can have the same errors, so a "no" does not exclude any of them.
+  const result = await api.health.ping.safe();
+  if (!result.ok) {
+    if (api.post.update.isError(result.error)) return;
+    assert<Equal<typeof result.error, InferError<typeof api.health.ping>>>();
+    if (api.health.ping.isError(result.error)) assert<Equal<typeof result.error.operation, string>>();
+  }
+  const code = "LOCKED" as "LOCKED" | "NO_STOCK";
+  if (getById.isError(error, code)) assert<Equal<typeof error.operation, string | undefined>>();
   // @ts-expect-error the index of filter() is not a code
   [error].filter(getById.isError);
 
@@ -438,6 +449,10 @@ export async function helperTypes() {
   assert<Equal<ServerInferInput<typeof server.post.update>, InferInput<typeof api.post.update>>>();
   assert<Equal<ServerInferOutput<typeof server.media.watch>, { text: string }>>();
   assert<Equal<ServerInferError<typeof server.media.watch>, InferError<typeof api.media.watch>>>();
+
+  // A union of operations gives the union of their types.
+  assert<Equal<InferInput<typeof api.post.getById | typeof api.loose.any>, { id: string } | { body: any }>>();
+  assert<Equal<InferInput<typeof api.post.getById | typeof api.health.ping>, { id: string } | undefined>>();
 
   // What they give fits the operation.
   const input: InferInput<typeof api.post.update> = { id: "1", body: { title: "x" } };

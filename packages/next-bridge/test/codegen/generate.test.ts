@@ -226,7 +226,7 @@ func POST(w http.ResponseWriter, r *http.Request) { bridge.Handle(create)(w, r) 
       {
         severity: "warning",
         code: "uncalled-validate-method",
-        message: "The method Validate of Post is never called, because the SDK only calls the one of the request type CreateReq.",
+        message: "next-bridge does not call the method Validate of Post. It only calls the one of the request type CreateReq.",
         hint: "Call it in a method of the request type: func (r CreateReq) Validate() error { return r.Body.Validate() }",
         file,
         line: 17,
