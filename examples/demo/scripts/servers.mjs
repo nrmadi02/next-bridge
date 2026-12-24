@@ -54,6 +54,8 @@ export async function startServer(mode) {
     // For tests/contract/transport.test.ts: the calls to run, and the requests that arrive.
     DEMO_CASES_DIR: join(root, `.next/test-cases-${mode}`),
     DEMO_REQUEST_LOG: join(root, `.next/test-cases-${mode}/requests.log`),
+    // For tests/openapi/exchanges.test.ts: the requests to /api and their responses.
+    DEMO_EXCHANGES: join(root, `.next/test-cases-${mode}/exchanges.jsonl`),
   };
   rmSync(env.DEMO_CASES_DIR, { recursive: true, force: true });
   mkdirSync(env.DEMO_CASES_DIR, { recursive: true });
@@ -76,7 +78,9 @@ export async function startServer(mode) {
   const url = `http://127.0.0.1:${port}`;
   const log = join(logs, `${mode}.log`);
   const output = openSync(log, "w");
-  const preload = `--import=${pathToFileURL(join(root, "scripts/log-requests.mjs"))}`;
+  const preload = ["log-requests", "record-exchanges"]
+    .map((name) => `--import=${pathToFileURL(join(root, `scripts/${name}.mjs`))}`)
+    .join(" ");
   const child = spawn(bin("next"), [mode === "dev" ? "dev" : "start", "-p", String(port), "-H", "127.0.0.1"], {
     cwd: root,
     env: { ...process.env, ...env, PORT: String(port), NEXT_BRIDGE_URL: "", NODE_OPTIONS: `${process.env.NODE_OPTIONS ?? ""} ${preload}` },

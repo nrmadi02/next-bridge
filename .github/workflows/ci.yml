@@ -54,11 +54,35 @@ jobs:
             packages/next-bridge/*/go.sum
             examples/demo/go.sum
             examples/docs/go/go.sum
+            scripts/openapi/go/go.sum
       - run: pnpm install --frozen-lockfile
       - run: pnpm build
       - run: pnpm --filter demo exec playwright install --with-deps chromium
       - run: pnpm --filter demo test
       - run: pnpm test:docs
+
+  openapi:
+    name: OpenAPI with TypeScript 5.9, 6.0, and 7.1
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: pnpm
+      # The command also describes the routes in Go.
+      - uses: actions/setup-go@v7
+        with:
+          go-version: 1.27.x
+          cache-dependency-path: |
+            packages/next-bridge/*/go.sum
+            examples/demo/go.sum
+      # The other versions of TypeScript are aliases in the devDependencies of the package. Both steps fail without them.
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      - run: pnpm --filter next-go-bridge exec vitest run test/codegen/openapi
+      - run: node scripts/openapi/compilers.mjs
 
   fresh-app:
     name: New app with ${{ matrix.package-manager }}, Go ${{ matrix.go }} (${{ matrix.os }})
