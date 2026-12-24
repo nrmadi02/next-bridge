@@ -1,12 +1,13 @@
+import type { StandardSchemaV1 } from "@standard-schema/spec";
 import type { Manifest, OpMeta, Transport, Validators } from "../codegen/ir";
 import { buildAdapters } from "./adapters";
-import { type Check, createCheck, type InputError } from "./check";
+import { buildSchema, type Check, createCheck, type InputError } from "./check";
 import { BridgeError } from "./errors";
 import { readFile } from "./file";
 import { type BridgeRequest, buildRequest, fail } from "./request";
 import { invalidResponse, parseResponse } from "./response";
 import { createStream } from "./stream";
-import type { CallOptions, Client, Result, WithMeta } from "./types";
+import type { CallOptions, Client, Result, SchemaOptions, WithMeta } from "./types";
 
 export type ClientOptions = {
   /**
@@ -118,7 +119,7 @@ function buildOperation<Options extends CallOptions>(
     const call = await prepare(op, options, built);
     const signal = options?.signal ?? null;
     if (check) {
-      const error = await orAborted(signal, () => check(op, built));
+      const error = await orAborted(signal, async () => check(op, built));
       if (error) throw error;
     }
     const headers = new Headers(call.headers);
@@ -188,12 +189,13 @@ function buildOperation<Options extends CallOptions>(
     const error = await check!(op, buildRequest(manifest, op, input));
     return error ? { ok: false, error } : { ok: true, data: undefined };
   };
-  const validateMember = check && hasInput ? { validate } : undefined;
+  const schema = (options?: SchemaOptions): StandardSchemaV1 => buildSchema(manifest, op, check!, options);
+  const validateMembers = check && hasInput ? { validate, schema } : undefined;
 
   if (op.kind === "stream") {
     const stream = (input?: unknown, options?: Options): AsyncIterable<unknown> =>
       createStream(op, options?.signal, (signal) => send(input, { ...options, signal } as Options));
-    return { stream, isError, ...validateMember };
+    return { stream, isError, ...validateMembers };
   }
 
   const withMeta = async (input?: unknown, options?: Options): Promise<WithMeta<unknown>> => {
@@ -223,7 +225,7 @@ function buildOperation<Options extends CallOptions>(
     return buildRequest(manifest, op, input).path;
   };
 
-  return Object.assign(run, { safe, isError, url }, isFile ? undefined : { withMeta, ...buildAdapters(op, run) }, validateMember);
+  return Object.assign(run, { safe, isError, url }, isFile ? undefined : { withMeta, ...buildAdapters(op, run) }, validateMembers);
 }
 
 /** Rejects as soon as the signal is aborted, although `run` may never end. */

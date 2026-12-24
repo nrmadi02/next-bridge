@@ -1,6 +1,7 @@
+import type { StandardSchemaV1 } from "@standard-schema/spec";
 import type { HandlerTypes, Method, Operation, OperationKind } from "../codegen/ir";
 import type { InputError } from "./check";
-import type { BridgeError, BuiltInErrors } from "./errors";
+import type { BridgeError, BuiltInErrors, ValidationIssue } from "./errors";
 
 export type CallOptions = {
   signal?: AbortSignal;
@@ -21,6 +22,11 @@ export type ServerCallOptions = CallOptions &
         next?: { revalidate?: number | false; tags?: string[] };
       }
   );
+
+export type SchemaOptions = {
+  /** Returns the text to show for an issue. `undefined` keeps the original text, which is for developers. */
+  message?: ((issue: ValidationIssue) => string | undefined) | undefined;
+};
 
 export type Result<Data, Error> = { ok: true; data: Data } | { ok: false; error: Error };
 
@@ -117,6 +123,12 @@ type ValidateMember<T extends HandlerTypes> = [keyof Input<T>] extends [never]
        * so a call can still fail with a `VALIDATION_ERROR`. Wrong usage throws.
        */
       validate(...args: InputArgs<T>): Promise<Result<undefined, InputError>>;
+      /**
+       * The same check as a Standard Schema, for form libraries. The values of the form are the input of the
+       * operation, and are not changed. It reports all issues at once, and a value that cannot be sent, such as
+       * `NaN`, is an issue instead of a `TypeError`.
+       */
+      schema(options?: SchemaOptions): StandardSchemaV1<Input<T>>;
     };
 
 interface IsErrorMember<T extends HandlerTypes> {

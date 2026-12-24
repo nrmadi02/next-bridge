@@ -10,20 +10,32 @@ export type BridgeRequest = {
 };
 
 /**
+ * Called for a value that cannot be sent. If it returns, the value is left out. An element of a list is replaced
+ * by `placeholder` instead, so that the others keep their index.
+ */
+export type Reject = (path: string, what: string, problem: string) => void;
+
+const placeholder = "_";
+
+/**
  * Splits the input of a call into a URL path with query, and a body, which is JSON or a form.
  * Wrong usage throws a `TypeError`. Missing query, form, or body fields are left to the server, because the
- * manifest does not say which ones are required.
+ * manifest does not say which ones are required. With `reject`, a value in the path, query, or form that cannot be
+ * sent does not throw.
  */
 export function buildRequest(
   config: NextOptions,
   op: OpMeta,
   input: unknown,
+  reject: Reject = (_path, what, problem) => {
+    throw fail(op, `${what} ${problem}`);
+  },
 ): BridgeRequest {
   const values = toValues(op, input);
   const params: BridgeRequest["params"] = {};
-  const path = config.basePath + buildPath(config, op, values, params);
+  const path = config.basePath + buildPath(config, op, values, params, reject);
 
-  if (op.input === "form") return { path, params, query: new URLSearchParams(), body: buildForm(op, values) };
+  if (op.input === "form") return { path, params, query: new URLSearchParams(), body: buildForm(op, values, reject) };
 
   let body: string | undefined;
   if (op.body && values.get("body") !== undefined) {
@@ -31,7 +43,7 @@ export function buildRequest(
     if (body === undefined) throw fail(op, '"body" cannot be converted to JSON');
   }
 
-  const query = buildQuery(op, values);
+  const query = buildQuery(op, values, reject);
   const search = query.toString();
   return { path: search ? `${path}?${search}` : path, params, query, body };
 }
@@ -60,26 +72,30 @@ function buildPath(
   op: OpMeta,
   values: Map<string, unknown>,
   params: BridgeRequest["params"],
+  reject: Reject,
 ): string {
   const segments = op.segments.flatMap((segment) => {
     if (typeof segment === "string") return encodeURIComponent(segment);
     const { name, catchAll } = segment;
     const value = values.get(name);
     if (!catchAll) {
-      const text = segmentText(op, name, value);
+      const text = segmentText(reject, name, value);
+      if (text === undefined) return [];
       params[name] = received(text);
       return encodeURIComponent(text);
     }
 
     if (value === undefined && catchAll === "optional") return [];
     if (!Array.isArray(value)) {
-      throw fail(op, `path parameter "${name}" must be an array, got ${describe(value)}`);
+      reject(name, `path parameter "${name}"`, `must be an array, got ${describe(value)}`);
+      return [];
     }
     if (value.length === 0 && catchAll === "required") {
-      throw fail(op, `path parameter "${name}" must have at least one element`);
+      reject(name, `path parameter "${name}"`, "must have at least one element");
+      return [];
     }
     // Array.from also visits holes.
-    const texts = Array.from(value, (item, i) => segmentText(op, `${name}.${i}`, item));
+    const texts = Array.from(value, (item, i) => segmentText(reject, `${name}.${i}`, item) ?? placeholder);
     if (texts.length > 0) params[name] = texts.map(received);
     return texts.map((text) => encodeURIComponent(text));
   });
@@ -92,49 +108,63 @@ function buildPath(
 /** Next removes this internal prefix from the value of every path parameter. */
 const received = (text: string) => text.replace(/^_NEXTSEP_/, "");
 
-function segmentText(op: OpMeta, name: string, value: unknown): string {
-  const text = toText(op, `path parameter "${name}"`, value);
+function segmentText(reject: Reject, path: string, value: unknown): string | undefined {
+  const what = `path parameter "${path}"`;
+  const text = toText(reject, path, what, value);
   // encodeURIComponent keeps dots, and URL parsers resolve these segments.
   if (text === "" || text === "." || text === "..") {
-    throw fail(op, `path parameter "${name}" must not be ${JSON.stringify(text)}`);
+    reject(path, what, `must not be ${JSON.stringify(text)}`);
+    return undefined;
   }
   return text;
 }
 
-function buildQuery(op: OpMeta, values: Map<string, unknown>): URLSearchParams {
+function buildQuery(op: OpMeta, values: Map<string, unknown>, reject: Reject): URLSearchParams {
   const query = new URLSearchParams();
   if (op.input !== "query") return query;
-  for (const [name, value] of fieldsOf(op, values)) {
-    query.append(name, toText(op, `query parameter "${name}"`, value));
+  for (const { name, path, value } of fieldsOf(op, values)) {
+    const text = toText(reject, path, `query parameter "${name}"`, value) ?? (path === name ? undefined : placeholder);
+    if (text !== undefined) query.append(name, text);
   }
   return query;
 }
 
-function buildForm(op: OpMeta, values: Map<string, unknown>): FormData {
+function buildForm(op: OpMeta, values: Map<string, unknown>, reject: Reject): FormData {
   const form = new FormData();
-  for (const [name, value] of fieldsOf(op, values)) {
-    if (value instanceof Blob) form.append(name, value);
-    else form.append(name, toText(op, `form field "${name}"`, value, "a file, string"));
+  for (const { name, path, value } of fieldsOf(op, values)) {
+    if (value instanceof Blob) {
+      form.append(name, value);
+      continue;
+    }
+    const text =
+      toText(reject, path, `form field "${name}"`, value, "a file, string") ?? (path === name ? undefined : placeholder);
+    if (text !== undefined) form.append(name, text);
   }
   return form;
 }
 
 /** The values that belong to neither the path nor the JSON body. An array gives one entry per element. */
-function* fieldsOf(op: OpMeta, values: Map<string, unknown>): Generator<[string, unknown]> {
+function* fieldsOf(
+  op: OpMeta,
+  values: Map<string, unknown>,
+): Generator<{ name: string; path: string; value: unknown }> {
   const params = new Set(paramsOf(op).map((param) => param.name));
   for (const [name, value] of values) {
     if (value === undefined || params.has(name) || (op.body && name === "body")) continue;
-    for (const item of Array.isArray(value) ? Array.from(value) : [value]) yield [name, item];
+    if (!Array.isArray(value)) yield { name, path: name, value };
+    // Array.from also visits holes.
+    else for (const [i, item] of Array.from(value).entries()) yield { name, path: `${name}.${i}`, value: item };
   }
 }
 
 /** Dates become ISO strings, as in JSON. Values without a faithful text form are rejected. */
-function toText(op: OpMeta, what: string, value: unknown, allowed = "a string"): string {
+function toText(reject: Reject, path: string, what: string, value: unknown, allowed = "a string"): string | undefined {
   if (isScalar(value) && (typeof value !== "number" || Number.isFinite(value))) {
     return String(value);
   }
   if (value instanceof Date && !Number.isNaN(value.getTime())) return value.toISOString();
-  throw fail(op, `${what} must be ${allowed}, finite number, boolean, or date, got ${describe(value)}`);
+  reject(path, what, `must be ${allowed}, finite number, boolean, or date, got ${describe(value)}`);
+  return undefined;
 }
 
 function isScalar(value: unknown): value is string | number | boolean | bigint {

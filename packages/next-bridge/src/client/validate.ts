@@ -56,11 +56,14 @@ export function wireForm(form: FormData): Wire["form"] {
 
 const crlf = (text: string) => text.replace(/\r\n?|\n/g, "\r\n");
 
-export function checkGo(check: GoCheck, types: ValueCheck[], wire: Wire): ValidationIssue[] {
+/** Go does not run the rules if a field is missing or mistyped. With `all`, they run for the other fields. */
+export function checkGo(check: GoCheck, types: ValueCheck[], wire: Wire, all = false): ValidationIssue[] {
   const issues: ValidationIssue[] = [];
+  /** The paths that phase 1 rejected. */
+  let rejected = new Set<string>();
 
   function report(path: string, message: string): undefined {
-    if (issues.length < maxIssues) issues.push({ path, message });
+    if (issues.length < maxIssues && !rejected.has(path)) issues.push({ path, message });
   }
 
   function resolve(type: ValueCheck): ValueCheck {
@@ -241,7 +244,8 @@ export function checkGo(check: GoCheck, types: ValueCheck[], wire: Wire): Valida
       ),
     ];
     if (body) values.push(wire.body ? fromJSON(body, parse(wire.body), body.name) : missing(body, body.name));
-    if (!issues.length) {
+    rejected = new Set(issues.map(({ path }) => path));
+    if (all || !issues.length) {
       [...path, ...query, ...form, ...(body ? [body] : [])].forEach((field, i) => validate(field, values[i], field.name));
     }
     return issues;
