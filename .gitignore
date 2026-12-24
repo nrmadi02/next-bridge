@@ -6,6 +6,7 @@ dist/
 *.tgz
 test-results/
 playwright-report/
+.vitest/
 .DS_Store
 .impeccable/
 
