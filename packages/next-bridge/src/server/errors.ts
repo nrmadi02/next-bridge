@@ -1,3 +1,6 @@
+import type { NextRequest } from "next/server";
+import { reportInternalError } from "./on-internal-error";
+
 /** JSON body of every error response. `data` is absent if the error carries no data. */
 export type ErrorBody = { code: string; message: string; data?: unknown };
 
@@ -123,10 +126,11 @@ const builtIn: readonly ErrorDefinition[] = [
  *
  * Rethrows the errors that Next.js uses for control flow, see `isNextControlFlow`.
  */
-export function errorResponse(thrown: unknown, registered: readonly ErrorDefinition[]): Response {
+export function errorResponse(thrown: unknown, registered: readonly ErrorDefinition[], request: NextRequest): Response {
   if (!(thrown instanceof DomainError) && !fromNextAccessError(thrown) && isNextControlFlow(thrown)) throw thrown;
+  if (request.signal.aborted && isAbort(thrown, request.signal.reason)) return clientLeft();
 
-  const { status, json } = serializeError(thrown, registered);
+  const { status, json } = serializeError(thrown, registered, request);
   const headers = new Headers({ "content-type": "application/json" });
   // The rest of the body was not read, so the connection ends here. Without this header, the client
   // sends its next request on it, and that one fails. Go's http.MaxBytesReader does the same.
@@ -134,10 +138,23 @@ export function errorResponse(thrown: unknown, registered: readonly ErrorDefinit
   return new Response(json, { status, headers });
 }
 
+/** Nobody receives it, but Next.js needs a response. 499 is what proxies log for a closed connection. */
+export function clientLeft(): Response {
+  return new Response(null, { status: 499 });
+}
+
+export function isAbort(error: unknown, reason: unknown): boolean {
+  return error === reason || (error instanceof Error && (error.name === "AbortError" || error.cause === reason));
+}
+
 type SerializedError = { status: number; json: string };
 
 /** The status and body of `errorResponse`, also for the control flow errors of Next.js. */
-export function serializeError(thrown: unknown, registered: readonly ErrorDefinition[]): SerializedError {
+export function serializeError(
+  thrown: unknown,
+  registered: readonly ErrorDefinition[],
+  request: NextRequest,
+): SerializedError {
   const error = fromNextAccessError(thrown) ?? thrown;
   let detail: string;
   if (error instanceof DomainError) {
@@ -151,18 +168,18 @@ export function serializeError(thrown: unknown, registered: readonly ErrorDefini
         return serialize(error.status, { code: error.code, message: error.message, data: error.data });
       } catch (cause) {
         // The data cannot be represented in JSON, e.g. it contains a bigint.
-        return internalError(cause, `The data of error "${error.code}" could not be sent: ${messageOf(cause)}`);
+        return internalError(cause, `The data of error "${error.code}" could not be sent: ${messageOf(cause)}`, request);
       }
     }
     detail = `Error "${error.code}" is not listed in the "errors" option of this handler: ${error.message}`;
   } else {
     detail = messageOf(error);
   }
-  return internalError(error, detail);
+  return internalError(error, detail, request);
 }
 
-function internalError(error: unknown, detail: string): SerializedError {
-  console.error(`[next-bridge] ${detail}`, error);
+function internalError(error: unknown, detail: string, request: NextRequest): SerializedError {
+  reportInternalError(detail, error, request);
   const message = process.env.NODE_ENV === "development" ? detail : "Internal server error";
   return serialize(500, { code: "INTERNAL_SERVER_ERROR", message });
 }

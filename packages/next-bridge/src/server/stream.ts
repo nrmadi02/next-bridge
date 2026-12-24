@@ -1,5 +1,5 @@
 import type { NextRequest } from "next/server";
-import { type ErrorDefinition, errorResponse, serializeError } from "./errors";
+import { clientLeft, type ErrorDefinition, errorResponse, isAbort, serializeError } from "./errors";
 import { inputReader } from "./handler";
 import { createResponse, type ResponseState } from "./response";
 import type {
@@ -73,7 +73,7 @@ export function defineStream<
         errors,
       );
     } catch (error) {
-      return errorResponse(error, errors);
+      return errorResponse(error, errors, request);
     }
   };
 }
@@ -112,7 +112,7 @@ async function streamResponse(
 
   /** For an error that can no longer be sent. A generator that was stopped by `signal` did nothing wrong. */
   const logUnsent = (error: unknown) => {
-    if (!(signal.aborted && isAbort(error, signal.reason))) serializeError(error, errors);
+    if (!(signal.aborted && isAbort(error, signal.reason))) serializeError(error, errors, request);
   };
 
   const left = new Promise<void>((resolve) => {
@@ -159,7 +159,7 @@ async function streamResponse(
       try {
         event = await nextEvent();
       } catch (error) {
-        event = { bytes: encode("error", serializeError(error, errors).json), last: true };
+        event = { bytes: encode("error", serializeError(error, errors, request).json), last: true };
       }
     }
   };
@@ -198,11 +198,6 @@ function startHeartbeat(sink: ReadableStreamDefaultController<Uint8Array>): Retu
   return timer;
 }
 
-/** Nobody receives it, but Next.js needs a response. 499 is what proxies log for a closed connection. */
-export function clientLeft(): Response {
-  return new Response(null, { status: 499 });
-}
-
 function chunkToJson(chunk: unknown): string {
   if (chunk instanceof Response) throw new TypeError("The handler yielded a Response. Yield the data itself.");
   const json: string | undefined = JSON.stringify(chunk);
@@ -215,8 +210,4 @@ function assertAsyncGenerator(value: unknown): asserts value is AsyncGenerator<u
   if (typeof generator?.next !== "function" || typeof generator.return !== "function" || !(Symbol.asyncIterator in generator)) {
     throw new TypeError("The handler of defineStream must be an async generator: async function* name() { ... }");
   }
-}
-
-export function isAbort(error: unknown, reason: unknown): boolean {
-  return error === reason || (error instanceof Error && (error.name === "AbortError" || error.cause === reason));
 }

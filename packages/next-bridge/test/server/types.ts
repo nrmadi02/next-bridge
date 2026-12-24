@@ -4,7 +4,7 @@ import { Readable } from "node:stream";
 import * as v from "valibot";
 import { z } from "zod";
 import type { TypesOf } from "../../src/codegen/ir";
-import { defineError, defineFile, defineGuard, defineHandler, defineStream, ErrNotFound, type Jsonify } from "../../src/server/index";
+import { defineError, defineFile, defineGuard, defineHandler, defineStream, ErrNotFound, type Jsonify, onInternalError } from "../../src/server/index";
 
 type Equal<A, B> = (<T>() => T extends A ? 1 : 2) extends <T>() => T extends B ? 1 : 2 ? true : false;
 const assert = <T extends true>(_value?: T) => {};
@@ -379,6 +379,14 @@ defineStream({
   },
 });
 defineFile({ before: requireKey, handler: async function download() { return { body: "a" }; } });
+
+onInternalError((error, request) => {
+  assert<Equal<typeof error, unknown>>();
+  request.cookies.get("session");
+});
+// A tracker that returns an ID, and a listener that is async.
+onInternalError(() => "id");
+onInternalError(async () => {});
 
 // ---------------------------------------------------------------------------
 // Rejected

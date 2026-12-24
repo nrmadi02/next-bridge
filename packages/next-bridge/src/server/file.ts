@@ -1,8 +1,8 @@
 import type { NextRequest } from "next/server";
-import { type ErrorDefinition, errorResponse } from "./errors";
+import { clientLeft, type ErrorDefinition, errorResponse } from "./errors";
 import { inputReader } from "./handler";
+import { reportInternalError } from "./on-internal-error";
 import { createResponse, type ResponseState } from "./response";
-import { clientLeft, isAbort } from "./stream";
 import type { FileOptions, FileResult, HandlerChecks, HandlerInput, RouteHandler, Schema, TypesOfHandler } from "./types";
 
 /**
@@ -41,8 +41,7 @@ export function defineFile<
       const result = await handler({ request, res, ...input } as unknown as HandlerInput<P, Q, B, F>);
       return await fileResponse(request, result, toFileResponse);
     } catch (error) {
-      if (request.signal.aborted && isAbort(error, request.signal.reason)) return clientLeft();
-      return errorResponse(error, errors);
+      return errorResponse(error, errors, request);
     }
   };
 }
@@ -58,7 +57,7 @@ async function fileResponse(
   const source = body instanceof Blob ? body.stream() : body;
   if (!(source instanceof ReadableStream)) return toFileResponse(source, result);
 
-  const file = await openFile(source, request.signal);
+  const file = await openFile(source, request);
   if (!file) return clientLeft();
   try {
     return toFileResponse(file, result);
@@ -71,8 +70,9 @@ async function fileResponse(
 /** Waits for the first chunk of `source`. Returns `undefined` if the client leaves before that. */
 async function openFile(
   source: ReadableStream<Uint8Array>,
-  signal: AbortSignal,
+  request: NextRequest,
 ): Promise<ReadableStream<Uint8Array> | undefined> {
+  const { signal } = request;
   const reader = source.getReader();
   let sink: ReadableStreamDefaultController<Uint8Array> | undefined;
   let stopped = false;
@@ -126,7 +126,7 @@ async function openFile(
           controller.close();
         } catch (error) {
           if (stopped) return;
-          console.error("[next-bridge] The connection was closed, because the file could not be sent completely", error);
+          reportInternalError("The connection was closed, because the file could not be sent completely", error, request);
           stop(error);
           controller.error(error);
         }

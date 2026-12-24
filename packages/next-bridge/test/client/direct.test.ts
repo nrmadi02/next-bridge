@@ -8,7 +8,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { z } from "zod";
 import { createServerClient } from "../../src/client/server";
 import type { ManifestOperation } from "../../src/codegen/ir";
-import { defineError, defineFile, defineHandler, defineStream, ErrNotFound } from "../../src/server/index";
+import { defineError, defineFile, defineHandler, defineStream, ErrNotFound, onInternalError } from "../../src/server/index";
 import { json, manifestOf, rejection, TestServer } from "./helpers";
 
 const next = vi.hoisted(() => ({ headers: vi.fn(), cookies: vi.fn(), connection: vi.fn(), cacheTag: vi.fn() }));
@@ -384,6 +384,37 @@ describe("errors", () => {
     const { call } = client(async () => { throw new Error("secret"); });
     expect((await call.safe()).error).toMatchObject(internal);
     expect(log).toHaveBeenCalledOnce();
+  });
+
+  it("passes internal errors to the listener of onInternalError, once", async () => {
+    const boom = new Error("boom");
+    const fail = async () => { throw boom; };
+    const listener = vi.fn();
+    onInternalError(listener);
+    try {
+      const routes = [
+        { POST: defineHandler({ handler: fail }) },
+        { POST: defineHandler({ before: fail, handler: async function run() {} }) },
+        { POST: fail },
+        fail,
+      ];
+      for (const route of routes) {
+        listener.mockClear();
+        const { call } = client(route, { method: "POST" });
+        expect((await call.safe()).error).toMatchObject(internal);
+        expect(listener).toHaveBeenCalledOnce();
+        const [error, request] = listener.mock.calls[0]!;
+        expect(error).toBe(boom);
+        expect(request).toBeInstanceOf(NextRequest);
+        expect(request.method).toBe("POST");
+        expect(request.cookies.get("session")?.value).toBe("abc");
+      }
+      listener.mockClear();
+      await get(defineHandler({ handler: async function run() { throw ErrNotFound.new("No"); } })).safe();
+      expect(listener).not.toHaveBeenCalled();
+    } finally {
+      Reflect.deleteProperty(globalThis, Symbol.for("next-go-bridge.onInternalError"));
+    }
   });
 
   it("hides why a body failed", async () => {

@@ -58,7 +58,9 @@ export function callDirect(op: OpMeta, call: DirectCall): Promise<Response> {
     try {
       route = (await load()) as RouteModule;
     } catch (error) {
-      return thrownResponse(op, error);
+      // Without the body, which nobody has read.
+      const { method } = call.request;
+      return thrownResponse(op, error, new NextRequest(call.url, { method, headers: withServerHeaders(call.request) }));
     }
     signal?.throwIfAborted();
     // For a method that is missing, Next has its own answer.
@@ -109,20 +111,20 @@ function needsHttp({ runtime, dynamic, revalidate, generateStaticParams }: Route
 
 async function runHandler(op: OpMeta, { request, url, params, signal }: DirectCall, handler: Handler): Promise<Response> {
   const connection = new AbortController();
+  const nextRequest = new NextRequest(url, {
+    method: request.method,
+    headers: withServerHeaders(request),
+    body: request.body,
+    signal: connection.signal,
+  });
+  // The signal of a Request is a copy, which stops working once the Request is garbage collected.
+  Object.defineProperty(nextRequest, "signal", { value: connection.signal });
+
   const onAbort = () => connection.abort();
   signal?.addEventListener("abort", onAbort, { once: true });
   const finish = () => signal?.removeEventListener("abort", onAbort);
 
   try {
-    const nextRequest = new NextRequest(url, {
-      method: request.method,
-      headers: withServerHeaders(request),
-      body: request.body,
-      signal: connection.signal,
-    });
-    // The signal of a Request is a copy, which stops working once the Request is garbage collected.
-    Object.defineProperty(nextRequest, "signal", { value: connection.signal });
-
     const isDynamic = op.segments.some((segment) => typeof segment !== "string");
     // Next also adds the cookies that were set with `cookies().set` to the response of a route.
     const cookieResponse = new NextResponse(null);
@@ -147,7 +149,7 @@ async function runHandler(op: OpMeta, { request, url, params, signal }: DirectCa
     return deliver(op, response, headers, context, connection, signal, finish);
   } catch (error) {
     finish();
-    return thrownResponse(op, error);
+    return thrownResponse(op, error, nextRequest);
   }
 }
 
@@ -251,7 +253,7 @@ function deliver(
 }
 
 /** The response for an error that was thrown outside of `defineHandler`. */
-function thrownResponse(op: OpMeta, error: unknown): Response {
+function thrownResponse(op: OpMeta, error: unknown, request: NextRequest): Response {
   const status = routerStatus(op, error);
   if (status) return new Response(null, { status });
 
@@ -264,7 +266,7 @@ function thrownResponse(op: OpMeta, error: unknown): Response {
 
   // Only `defineHandler` sends domain errors to the caller.
   const internal = error instanceof DomainError ? new Error(error.message, { cause: error }) : error;
-  const { status: code, json } = serializeError(internal, []);
+  const { status: code, json } = serializeError(internal, [], request);
   return new Response(json, { status: code, headers: { "content-type": "application/json" } });
 }
 

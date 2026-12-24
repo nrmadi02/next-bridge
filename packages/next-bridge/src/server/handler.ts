@@ -55,7 +55,7 @@ export function defineHandler<
       const input = await readInput(request, context, res);
       return toResponse(await handler({ request, res, ...input } as unknown as HandlerInput<P, Q, B, F>));
     } catch (error) {
-      return errorResponse(error, errors);
+      return errorResponse(error, errors, request);
     }
   };
 }

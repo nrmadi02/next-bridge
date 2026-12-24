@@ -1,4 +1,5 @@
 import { forbidden, notFound, redirect, unauthorized } from "next/navigation";
+import { NextRequest } from "next/server";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { errorResponse } from "../../src/server/errors";
 import {
@@ -121,7 +122,7 @@ test.each(["production", "test", undefined])("an unregistered domain error is hi
 
 test("data that JSON cannot represent becomes INTERNAL_SERVER_ERROR", async () => {
   const ErrBig = defineError<{ n: bigint }>()("BIG", 409);
-  const response = errorResponse(ErrBig.new({ n: 1n }, "big"), [ErrBig]);
+  const response = errorResponse(ErrBig.new({ n: 1n }, "big"), [ErrBig], new NextRequest("http://app.test/api/x"));
   expect(response.status).toBe(500);
   expect((await response.json()).code).toBe("INTERNAL_SERVER_ERROR");
 });
