@@ -1,4 +1,4 @@
-import { execFile } from "node:child_process";
+import { execFile, spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { mkdir, mkdtemp, readFile, readdir, rm, stat, symlink, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
@@ -204,6 +204,159 @@ describe("gen", { timeout: 120_000 }, () => {
   });
 });
 
+describe("routes", { timeout: 120_000 }, () => {
+  const guarded = {
+    // Both would end up in the output or stop the command, if it loaded the config.
+    "next.config.mjs": `console.log("loaded"); throw new Error("no database");`,
+    "app/api/post/route.ts": `import { defineHandler, defineStream } from "next-go-bridge/server";
+import { requireUser } from "@/lib/auth";
+export const POST = defineHandler({ before: requireUser, handler: async function create() {} });
+export const GET = defineHandler({ handler: async function list() { return []; } });
+`,
+    "app/api/(shop)/my-files/[id]/route.ts": `import { defineFile } from "next-go-bridge/server";
+export const GET = defineFile({
+  before: async () => true,
+  params: schema,
+  handler: async function download() { return { body: "" }; },
+});
+`,
+    // Does not use the SDK, so it is not an operation.
+    "app/api/plain/route.ts": `export const GET = () => new Response();`,
+  };
+  const operations = [
+    {
+      operation: "myFiles.download",
+      method: "GET",
+      path: "/api/my-files/[id]",
+      runtime: "ts",
+      kind: "file",
+      guard: "(inline)",
+      file: "app/api/(shop)/my-files/[id]/route.ts",
+      line: 2,
+    },
+    {
+      operation: "post.list",
+      method: "GET",
+      path: "/api/post",
+      runtime: "ts",
+      kind: "json",
+      guard: null,
+      file: "app/api/post/route.ts",
+      line: 4,
+    },
+    {
+      operation: "post.create",
+      method: "POST",
+      path: "/api/post",
+      runtime: "ts",
+      kind: "json",
+      guard: "requireUser",
+      file: "app/api/post/route.ts",
+      line: 3,
+    },
+  ];
+
+  it("prints only the JSON, sorted, and writes nothing", async () => {
+    const root = await createApp(guarded);
+    const { code, stdout, stderr } = await cli(root, ["routes", "--json"]);
+    expect({ code, stderr }).toEqual({ code: 0, stderr: "" });
+    // The order of the keys is the one in the docs.
+    expect(stdout).toBe(`${JSON.stringify(operations, null, 2)}\n`);
+    expect(existsSync(join(root, ".next-bridge"))).toBe(false);
+  });
+
+  it("prints a table", async () => {
+    const root = await createApp(guarded);
+    const { code, stdout, stderr } = await cli(root, ["routes"]);
+    expect({ code, stderr }).toEqual({ code: 0, stderr: "" });
+    expect(stdout).toBe(
+      [
+        "METHOD  PATH                OPERATION         RUNTIME  KIND  GUARD        SOURCE",
+        "GET     /api/my-files/[id]  myFiles.download  ts       file  (inline)     app/api/(shop)/my-files/[id]/route.ts:2",
+        "GET     /api/post           post.list         ts       json  -            app/api/post/route.ts:4",
+        "POST    /api/post           post.create       ts       json  requireUser  app/api/post/route.ts:3",
+        "",
+      ].join("\n"),
+    );
+  });
+
+  it("lists Go and TypeScript, with warnings only on stderr", async () => {
+    const root = await copyApp();
+    await edit(root, "internal/blog/blog.go", "Total int ", "Total int64 ");
+    const stub = "func Before[T any](guard func(context.Context) (T, error)) Option { panic(\"stub\") }";
+    await edit(root, "../go-sdk/bridge.go", "func Handle[", `${stub}\n\nfunc Handle[`);
+    await mkdir(join(root, "internal/auth"));
+    await writeFile(
+      join(root, "internal/auth/auth.go"),
+      `package auth\n\nimport "context"\n\nfunc RequireUser(context.Context) (bool, error) { return true, nil }\n`,
+    );
+    const route = "app/api/go/posts/[id]/route.go";
+    await edit(root, route, "bridge.Handle(remove)", "bridge.Handle(remove, bridge.Before(auth.RequireUser))");
+    await edit(root, route, `"example.com/both/internal/blog"`, `"example.com/both/internal/auth"\n\t"example.com/both/internal/blog"`);
+
+    const { code, stdout, stderr } = await cli(root, ["routes", "--json"]);
+    expect(code).toBe(0);
+    expect(stderr).toMatch(/^warning: internal\/blog\/blog\.go:\d+: .+\n {2}\S.+\n$/);
+    const list = JSON.parse(stdout) as Record<string, unknown>[];
+    expect(list.map(({ path, method }) => `${path} ${method}`)).toEqual(list.map(({ path, method }) => `${path} ${method}`).sort());
+    expect(new Set(list.map(({ runtime }) => runtime))).toEqual(new Set(["go", "ts"]));
+    expect(list.filter(({ guard }) => guard !== null)).toMatchObject([
+      { operation: "go.posts.remove", method: "DELETE", path: "/api/go/posts/[id]", runtime: "go", guard: "auth.RequireUser", file: route },
+    ]);
+    // Only the compiled scanner.
+    expect(await readdir(join(root, ".next-bridge"))).toEqual(["cache"]);
+  });
+
+  it.each([[["routes"]], [["routes", "--json"]]])("prints nothing to stdout for %j if there is an error", async (args) => {
+    const root = await createApp({
+      ...guarded,
+      "app/api/broken/route.ts": `import { defineHandler } from "next-go-bridge/server";
+export const GET = defineHandler({ ...shared, handler: async function get() {} });`,
+    });
+    const { code, stdout, stderr } = await cli(root, args);
+    expect({ code, stdout }).toEqual({ code: 1, stdout: "" });
+    expect(stderr).toMatch(/^error: app\/api\/broken\/route\.ts:2: .+\n {2}\S.+\n/);
+    expect(stderr).toContain("next-bridge: the operations are not listed because of the errors above.\n");
+  });
+
+  it("also checks the routes against each other", async () => {
+    const list = `import { defineHandler } from "next-go-bridge/server";
+export const GET = defineHandler({ handler: async function list() {} });`;
+    const root = await createApp({ "app/api/(a)/post/route.ts": list });
+    expect(await cli(root, ["routes", "--json"])).toMatchObject({ code: 1, stdout: "" });
+  });
+
+  it("fails without Go if there is a route.go", async () => {
+    const root = await createApp({ "app/api/user/route.go": "package user\n" });
+    const { code, stdout, stderr } = await cli(root, ["routes", "--json"], { PATH: root });
+    expect({ code, stdout }).toEqual({ code: 1, stdout: "" });
+    expect(stderr).toContain('app/api/user/route.go needs Go, but the "go" command was not found.');
+  });
+
+  it("handles an app without operations, and a folder that is not an app", async () => {
+    const root = await createApp({ "app/api/post/route.ts": "", "lib/x.ts": "" });
+    expect(await cli(root, ["routes", "--json"])).toEqual({ code: 0, stdout: "[]\n", stderr: "" });
+    expect(await cli(root, ["routes"])).toEqual({ code: 0, stdout: "No operations found.\n", stderr: "" });
+    const { code, stdout, stderr } = await cli(join(root, "lib"), ["routes", "--json"]);
+    expect({ code, stdout }).toEqual({ code: 1, stdout: "" });
+    expect(stderr).toContain("has no app or src/app folder.");
+  });
+
+  it("works with the script for CI in the docs", async () => {
+    const script = join(packageRoot, "../../examples/docs/shared/scripts/check-guards.mjs");
+    const check = (input: string) => {
+      const { status, stderr } = spawnSync(process.execPath, [script], { input, encoding: "utf8" });
+      return { status, stderr };
+    };
+    const { stdout } = await cli(await createApp(guarded), ["routes", "--json"]);
+    expect(check(stdout)).toEqual({ status: 1, stderr: "app/api/post/route.ts:4: post.list has no guard\n" });
+    const login = { ...operations[1], operation: "session.login" };
+    expect(check(JSON.stringify([operations[0], login, operations[2]]))).toEqual({ status: 0, stderr: "" });
+    // The command before the pipe has failed.
+    expect(check("").status).toBe(1);
+  });
+});
+
 describe("command line", () => {
   it("is executable", async () => {
     const file = join(dist, "cli/index.js");
@@ -217,6 +370,9 @@ describe("command line", () => {
     [["nope"], 'Unknown command "nope".'],
     [["gen", "extra"], 'Unexpected argument "extra".'],
     [["gen", "--watch"], "Unknown option '--watch'"],
+    [["gen", "--json"], 'The option "--json" only works with "routes".'],
+    [["init", "--json"], 'The option "--json" only works with "routes".'],
+    [["routes", "extra"], 'Unexpected argument "extra".'],
   ])("rejects %j", async (args, message) => {
     const { code, stdout, stderr } = await cli(packageRoot, args);
     expect({ code, stdout }).toEqual({ code: 1, stdout: "" });

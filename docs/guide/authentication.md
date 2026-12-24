@@ -124,6 +124,71 @@ A guard gets no input, and it must not read the body, because the handler would 
 
 next-bridge has no guard for all routes at once, so nothing reminds you of a missing one. Write a [test](testing.md) that calls each private route without a cookie and expects status 401.
 
+### Find routes without a guard
+
+This command lists all operations with their guards:
+
+```bash
+npx next-go-bridge routes
+```
+
+```text
+METHOD  PATH          OPERATION       RUNTIME  KIND  GUARD             SOURCE
+GET     /api/notes    notes.list      go       json  auth.RequireUser  app/api/notes/route.go:29
+POST    /api/notes    notes.create    go       json  auth.KeepSession  app/api/notes/route.go:49
+POST    /api/session  session.login   go       json  -                 app/api/session/route.go:64
+```
+
+- `-` means that the route has no `Before` or `before`. The handler can still check the caller itself.
+- `(inline)` means that the guard has no name, for example because it is written directly in the options. Several guards of a route in Go are separated by commas.
+- **Handlers without next-bridge are not in the list**, for example a plain `export async function GET()`. Check those yourself.
+- The list shows the name of the guard, not what it does.
+
+With `--json`, the output is an array for other programs. `guard` is `null` if there is none:
+
+```json
+[
+  {
+    "operation": "notes.list",
+    "method": "GET",
+    "path": "/api/notes",
+    "runtime": "go",
+    "kind": "json",
+    "guard": "auth.RequireUser",
+    "file": "app/api/notes/route.go",
+    "line": 29
+  }
+]
+```
+
+Use it in CI to stop a new route that has no guard. Everything that may go without one is in a list, so adding to it is a decision that a reviewer sees. This is `scripts/check-guards.mjs`:
+
+<!-- source: shared/scripts/check-guards.mjs -->
+```mjs
+// Reads the output of "next-go-bridge routes --json", and fails if an operation has no guard.
+import { json } from "node:stream/consumers";
+
+/** Everyone can call these, or their handler checks the caller in another way. */
+const withoutGuard = ["session.login", "session.logout"];
+
+const operations = await json(process.stdin);
+for (const { operation, guard, file, line } of operations) {
+  if (guard === null && !withoutGuard.includes(operation)) {
+    console.error(`${file}:${line}: ${operation} has no guard`);
+    process.exitCode = 1;
+  }
+}
+```
+
+Run both commands in CI, after the dependencies are installed:
+
+```bash
+npx next-go-bridge gen
+npx next-go-bridge routes --json | node scripts/check-guards.mjs
+```
+
+`gen` updates the path of next-bridge in `go.mod`, which `routes` does not do. If the code of a route has an error, `routes` prints it to stderr and nothing to stdout, so the script fails too. The path does not include the `basePath` of your Next.js config.
+
 ## Check what the user can do
 
 A guard only says who is calling. If a permission depends on the data, check it in the handler. These handlers check if the note belongs to the user. In Go:

@@ -2,33 +2,38 @@
 import { parseArgs } from "node:util";
 import { gen } from "./gen";
 import { init } from "./init";
+import { routes } from "./routes";
 
 const usage = `Usage: next-go-bridge <command>
 
 Run it in the folder with next.config.
 
 Commands:
-  init   Set up next-bridge in the app. Safe to run again
-  gen    Generate the types and the client from the route files
+  init     Set up next-bridge in the app. Safe to run again
+  gen      Generate the types and the client from the route files
+  routes   List all operations and their guards. With --json, print them as JSON
 `;
 
 /** Each command gets the app folder and returns whether it succeeded. */
-const commands: Record<string, (root: string) => Promise<boolean>> = { init, gen };
+const commands: Record<string, (root: string, options: { json: boolean }) => Promise<boolean>> = { init, gen, routes };
 
 async function main(): Promise<boolean> {
   let name: string | undefined;
+  let json = false;
   try {
     const { values, positionals } = parseArgs({
       allowPositionals: true,
-      options: { help: { type: "boolean", short: "h" } },
+      options: { help: { type: "boolean", short: "h" }, json: { type: "boolean", default: false } },
     });
     if (values.help) {
       console.log(usage);
       return true;
     }
+    json = values.json;
     name = positionals[0];
     if (name === undefined) throw new Error("Missing command.");
     if (!Object.hasOwn(commands, name)) throw new Error(`Unknown command "${name}".`);
+    if (json && name !== "routes") throw new Error('The option "--json" only works with "routes".');
     if (positionals.length > 1) throw new Error(`Unexpected argument "${positionals[1]}".`);
   } catch (error) {
     console.error(`next-bridge: ${(error as Error).message}\n\n${usage}`);
@@ -36,7 +41,7 @@ async function main(): Promise<boolean> {
   }
 
   try {
-    return await commands[name]!(process.cwd());
+    return await commands[name]!(process.cwd(), { json });
   } catch (error) {
     // Expected errors explain themselves. The stack only helps with a bug in next-bridge.
     const { message, stack } = error as Error;

@@ -6,7 +6,7 @@ import { delimiter, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { emit } from "./emit";
 import { checkGoVersion } from "./gomod";
-import type { Diagnostic, NextOptions, ScanResult } from "./ir";
+import type { Diagnostic, Method, NextOptions, OperationKind, Runtime, ScanResult } from "./ir";
 import { run } from "./run";
 import { findRouteFiles, scanTs } from "./scan-ts";
 import { checkSchemas } from "./schemas";
@@ -52,25 +52,68 @@ export async function generate({
   tsconfigPath,
 }: GenerateOptions): Promise<GenerateResult> {
   root = resolve(root);
+  const { routes, types, diagnostics: found, watch } = await scan(root, scans);
+  // Not part of the scan of a route, because it depends on other files.
+  schemaFiles.clear();
+  const schemas = await checkSchemas(root, routes.filter(({ runtime }) => runtime === "ts"), schemaFiles, tsconfigPath);
+  const diagnostics = sortDiagnostics([...found, ...schemas.diagnostics]);
+
+  if (!diagnostics.some(({ severity }) => severity === "error")) {
+    const folder = join(root, ".next-bridge/generated");
+    await mkdir(folder, { recursive: true });
+    const output = emit({ routes, types }, { basePath, trailingSlash }, schemas.skipped);
+    for (const [name, content] of Object.entries(output)) await writeIfChanged(join(folder, name), content);
+  }
+  return { diagnostics, watch };
+}
+
+/** An operation in the output of `next-go-bridge routes --json`. */
+export type Operation = {
+  /** "notes.create", as in `api.notes.create`. */
+  operation: string;
+  method: Method;
+  /** Without `basePath`: "/api/notes/[id]". */
+  path: string;
+  runtime: Runtime;
+  kind: OperationKind;
+  /** `guard` of `RouteIR`, or null if there is none. */
+  guard: string | null;
+  /** Relative to the folder with next.config. */
+  file: string;
+  line: number;
+};
+
+/** Finds the operations of an app without generating anything, sorted by path and method. */
+export async function listOperations(root: string): Promise<{ operations: Operation[]; diagnostics: Diagnostic[] }> {
+  const { routes, diagnostics } = await scan(resolve(root));
+  const operations = routes.map(({ namespace, name, method, path, runtime, kind, guard = null, source }) => ({
+    operation: [...namespace, name].join("."),
+    method,
+    path,
+    runtime,
+    kind,
+    guard,
+    file: source.file,
+    line: source.line,
+  }));
+  operations.sort((a, b) => compare(a.path, b.path) || compare(a.method, b.method));
+  return { operations, diagnostics: sortDiagnostics(diagnostics) };
+}
+
+const compare = (a: string, b: string) => (a === b ? 0 : a < b ? -1 : 1);
+
+const sortDiagnostics = (diagnostics: Diagnostic[]) =>
+  diagnostics.sort((a, b) => compare(a.file, b.file) || a.line - b.line);
+
+/** Scans all routes and checks them against each other. */
+async function scan(root: string, scans?: Map<string, ScanResult>): Promise<Omit<ScanResult, "version">> {
   const files = await findRouteFiles(root);
   const [go, ts] = scans
     ? await scanEach(root, files, scans)
     : await Promise.all([scanGo(root, files.go), scanTs(root, files.ts)]);
   const routes = [...go.routes, ...ts.routes];
-  // Not part of the scan of a route, because it depends on other files.
-  schemaFiles.clear();
-  const schemas = await checkSchemas(root, ts.routes, schemaFiles, tsconfigPath);
-  const diagnostics = [...go.diagnostics, ...ts.diagnostics, ...validate(routes, [...files.go, ...files.ts]), ...schemas.diagnostics].sort(
-    (a, b) => (a.file === b.file ? a.line - b.line : a.file < b.file ? -1 : 1),
-  );
-
-  if (!diagnostics.some(({ severity }) => severity === "error")) {
-    const folder = join(root, ".next-bridge/generated");
-    await mkdir(folder, { recursive: true });
-    const output = emit({ routes, types: go.types }, { basePath, trailingSlash }, schemas.skipped);
-    for (const [name, content] of Object.entries(output)) await writeIfChanged(join(folder, name), content);
-  }
-  return { diagnostics, watch: go.watch };
+  const diagnostics = [...go.diagnostics, ...ts.diagnostics, ...validate(routes, [...files.go, ...files.ts])];
+  return { routes, types: go.types, diagnostics, watch: go.watch };
 }
 
 /** Scans every route on its own, because a scan of several routes does not tell what belongs to which. */

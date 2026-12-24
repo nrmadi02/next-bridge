@@ -9,11 +9,7 @@ import type { Diagnostic } from "../codegen/ir";
 
 /** Generates the code for the app in `root`. Returns false if the scanned code has errors. */
 export async function gen(root: string): Promise<boolean> {
-  if (!existsSync(join(root, "app")) && !existsSync(join(root, "src/app"))) {
-    throw new Error(
-      `next-bridge: ${root} has no app or src/app folder. Run this command in the folder with next.config.`,
-    );
-  }
+  checkFolder(root);
   const { config, turbopackRoot } = await loadNextConfig(root);
   const { basePath, trailingSlash, typescript } = config;
   // In CI, this may be the first command after an update of next-bridge.
@@ -23,10 +19,24 @@ export async function gen(root: string): Promise<boolean> {
   return printResult(await generate({ root, basePath, trailingSlash, tsconfigPath: typescript.tsconfigPath }));
 }
 
+/** Throws if `root` is not the folder of an app. */
+export function checkFolder(root: string): void {
+  if (!existsSync(join(root, "app")) && !existsSync(join(root, "src/app"))) {
+    throw new Error(
+      `next-bridge: ${root} has no app or src/app folder. Run this command in the folder with next.config.`,
+    );
+  }
+}
+
+/** Prints to stderr. Returns false if one of the diagnostics is an error. */
+export function printDiagnostics(diagnostics: Diagnostic[]): boolean {
+  for (const diagnostic of diagnostics) console.error(formatDiagnostic(diagnostic));
+  return !diagnostics.some(({ severity }) => severity === "error");
+}
+
 /** Returns false if the scanned code has errors. */
 export function printResult({ diagnostics }: { diagnostics: Diagnostic[] }): boolean {
-  for (const diagnostic of diagnostics) console.error(formatDiagnostic(diagnostic));
-  if (diagnostics.some(({ severity }) => severity === "error")) {
+  if (!printDiagnostics(diagnostics)) {
     console.error("next-bridge: .next-bridge/generated was not updated because of the errors above.");
     return false;
   }
