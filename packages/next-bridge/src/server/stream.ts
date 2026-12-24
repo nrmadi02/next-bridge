@@ -1,7 +1,7 @@
 import type { NextRequest } from "next/server";
 import { type ErrorDefinition, errorResponse, serializeError } from "./errors";
 import { inputReader } from "./handler";
-import { createResponse } from "./response";
+import { createResponse, type ResponseState } from "./response";
 import type {
   ChunkCheck,
   HandlerChecks,
@@ -64,9 +64,11 @@ export function defineStream<
     void request.headers;
 
     try {
-      const input = await readInput(request, context);
+      const response = createResponse();
+      const input = await readInput(request, context, response.res);
       return await streamResponse(
         request,
+        response,
         (extra) => handler({ request, ...input, ...extra } as unknown as StreamInput<P, Q, B, F>),
         errors,
       );
@@ -79,12 +81,12 @@ export function defineStream<
 /** Waits for the first event, so everything thrown here can still become an error response. */
 async function streamResponse(
   request: NextRequest,
+  { res, toStreamResponse }: ResponseState,
   start: (extra: Pick<StreamInput<undefined, undefined, undefined>, "res" | "signal">) => AsyncGenerator<unknown>,
   errors: readonly ErrorDefinition[],
 ): Promise<Response> {
   if (request.signal.aborted) return clientLeft();
 
-  const { res, toStreamResponse } = createResponse();
   const disconnect = new AbortController();
   const { signal } = disconnect;
   const chunks = start({ res, signal });

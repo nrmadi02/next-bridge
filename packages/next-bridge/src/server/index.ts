@@ -9,6 +9,7 @@ export {
   ErrUnauthorized,
 } from "./errors";
 export type { ErrorDefinition, ErrorWithData, ErrorWithoutData } from "./errors";
+export { defineGuard } from "./define-guard";
 export { defineFile } from "./file";
 export { defineHandler } from "./handler";
 export type { CookieOptions, HandlerResponse } from "./response";
@@ -17,6 +18,8 @@ export type {
   FileBody,
   FileOptions,
   FileResult,
+  GuardFunction,
+  GuardResult,
   HandlerInput,
   HandlerOptions,
   Jsonify,

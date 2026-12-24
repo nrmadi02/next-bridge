@@ -2,8 +2,9 @@ import type { NextRequest } from "next/server";
 import { issuesOf, validate, validateFields } from "../schema";
 import { type ErrorDefinition, ErrValidation, errorResponse } from "./errors";
 import { readForm } from "./form";
+import { runGuard, startCall } from "./define-guard";
 import { assertOrigin, checkOrigin, readJson } from "./guard";
-import { createResponse } from "./response";
+import { createResponse, type HandlerResponse } from "./response";
 import type {
   HandlerChecks,
   HandlerInput,
@@ -50,8 +51,8 @@ export function defineHandler<
 
   return async (request: NextRequest, context: { params: Promise<any> }) => {
     try {
-      const input = await readInput(request, context);
       const { res, toResponse } = createResponse();
+      const input = await readInput(request, context, res);
       return toResponse(await handler({ request, res, ...input } as unknown as HandlerInput<P, Q, B, F>));
     } catch (error) {
       return errorResponse(error, errors);
@@ -69,21 +70,27 @@ type AnyRequestOptions = RequestOptions<
 >;
 type Input = { params: unknown; query: unknown; body: unknown; form: unknown };
 
-/** Checks the options now, and returns the function that checks a request and reads its input. */
+/** Checks the options now, and returns the function that checks a request, runs the guard, and reads the input. */
 export function inputReader(
   options: AnyRequestOptions,
-): (request: NextRequest, context: { params: Promise<any> }) => Promise<Input> {
-  const { params, query, body, form, arrays = [], trustedOrigins = [] } = options;
+): (request: NextRequest, context: { params: Promise<any> }, res: HandlerResponse) => Promise<Input> {
+  const { before, params, query, body, form, arrays = [], trustedOrigins = [] } = options;
   const { maxBodySize = form ? DEFAULT_MAX_FORM_SIZE : DEFAULT_MAX_JSON_SIZE } = options;
   if (form && (query || body)) throw new TypeError(`"form" cannot be combined with "${query ? "query" : "body"}"`);
+  // A circular import can make it undefined. Without this check, the route would have no guard.
+  if ("before" in options && typeof before !== "function") {
+    throw new TypeError(`"before" must be a function, not ${before}. Is there a circular import?`);
+  }
   trustedOrigins.forEach(assertOrigin);
   // NaN, for example from a missing environment variable, would turn the limit off.
   if (!Number.isFinite(maxBodySize) || maxBodySize <= 0) {
     throw new RangeError(`maxBodySize must be a positive number of bytes, not ${maxBodySize}`);
   }
 
-  return async (request, context) => {
+  return async (request, context, res) => {
+    startCall(request, res);
     checkOrigin(request, trustedOrigins);
+    if (before) await runGuard(before, request, res);
     // Read before anything is validated: a body that cannot be used at all is reported on its own.
     const rawBody = body && (await readJson(request, maxBodySize));
     const rawForm = form && (await readForm(request, maxBodySize));

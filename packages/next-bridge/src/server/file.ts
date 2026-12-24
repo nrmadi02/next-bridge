@@ -36,8 +36,8 @@ export function defineFile<
 
   return async (request: NextRequest, context: { params: Promise<any> }) => {
     try {
-      const input = await readInput(request, context);
       const { res, toFileResponse } = createResponse();
+      const input = await readInput(request, context, res);
       const result = await handler({ request, res, ...input } as unknown as HandlerInput<P, Q, B, F>);
       return await fileResponse(request, result, toFileResponse);
     } catch (error) {

@@ -4,7 +4,7 @@ import { Readable } from "node:stream";
 import * as v from "valibot";
 import { z } from "zod";
 import type { TypesOf } from "../../src/codegen/ir";
-import { defineError, defineFile, defineHandler, defineStream, ErrNotFound, type Jsonify } from "../../src/server/index";
+import { defineError, defineFile, defineGuard, defineHandler, defineStream, ErrNotFound, type Jsonify } from "../../src/server/index";
 
 type Equal<A, B> = (<T>() => T extends A ? 1 : 2) extends <T>() => T extends B ? 1 : 2 ? true : false;
 const assert = <T extends true>(_value?: T) => {};
@@ -316,6 +316,71 @@ defineFile({
 });
 
 // ---------------------------------------------------------------------------
+// before and defineGuard
+// ---------------------------------------------------------------------------
+
+type Account = { name: string };
+declare const session: Account | null;
+declare function maybeAccount(): Promise<Account | null>;
+declare function isSignedIn(): Promise<boolean>;
+
+const requireAccount = defineGuard(async (request, res) => {
+  assert<Equal<typeof request.cookies extends { get: any } ? true : false, true>>();
+  res.setCookie("seen", "1");
+  if (!session) throw ErrNotFound.new("Gone");
+  return session;
+});
+assert<Equal<ReturnType<typeof requireAccount>, Promise<Account>>>();
+assert<Equal<Parameters<typeof requireAccount>["length"], 1>>();
+
+// `true` stays a literal, and is accepted without an annotation.
+const requireKey = defineGuard(async () => true);
+assert<Equal<ReturnType<typeof requireKey>, Promise<true>>>();
+const requireNothing = defineGuard(async () => {
+  throw ErrNotFound.new("Gone");
+});
+defineHandler({ before: requireNothing, handler: async function closed() {} });
+defineHandler({ before: async () => ({ name: "a" }), handler: async function inline() {} });
+defineHandler({ before: async () => "id", handler: async function inline() {} });
+
+// The option does not change what is inferred from the others.
+const guarded = defineHandler({
+  before: async (request, res) => {
+    res.headers.set("x-url", request.url);
+    return true;
+  },
+  params: z.object({ id: z.string() }),
+  body: z.object({ at: z.string().transform((value) => new Date(value)) }),
+  errors: [ErrLocked],
+  handler: async function update({ params, body, request }) {
+    assert<Equal<typeof params, { id: string }>>();
+    const account = await requireAccount(request);
+    assert<Equal<typeof account, Account>>();
+    return { at: body.at, name: account.name };
+  },
+});
+assert<
+  Equal<
+    TypesOf<typeof guarded>,
+    {
+      params: { id: string };
+      query: {};
+      form: {};
+      body: { at: string };
+      output: { at: string; name: string };
+      errors: { LOCKED: undefined };
+    }
+  >
+>();
+defineStream({
+  before: requireAccount,
+  handler: async function* chat({ request }) {
+    yield (await requireAccount(request)).name;
+  },
+});
+defineFile({ before: requireKey, handler: async function download() { return { body: "a" }; } });
+
+// ---------------------------------------------------------------------------
 // Rejected
 // ---------------------------------------------------------------------------
 
@@ -463,6 +528,37 @@ defineFile({ handler: async function download() { return new Response("a"); } })
 defineFile({ handler: async function download() { return { body: (await fetch("https://a.test")).body }; } });
 // @ts-expect-error a Node.js stream must be converted
 defineFile({ handler: async function download() { return { body: createReadStream("a") }; } });
+
+// @ts-expect-error the result may be null
+defineHandler({ before: maybeAccount, handler: async function open() {} });
+// @ts-expect-error the result may be false
+defineHandler({ before: isSignedIn, handler: async function open() {} });
+// @ts-expect-error the result is false
+defineHandler({ before: async () => false, handler: async function open() {} });
+// @ts-expect-error nothing is returned
+defineHandler({ before: async () => {}, handler: async function open() {} });
+// @ts-expect-error the result may be undefined
+defineHandler({ before: async () => session?.name, handler: async function open() {} });
+// @ts-expect-error a guard is async
+defineHandler({ before: () => ({ name: "a" }), handler: async function open() {} });
+// @ts-expect-error the result may be null, and the guard is not async
+defineHandler({ before: () => session, handler: async function open() {} });
+// @ts-expect-error the same for a stream
+defineStream({ before: maybeAccount, handler: async function* open() { yield 1; } });
+// @ts-expect-error the same for a file
+defineFile({ before: isSignedIn, handler: async function open() { return { body: "" }; } });
+// @ts-expect-error the result may be null
+defineGuard(maybeAccount);
+// @ts-expect-error the result may be false
+defineGuard(isSignedIn);
+// @ts-expect-error nothing is returned
+defineGuard(async () => {});
+// @ts-expect-error the result may be undefined
+defineGuard(async () => session?.name);
+// @ts-expect-error a guard is async
+defineGuard(() => true);
+// @ts-expect-error the user cannot be null, so the handler needs no check
+defineGuard<Account | null>(maybeAccount);
 
 // @ts-expect-error data is required
 ErrStock.new("Not enough stock");

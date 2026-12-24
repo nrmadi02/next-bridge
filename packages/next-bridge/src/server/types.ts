@@ -115,8 +115,23 @@ export type HandlerInput<P, Q, B, F = undefined> = {
   (B extends Schema ? { body: OutputOf<B> } : unknown) &
   (F extends Schema ? { form: OutputOf<F> } : unknown);
 
+/**
+ * What a guard may return. `null`, `undefined`, and `boolean` are not allowed, because a guard must throw to
+ * reject the request. Without a user, return `true`; a function outside of `defineGuard` needs the return
+ * type `Promise<true>` for that.
+ */
+export type GuardResult = object | string | number | bigint | symbol | true;
+
+/** A function for the `before` option, or for `defineGuard`. It throws to reject the request. */
+export type GuardFunction<T = GuardResult> = (request: NextRequest, res: HandlerResponse) => Promise<T>;
+
 /** The options that `defineHandler`, `defineStream`, and `defineFile` have in common. */
 export type RequestOptions<P, Q, B, F, A extends readonly string[], E extends readonly ErrorDefinition[]> = {
+  /**
+   * Checks who the caller is, before the input is read. Usually a function from `defineGuard`, which the
+   * handler can call too, to get its result.
+   */
+  before?: GuardFunction;
   /** Schema of the dynamic route segments. A catch-all segment is a `string[]`. */
   params?: P;
   /** Schema of the query string. Every value arrives as a string, or as a `string[]` if listed in `arrays`. */
