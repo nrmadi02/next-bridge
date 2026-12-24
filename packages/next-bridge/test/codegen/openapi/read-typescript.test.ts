@@ -313,6 +313,23 @@ export const GET = defineHandler({ handler: function get(): Result { return null
     ]);
   });
 
+  it("tells which results can be missing", async () => {
+    const { operations } = await schemasOf(`
+declare const post: { title: string } | undefined;
+export const GET = defineHandler({ handler: function find() { return post; } });
+export const POST = defineHandler({ handler: function create() { return post!; } });
+export const PUT = defineHandler({ handler: async function replace() { return post ?? null; } });
+export const DELETE = defineHandler({ handler: async function remove() {} });
+`);
+    const optional = [...operations].map(([id, { output, outputOptional }]) => [id, output !== undefined, outputOptional]);
+    expect(optional).toEqual([
+      ["test.create", true, undefined],
+      ["test.find", true, true],
+      ["test.remove", false, undefined],
+      ["test.replace", true, undefined],
+    ]);
+  });
+
   it("reads inputs of all shapes", async () => {
     const schemas = await schemasOf(`
 export const GET = defineHandler({

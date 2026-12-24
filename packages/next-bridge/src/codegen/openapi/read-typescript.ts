@@ -73,13 +73,15 @@ function readOperation(
   const typeOf = (type: typeof handler.type, name: string) =>
     compiler.properties(type).find((property) => property.name === name)?.type;
 
-  // Both properties are optional, so their types also contain `undefined`.
-  const result = typeOf(handler.type, "__result");
-  const optionalTypes = typeOf(handler.type, "__types");
-  const types =
-    optionalTypes && compiler.kind(optionalTypes) === "union"
-      ? compiler.members(optionalTypes).find((member) => compiler.kind(member) !== "undefined")
-      : optionalTypes;
+  /** Both markers are optional, so their types also contain `undefined`. */
+  const markerOf = (name: string) => {
+    const marker = typeOf(handler.type, name);
+    if (!marker || compiler.kind(marker) !== "union") return marker;
+    return compiler.members(marker).find((member) => compiler.kind(member) !== "undefined");
+  };
+  const types = markerOf("__types");
+  const marker = markerOf("__result");
+  const result = marker && typeOf(marker, "raw");
   if (!result || !types || !typeOf(types, "output")) return undefined;
 
   const part = (name: string) => typeOf(types, name)!;
@@ -93,6 +95,7 @@ function readOperation(
     form: converter.fields(part("form"), [id, "form"], true),
     ...(bodySchema && { body: { schema: bodySchema, required: !converter.mayBeOmitted(body) && !isOpen(compiler, body) } }),
     ...(output && { output }),
+    ...(output && kind === "json" && converter.mayBeOmitted(result) && { outputOptional: true as const }),
     errors: compiler
       .properties(part("errors"))
       .map(({ name, type }) => ({ code: name, data: converter.schema(type, [id, "errors", name]) }))

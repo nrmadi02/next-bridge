@@ -273,9 +273,10 @@ export type TypesOfHandler<P, Q, B, F, E extends readonly ErrorDefinition[], O> 
 /**
  * A Next.js Route Handler. `T` and `Raw` exist only at the type level. `Raw` is what the handler returns, or one
  * chunk of a stream, before `Jsonify`, which loses the names of types. Only `next-go-bridge openapi` reads it.
+ * It is wrapped, because an optional property would hide that it can be `undefined`.
  */
 export type RouteHandler<T extends HandlerTypes, Raw = T["output"]> = ((
   request: NextRequest,
   context: { params: Promise<any> },
 ) => Promise<Response>) &
-  TypedHandler<T> & { readonly __result?: Raw };
+  TypedHandler<T> & { readonly __result?: { raw: Raw } };

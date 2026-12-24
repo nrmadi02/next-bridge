@@ -13,6 +13,8 @@ export type OperationSchemas = {
   body?: { schema: JsonSchema; required: boolean };
   /** One chunk for a stream. `undefined` if there is no content, and for a file. */
   output?: JsonSchema;
+  /** The handler can also return nothing, which is sent as 204. Only with `output`, and not for a stream. */
+  outputOptional?: true;
   /** `data` is `undefined` if the error has none. */
   errors: { code: string; data?: JsonSchema }[];
 };

@@ -7,7 +7,7 @@ import { defineFile, defineHandler, defineStream } from "../../src/server/index"
 type Equal<A, B> = (<T>() => T extends A ? 1 : 2) extends <T>() => T extends B ? 1 : 2 ? true : false;
 const assert = <T extends true>(_value?: T) => {};
 
-type RawOf<H> = H extends { readonly __result?: infer Raw } ? Raw : "no marker";
+type RawOf<H> = H extends { readonly __result?: { raw: infer Raw } } ? Raw : "no marker";
 
 interface Tree {
   at: Date;
