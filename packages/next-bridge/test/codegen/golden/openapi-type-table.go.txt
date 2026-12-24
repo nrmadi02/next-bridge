@@ -1,0 +1,541 @@
+{
+  "operations": {
+    "types.echo": {
+      "params": [],
+      "query": [],
+      "form": [],
+      "body": {
+        "schema": {
+          "$ref": "example.com/app/app/api/types.Table (request)"
+        },
+        "required": true
+      },
+      "output": {
+        "$ref": "example.com/app/app/api/types.Table (response)"
+      },
+      "errors": []
+    }
+  },
+  "named": {
+    "example.com/app/app/api/types.Box[example.com/app/internal/blog.Status] (request)": {
+      "name": "BoxStatus",
+      "folder": "example.com/app/app/api/types",
+      "direction": "request",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "content": {
+            "$ref": "example.com/app/internal/blog.Status (request)"
+          }
+        },
+        "required": [
+          "content"
+        ]
+      }
+    },
+    "example.com/app/app/api/types.Box[example.com/app/internal/blog.Status] (response)": {
+      "name": "BoxStatus",
+      "folder": "example.com/app/app/api/types",
+      "direction": "response",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "content": {
+            "$ref": "example.com/app/internal/blog.Status (response)"
+          }
+        },
+        "required": [
+          "content"
+        ]
+      }
+    },
+    "example.com/app/app/api/types.Inner": {
+      "name": "Inner",
+      "folder": "example.com/app/app/api/types",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "value"
+        ]
+      }
+    },
+    "example.com/app/app/api/types.Node": {
+      "name": "Node",
+      "folder": "example.com/app/app/api/types",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "children": {
+            "type": "array",
+            "items": {
+              "$ref": "example.com/app/app/api/types.Node"
+            }
+          },
+          "label": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "children",
+          "label"
+        ]
+      }
+    },
+    "example.com/app/app/api/types.Table (request)": {
+      "name": "Table",
+      "folder": "example.com/app/app/api/types",
+      "direction": "request",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "any": {},
+          "audit": {
+            "$ref": "example.com/app/internal/audit.Entry"
+          },
+          "billing": {
+            "$ref": "example.com/app/internal/billing.Entry"
+          },
+          "bytes": {
+            "type": "string",
+            "contentEncoding": "base64"
+          },
+          "custom": {},
+          "either": {
+            "type": "string"
+          },
+          "fixed": {
+            "type": "array",
+            "items": {
+              "type": "number",
+              "format": "float"
+            },
+            "minItems": 3,
+            "maxItems": 3
+          },
+          "flag": {
+            "type": "boolean"
+          },
+          "float64": {
+            "type": "number",
+            "format": "double"
+          },
+          "generic": {
+            "$ref": "example.com/app/app/api/types.Box[example.com/app/internal/blog.Status] (request)"
+          },
+          "hint": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "int": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "int32": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": -2147483648,
+            "maximum": 2147483647
+          },
+          "int64": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "int64String": {
+            "type": "string"
+          },
+          "map": {
+            "type": "object",
+            "additionalProperties": {
+              "$ref": "example.com/app/app/api/types.Inner"
+            }
+          },
+          "objOmitempty": {
+            "$ref": "example.com/app/app/api/types.Inner"
+          },
+          "objOmitzero": {
+            "$ref": "example.com/app/app/api/types.Inner"
+          },
+          "ptr": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "ptrItems": {
+            "type": "array",
+            "items": {
+              "anyOf": [
+                {
+                  "$ref": "example.com/app/app/api/types.Inner"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "ptrOmitempty": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "minLength": 3
+          },
+          "ptrOmitzero": {
+            "anyOf": [
+              {
+                "$ref": "example.com/app/app/api/types.Inner"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "raw": {},
+          "role": {
+            "type": "string",
+            "enum": [
+              "admin",
+              "team lead"
+            ]
+          },
+          "roles": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "a",
+                "b"
+              ]
+            }
+          },
+          "slice": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "status": {
+            "$ref": "example.com/app/internal/blog.Status (request)"
+          },
+          "statusOneof": {
+            "type": "string",
+            "enum": [
+              "draft"
+            ]
+          },
+          "str": {
+            "type": "string"
+          },
+          "strOmitempty": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          },
+          "time": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "timeOmitempty": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "tree": {
+            "$ref": "example.com/app/app/api/types.Node"
+          },
+          "uint64": {
+            "type": "integer",
+            "format": "uint64",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "any",
+          "audit",
+          "billing",
+          "bytes",
+          "custom",
+          "either",
+          "fixed",
+          "flag",
+          "float64",
+          "generic",
+          "id",
+          "int",
+          "int32",
+          "int64",
+          "int64String",
+          "map",
+          "ptrItems",
+          "raw",
+          "role",
+          "roles",
+          "slice",
+          "status",
+          "statusOneof",
+          "str",
+          "text",
+          "time",
+          "tree",
+          "uint64"
+        ]
+      }
+    },
+    "example.com/app/app/api/types.Table (response)": {
+      "name": "Table",
+      "folder": "example.com/app/app/api/types",
+      "direction": "response",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "any": {},
+          "audit": {
+            "$ref": "example.com/app/internal/audit.Entry"
+          },
+          "billing": {
+            "$ref": "example.com/app/internal/billing.Entry"
+          },
+          "bytes": {
+            "type": "string",
+            "contentEncoding": "base64"
+          },
+          "custom": {},
+          "either": {
+            "type": "string"
+          },
+          "fixed": {
+            "type": "array",
+            "items": {
+              "type": "number",
+              "format": "float"
+            },
+            "minItems": 3,
+            "maxItems": 3
+          },
+          "flag": {
+            "type": "boolean"
+          },
+          "float64": {
+            "type": "number",
+            "format": "double"
+          },
+          "generic": {
+            "$ref": "example.com/app/app/api/types.Box[example.com/app/internal/blog.Status] (response)"
+          },
+          "hint": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "int": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "int32": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": -2147483648,
+            "maximum": 2147483647
+          },
+          "int64": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "int64String": {
+            "type": "string"
+          },
+          "map": {
+            "type": "object",
+            "additionalProperties": {
+              "$ref": "example.com/app/app/api/types.Inner"
+            }
+          },
+          "objOmitempty": {
+            "$ref": "example.com/app/app/api/types.Inner"
+          },
+          "objOmitzero": {
+            "$ref": "example.com/app/app/api/types.Inner"
+          },
+          "ptr": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "ptrItems": {
+            "type": "array",
+            "items": {
+              "anyOf": [
+                {
+                  "$ref": "example.com/app/app/api/types.Inner"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "ptrOmitempty": {
+            "type": "string"
+          },
+          "ptrOmitzero": {
+            "$ref": "example.com/app/app/api/types.Inner"
+          },
+          "raw": {},
+          "role": {
+            "type": "string",
+            "enum": [
+              "admin",
+              "team lead"
+            ]
+          },
+          "roles": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "a",
+                "b"
+              ]
+            }
+          },
+          "slice": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "status": {
+            "$ref": "example.com/app/internal/blog.Status (response)"
+          },
+          "statusOneof": {
+            "type": "string",
+            "enum": [
+              "draft"
+            ]
+          },
+          "str": {
+            "type": "string"
+          },
+          "strOmitempty": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          },
+          "time": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "timeOmitempty": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "tree": {
+            "$ref": "example.com/app/app/api/types.Node"
+          },
+          "uint64": {
+            "type": "integer",
+            "format": "uint64",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "any",
+          "audit",
+          "billing",
+          "bytes",
+          "custom",
+          "either",
+          "fixed",
+          "flag",
+          "float64",
+          "generic",
+          "id",
+          "int",
+          "int32",
+          "int64",
+          "int64String",
+          "map",
+          "objOmitempty",
+          "ptr",
+          "ptrItems",
+          "raw",
+          "role",
+          "roles",
+          "slice",
+          "status",
+          "statusOneof",
+          "str",
+          "text",
+          "time",
+          "timeOmitempty",
+          "tree",
+          "uint64"
+        ]
+      }
+    },
+    "example.com/app/internal/audit.Entry": {
+      "name": "Entry",
+      "folder": "example.com/app/internal/audit",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "actor": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "actor"
+        ]
+      }
+    },
+    "example.com/app/internal/billing.Entry": {
+      "name": "Entry",
+      "folder": "example.com/app/internal/billing",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "cents": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": -2147483648,
+            "maximum": 2147483647
+          }
+        },
+        "required": [
+          "cents"
+        ]
+      }
+    },
+    "example.com/app/internal/blog.Status (request)": {
+      "name": "Status",
+      "folder": "example.com/app/internal/blog",
+      "direction": "request",
+      "schema": {
+        "type": "string"
+      }
+    },
+    "example.com/app/internal/blog.Status (response)": {
+      "name": "Status",
+      "folder": "example.com/app/internal/blog",
+      "direction": "response",
+      "schema": {
+        "type": "string",
+        "enum": [
+          "draft",
+          "published"
+        ]
+      }
+    }
+  }
+}
