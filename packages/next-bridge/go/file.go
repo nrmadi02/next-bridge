@@ -49,7 +49,7 @@ func File[Req any](fn func(context.Context, Req) (FileResult, error), opts ...Op
 		r = r.WithContext(ctx)
 		cfg := newConfig()
 		var files uploads
-		defer files.remove()
+		defer files.remove(r.Context())
 		d := &download{connection: newConnection(w, r, cancel), buffer: make([]byte, 32<<10)}
 		defer d.unwatch()
 		defer d.closeBody()

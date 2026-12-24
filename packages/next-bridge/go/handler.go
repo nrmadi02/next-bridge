@@ -49,7 +49,7 @@ func Handle[Req, Res any](fn func(context.Context, Req) (Res, error), opts ...Op
 		cfg := newConfig()
 		result, err := protect(func() (*reply, error) {
 			var files uploads
-			defer files.remove()
+			defer files.remove(r.Context())
 			req, e, err := prepare[Req](r, &cfg, &files, opts)
 			if err != nil {
 				return nil, err

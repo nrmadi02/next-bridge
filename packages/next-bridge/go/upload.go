@@ -3,6 +3,7 @@ package bridge
 import (
 	"bufio"
 	"bytes"
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -93,14 +94,15 @@ func (u *uploads) store(content io.Reader) (io.ReaderAt, int64, error) {
 	return io.NewSectionReader(u.file, start, size), size, err
 }
 
-func (u *uploads) remove() {
+// remove uses ctx only for the log.
+func (u *uploads) remove(ctx context.Context) {
 	u.removed.Store(true)
 	if u.file == nil {
 		return
 	}
 	_ = u.file.Close() // Windows only removes closed files
 	if err := os.Remove(u.file.Name()); err != nil {
-		slog.Error("next-bridge: a temporary file could not be removed", "error", err)
+		slog.ErrorContext(ctx, "next-bridge: a temporary file could not be removed", "error", err)
 	}
 }
 

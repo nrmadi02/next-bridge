@@ -14,6 +14,9 @@ import (
 	"testing"
 )
 
+// builtinLogger is the logger of a program that does not set one.
+var builtinLogger = slog.Default()
+
 func TestMain(m *testing.M) {
 	// Tests that look at the log set their own logger.
 	slog.SetDefault(slog.New(slog.DiscardHandler))

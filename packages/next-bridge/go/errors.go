@@ -103,6 +103,8 @@ func WithErrors(errs ...DomainError) Option {
 	})
 }
 
+// panicError has no method Unwrap: a panic is always an internal error, also if its value is an error
+// with a response of its own.
 type panicError struct {
 	value any
 	stack []byte
@@ -122,7 +124,7 @@ func errorReply(r *http.Request, cfg *config, err error) *reply {
 		return internalError(r, err).reply()
 	})
 	if failed != nil {
-		// The data of the error cannot be encoded, or its method Error panics.
+		// The data of the error cannot be encoded, or one of its methods panics.
 		result, _ = internalError(r, failed).reply()
 	}
 	return result
@@ -144,14 +146,21 @@ func (e *bridgeError) reply() (*reply, error) {
 	return &reply{status: e.status, body: data}, err
 }
 
-// internalError logs the details. The client only gets them if NODE_ENV is "development".
+// internalError logs the error itself, so that a slog handler can examine it. The client only gets
+// its text, and only if NODE_ENV is "development".
 func internalError(r *http.Request, err error) *bridgeError {
-	text := err.Error()
 	level := slog.LevelError
-	if r.Context().Err() != nil && errors.Is(err, context.Canceled) {
-		level = slog.LevelDebug // the client is gone, which is not a problem of the server
+	text, failed := protect(func() (string, error) {
+		if r.Context().Err() != nil && errors.Is(err, context.Canceled) {
+			level = slog.LevelDebug // the client is gone, which is not a problem of the server
+		}
+		return err.Error(), nil
+	})
+	if failed != nil {
+		// A method of the error panics, so a slog handler could not use it either.
+		err, text, level = failed, failed.Error(), slog.LevelError
 	}
-	args := []any{"method", r.Method, "path", r.URL.Path, "error", text}
+	args := []any{"method", r.Method, "path", r.URL.Path, "error", err}
 	if p := (*panicError)(nil); errors.As(err, &p) {
 		args = append(args, "stack", string(p.stack))
 	}

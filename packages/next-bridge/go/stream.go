@@ -54,7 +54,7 @@ func Stream[Req, Chunk any](fn func(context.Context, Req, Emitter[Chunk]) error,
 				return nil, errors.New("the chunks of a stream cannot be bridge.Empty")
 			}
 			var files uploads
-			defer files.remove()
+			defer files.remove(r.Context())
 			req, e, err := prepare[Req](r, &cfg, &files, opts)
 			if err != nil {
 				return nil, err
