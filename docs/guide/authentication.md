@@ -7,7 +7,7 @@ next-bridge has no login of its own. You write the check, next-bridge runs it be
 
 ## Write a guard
 
-A guard is a function that finds out who is calling. Write one, and use it in every route that is not for everyone. It must fail closed: without a valid session, it returns an error, and never an empty user.
+A guard is a function that finds out who is calling. Write one, and use it in every route that is not for everyone. It must fail closed: without a valid session, it returns an error, and never an empty user. Do not use a function of a login library directly if its result is an object that can say "no user", such as `{ user: null }`. next-bridge cannot see that.
 
 In Go, for example in `internal/auth/auth.go`:
 
@@ -115,14 +115,15 @@ export const GET = defineHandler({
 - In TypeScript, do not forget the `await`. Without it, the call in the handler rejects nobody, and Next.js only logs an `unhandledRejection`. With `before`, the request is still rejected.
 - The guard works in the same way for a [stream](streaming.md) and a [file](files.md).
 
-A guard that is written wrongly rejects everyone:
+A guard that returns the wrong thing rejects everyone:
 
 - An empty result without an error, such as `nil`, `false`, or a struct with only zero values, becomes an `INTERNAL_SERVER_ERROR`. In TypeScript, a guard that can return `null`, `undefined`, or `false` does not compile.
+- The same happens if the guard returns its rejection as the result. In TypeScript, throw `ErrUnauthorized.new(...)`, and do not return it or a `Response`. In Go, return it as the error.
 - If there is no user, for example because you check an API key, return `true`. In Go, `bridge.Empty` works too. In TypeScript, a function that you write outside of `defineGuard` needs the return type `Promise<true>` for that.
 
 A guard gets no input, and it must not read the body, because the handler would then find it empty. In Go, all callers in a request get the same value, so do not change what a pointer in it points to.
 
-next-bridge has no guard for all routes at once, so nothing reminds you of a missing one. Write a [test](testing.md) that calls each private route without a cookie and expects status 401.
+next-bridge has no guard for all routes at once, so a route can miss one. The next section shows how to find it. Also write a [test](testing.md) that calls each private route without a cookie and expects status 401.
 
 ### Find routes without a guard
 
@@ -284,6 +285,8 @@ export const requireAdmin = defineGuard(async (request) => {
   return user;
 });
 ```
+
+In TypeScript, the `await` is needed here too. Without it, the second guard does not wait for the first one, and lets everyone pass, also with `before`.
 
 Use it like the first one, with `bridge.Before(auth.RequireAdmin)` or `before: requireAdmin`. If the user is not an admin, the caller gets `FORBIDDEN`. An error of your own must be [listed in the route](errors.md#define-an-error), as for a handler.
 
