@@ -27,7 +27,8 @@ export const POST = defineHandler({
     note: z.string().max(500).nullish(),
   }),
   handler: async function create({ body, res }) {
-    const post = { id: "43", title: body.title, note: body.note ?? null, createdAt: new Date() };
+    const { title, status, note = null } = body;
+    const post = { id: "43", title, status, note, createdAt: new Date() };
 
     res.status(201);
     res.headers.set("Location", `/posts/${post.id}`);

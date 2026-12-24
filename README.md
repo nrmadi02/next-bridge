@@ -222,7 +222,7 @@ The [website](https://nrmadi.my.id/en/library/next-go-bridge) shows a route chan
 |---|---|
 | **Start** | [Quick start](docs/guide/quick-start.md) · [Writing routes](docs/guide/writing-routes.md) · [Calling routes](docs/guide/calling-routes.md) · [AI agents](docs/guide/ai-agents.md) |
 | **Build** | [Validation](docs/guide/validation.md) · [Errors](docs/guide/errors.md) · [Authentication](docs/guide/authentication.md) · [Streaming](docs/guide/streaming.md) · [Uploads and downloads](docs/guide/files.md) · [React Query and SWR](docs/guide/react-query-and-swr.md) · [Direct calls](docs/guide/direct-calls.md) |
-| **Ship** | [Deployment](docs/guide/deployment.md) · [Limitations](docs/guide/limitations.md) |
+| **Ship** | [Testing](docs/guide/testing.md) · [Deployment](docs/guide/deployment.md) · [Limitations](docs/guide/limitations.md) |
 | **Decide** | [Go and TypeScript](docs/guide/go-and-typescript.md) · [Comparison with Morph](docs/guide/comparison-with-morph.md) |
 
 ## Project status

@@ -97,7 +97,31 @@ switch (result.error.code) {
 }
 ```
 
-With `try` and `catch`, use `isError`:
+With `try` and `catch`, use `isError`. It gives the error the same types:
+
+<!-- source: shared/examples/errors.ts#any-code -->
+```ts
+try {
+  const post = await api.posts.update({ id, body: { title } });
+  return `Saved: ${post.title}`;
+} catch (error) {
+  if (!api.posts.update.isError(error)) throw error; // not from this call
+  switch (error.code) {
+    case "POST_LOCKED":
+      return `Locked by ${error.data.lockedBy}`;
+    case "UNAUTHORIZED":
+      return "Log in first";
+    default:
+      return "The post was not saved";
+  }
+}
+```
+
+- Without a code, `isError` accepts only errors of this call. The same code can have other data in another route.
+- Always write a `default`. After a deployment, the server can send a code that an open page does not know yet.
+- `isError` is false for everything else, such as a cancelled request. Throw it again.
+
+If you need only one code, pass it as the second argument:
 
 <!-- source: shared/examples/errors.ts#caught -->
 ```ts
@@ -109,7 +133,11 @@ try {
 }
 ```
 
-A `BridgeError` has `code`, `message`, `status`, and `data`. `status` is `undefined` if there was no response.
+With a code, `isError` does not check which call failed. The error can then come from another route that has the same code.
+
+A `BridgeError` has `code`, `message`, `status`, `data`, and `operation`. `status` is `undefined` if there was no response. `operation` is the name of the call that failed, such as `"posts.update"`.
+
+`isTemporaryError(error)` from `next-go-bridge/client` tells you if the same request can succeed later. It is true for `NETWORK_ERROR` and for a status of 500 or more. It is false for `TOO_MANY_REQUESTS`, because repeating the request at once makes it worse. [React Query and SWR](react-query-and-swr.md#retries) can use it.
 
 If you cancel a request, the call throws the reason of the signal, and not a `BridgeError`. This is also true for `safe`.
 
@@ -158,3 +186,85 @@ So send an error from the handler, such as `UNAUTHORIZED`, and let the caller re
 Any other error, a panic in Go, and an error that the route does not list become `INTERNAL_SERVER_ERROR`. The server writes the details to its log. The caller only gets them if `NODE_ENV` is `development`.
 
 In Go, this includes a panic in the handler, but not in a goroutine that you start yourself. Such a panic ends the Go server with all its requests, as in every Go program. Call `recover` in the goroutine.
+
+### Send them to another service
+
+In Go, next-bridge writes these errors with the default logger of [`log/slog`](https://pkg.go.dev/log/slog), and with the context of the request. So a service such as Sentry or Datadog can get them from a `slog` handler. Some of these services have a handler of their own. This package has one that you can fill in:
+
+<!-- source: go/internal/errorlog/errorlog.go -->
+```go
+// Package errorlog sends the internal errors of the routes that import it to another service.
+package errorlog
+
+import (
+	"context"
+	"log/slog"
+	"os"
+)
+
+func init() {
+	slog.SetDefault(slog.New(handler{slog.NewTextHandler(os.Stderr, nil), send}))
+}
+
+// send gets the original error. For a panic, stack says where it happened.
+func send(ctx context.Context, err error, stack string) {
+	// Call the SDK of your service here.
+}
+
+// handler writes the log, and also passes the errors to send.
+type handler struct {
+	slog.Handler
+	send func(ctx context.Context, err error, stack string)
+}
+
+func (h handler) Handle(ctx context.Context, record slog.Record) error {
+	var err error
+	var stack string
+	record.Attrs(func(attr slog.Attr) bool {
+		switch attr.Key {
+		case "error":
+			err, _ = attr.Value.Any().(error)
+		case "stack":
+			stack = attr.Value.String()
+		}
+		return true
+	})
+	if err != nil && record.Level >= slog.LevelError {
+		h.send(ctx, err, stack)
+	}
+	return h.Handler.Handle(ctx, record)
+}
+
+// Without these two, the loggers from slog.With and slog.WithGroup would not call send.
+
+func (h handler) WithAttrs(attrs []slog.Attr) slog.Handler {
+	return handler{h.Handler.WithAttrs(attrs), h.send}
+}
+
+func (h handler) WithGroup(name string) slog.Handler {
+	return handler{h.Handler.WithGroup(name), h.send}
+}
+```
+
+Import it in **every** `route.go`:
+
+<!-- source: go/app/api/health/route.go#import -->
+```go
+import (
+	"context"
+	"net/http"
+	"time"
+
+	_ "example.com/docs/internal/errorlog" // sends the internal errors of this route to another service
+	bridge "github.com/nrmadi02/next-bridge/go"
+)
+```
+
+In `next dev`, each `route.go` is a process of its own, so a route without the import does not send its errors. In production, one import is enough for all routes.
+
+- The attribute `error` is the error that your handler returned, so `errors.Is` and `errors.As` work. The other attributes are `method` and `path`.
+- For a panic, `error` has only its text, and `stack` says where it happened.
+- If the caller has left, and the error is `context.Canceled`, the level is `DEBUG`, and this package does not send it.
+- `send` runs before the caller gets the answer, so it should not wait for the network.
+
+In TypeScript, the errors only go to `console.error`. next-bridge has no hook for them.

@@ -173,10 +173,13 @@ test("the examples have the results that the docs describe", async ({ page }) =>
     shortForm: { id: "42", title: "Post 42" },
     options: "AbortError",
     safe: true,
-    withMeta: { status: 201, location: "/posts/43", note: null, createdAt: "string" },
+    withMeta: { status: 201, location: "/posts/43", postStatus: "draft", note: null, createdAt: "string" },
     url: "/api/posts?tags=go&tags=web&limit=10",
     "errors.safe": ["Saved: Hello", "Locked by Ann", "body.title"],
     "errors.caught": "Ann",
+    renew: "sent twice",
+    "errors.anyCode": ["Saved: Hello", "Locked by Ann", "The post was not saved"],
+    "errors.otherOperation": ["posts.update", true, false, true],
     "errors.dates": [{ path: issue.path, message: "the event ends before it starts" }],
     "errors.withoutData": ["REPORTS_BUSY", 503, "no data"],
     "files.roundTrip": {
@@ -205,6 +208,29 @@ test("the examples have the results that the docs describe", async ({ page }) =>
     "streams.invalid": "VALIDATION_ERROR",
     "streams.again": "TypeError",
   });
+});
+
+test("a component has props with the types of a route", async ({ page }) => {
+  await page.goto("/posts/edit");
+  const title = page.getByRole("textbox", { name: "Title" });
+  await expect(title).toHaveValue("Post 1");
+  await expect(async () => {
+    await page.getByRole("button", { name: "Save" }).click();
+    await expect(page.getByText("Locked by Ann")).toBeVisible({ timeout: 500 });
+  }).toPass();
+  await title.fill("x");
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByText("The post was not saved")).toBeVisible();
+});
+
+test("the fetch option adds a header, and handles a 401", async ({ page }) => {
+  await page.goto("/custom-fetch");
+  const sent = page.waitForRequest("**/api/notes");
+  await expect(async () => {
+    await page.getByRole("button", { name: "Save" }).click({ timeout: 500 });
+    await page.waitForURL("**/login", { timeout: 1_000 });
+  }).toPass();
+  expect((await sent).headers()["x-csrf-token"]).toBe("example");
 });
 
 test("the chat component streams, stops, and cleans up", async ({ page }) => {

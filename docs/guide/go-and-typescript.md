@@ -33,10 +33,10 @@ The [demo app](../../examples/demo) has the same routes in both languages. CI se
 Your app needs Go and a `go.mod`. If it has none yet, install Go and run `npx next-go-bridge init` again.
 
 1. **Write the `route.go`** in the same folder. Use the same name for the handler function, and the same names for all fields.
-2. **Delete the `route.ts`.** A folder cannot have both.
+2. **Delete the `route.ts`.** A folder cannot have both. Until you delete it, next-bridge reports an error, and in `next dev` other routes can fail too. You do not need to restart `next dev` afterwards.
 3. **Check the types.** Run `npx next typegen` and `npx tsc --noEmit`. TypeScript reports every caller that the change breaks.
 4. **Go through the list below.** TypeScript cannot see these points.
-5. **Call the route** with a good input, a wrong input, and without a login.
+5. **Call the route** with a good input, a wrong input, and without a login. If the `route.ts` had [tests](testing.md), write them again in Go.
 
 The callers do not change. That includes React Query and SWR, because the keys stay the same.
 
@@ -54,6 +54,7 @@ The callers do not change. That includes React Query and SWR, because the keys s
 - Rules in `validate` tags see the value before such a change. For `trim().min(2)`, check the length after `strings.TrimSpace` in `Validate()`. The `path` of that issue is then `""`.
 - `optional()` becomes `omitempty`, and `nullish()` becomes a pointer. With `omitempty`, the handler cannot tell a missing value from `""` or `0`, and rules such as `min=1` do not run for those. With a pointer, they do, but the caller can also send `null`. See [Required fields](validation.md#required-fields).
 - Rules of an optional field start with `omitempty`.
+- An enum has its values in `const`s and [in `oneof`](writing-routes.md#in-go).
 - The browser knows [fewer rules from Go](validation.md#rules-from-go) than from an imported schema. The others now fail after a request. A form must handle that error too.
 - If other files import the `schema.ts`, such as a form, they still use the old rules. Change or delete it.
 - Your own messages from the schema are gone. Choose the text for your users by `path`.
@@ -101,6 +102,7 @@ These are known, and stay as they are:
 | Invalid Unicode (a lone surrogate) | Becomes `U+FFFD` | Is kept |
 | An uploaded file without a content type | `ContentType` is `""` | `type` is `text/plain` |
 | Files of a form | 1 MB in memory, the rest in a temporary file | In memory |
+| Details of internal errors | In the log of `slog`, which can [send them on](errors.md#send-them-to-another-service) | In `console.error` |
 | Variables in `next dev` | Each `route.go` is a process of its own, so routes do not share variables | |
 | [Direct calls](direct-calls.md) | Not available. The server client always uses HTTP | Can be turned on |
 | `GET` during `next build` | Never runs | With Cache Components, Next.js can run a handler that reads nothing from the request, and store its result. Call `await connection()` from `next/server` first to prevent it |

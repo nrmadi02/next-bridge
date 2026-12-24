@@ -14,6 +14,8 @@ const examples: Record<string, () => unknown> = {
   ...calls,
   "errors.safe": () => Promise.all([errors.safe("42", "Hello"), errors.safe("1", "Hello"), errors.safe("42", "x")]),
   "errors.caught": () => errors.caught("1"),
+  "errors.anyCode": () => Promise.all([errors.anyCode("42", "Hello"), errors.anyCode("1", "Hello"), errors.anyCode("42", "x")]),
+  "errors.otherOperation": errors.otherOperation,
   "errors.dates": () => errors.dates("2026-12-22", "2026-12-21"),
   "errors.withoutData": errors.withoutData,
   "files.roundTrip": files.roundTrip,

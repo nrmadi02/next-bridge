@@ -29,6 +29,34 @@ export async function caught(id: string) {
   // #endregion
 }
 
+export async function anyCode(id: string, title: string) {
+  // #region any-code
+  try {
+    const post = await api.posts.update({ id, body: { title } });
+    return `Saved: ${post.title}`;
+  } catch (error) {
+    if (!api.posts.update.isError(error)) throw error; // not from this call
+    switch (error.code) {
+      case "POST_LOCKED":
+        return `Locked by ${error.data.lockedBy}`;
+      case "UNAUTHORIZED":
+        return "Log in first";
+      default:
+        return "The post was not saved";
+    }
+  }
+  // #endregion
+}
+
+/** Whether an error of `update` is one of `getById` too: without a code, and with one. */
+export async function otherOperation() {
+  const result = await api.posts.update.safe({ id: "1", body: { title: "New title" } });
+  if (result.ok) return "no error";
+  const { getById, update } = api.posts;
+  const { error } = result;
+  return [error.operation, update.isError(error), getById.isError(error), update.isError(error, "POST_LOCKED")];
+}
+
 export async function dates(startsOn: string, endsOn: string) {
   const result = await api.events.create.safe({ body: { startsOn, endsOn } });
   return result.ok || result.error.code !== "VALIDATION_ERROR" ? "no issues" : result.error.data.issues;

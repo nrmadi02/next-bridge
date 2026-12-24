@@ -36,10 +36,17 @@ Rules are in the `validate` tag, and come from [go-playground/validator](https:/
 
 <!-- source: go/app/api/posts/route.go#create -->
 ```go
+type Status string
+
+const (
+	StatusDraft     Status = "draft"
+	StatusPublished Status = "published"
+)
+
 type CreateReq struct {
 	Body struct {
 		Title  string   `json:"title" validate:"min=3,max=100"`
-		Status string   `json:"status" validate:"oneof=draft published"`
+		Status Status   `json:"status" validate:"oneof=draft published"`
 		Tags   []string `json:"tags" validate:"max=5,dive,min=1"`
 		Note   *string  `json:"note" validate:"omitempty,max=500"`
 	}
@@ -48,12 +55,19 @@ type CreateReq struct {
 type Created struct {
 	ID        string    `json:"id"`
 	Title     string    `json:"title"`
+	Status    Status    `json:"status"`
 	Note      *string   `json:"note"`
 	CreatedAt time.Time `json:"createdAt"`
 }
 
 func create(ctx context.Context, req CreateReq) (Created, error) {
-	post := Created{ID: "43", Title: req.Body.Title, Note: req.Body.Note, CreatedAt: time.Now()}
+	post := Created{
+		ID:        "43",
+		Title:     req.Body.Title,
+		Status:    req.Body.Status,
+		Note:      req.Body.Note,
+		CreatedAt: time.Now(),
+	}
 
 	res := bridge.Response(ctx)
 	res.Status(http.StatusCreated)
@@ -95,7 +109,9 @@ func (req CreateReq) Validate() error {
 
 It runs after the other checks. The text of the error is sent to the caller, with an empty `path`.
 
-`Validate` runs only on the request struct, and not on the type of `Body` or on a struct inside it. Write `(req CreateReq)`, and not `(req *CreateReq)`.
+Write `(req CreateReq)`, and not `(req *CreateReq)`.
+
+`Validate` runs only on the request struct. If the type of `Body`, or a type inside it, has a `Validate` too, call it yourself: `func (r CreateReq) Validate() error { return r.Body.Validate() }`. If the request struct has no `Validate`, next-bridge warns about the methods that are never called.
 
 ## In TypeScript
 

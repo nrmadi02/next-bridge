@@ -18,6 +18,7 @@ The folders and the name of the handler function give the name of the call:
 - The handler must have a name. In TypeScript, that is `handler: async function getById() {}`.
 - The name is part of your API. If you change it, you have to change its callers.
 - A name can be used only once in a namespace. next-bridge reports an error with the file and line if two routes have the same one.
+- A URL can have only one route file. A folder cannot have both a `route.go` and a `route.ts`, and `(a)/posts` and `(b)/posts` cannot both have a route file, also if one of them does not use next-bridge. Next.js would fail, so next-bridge reports an error that names both files.
 
 ## Input
 
@@ -66,10 +67,17 @@ This one reads a body:
 
 <!-- source: go/app/api/posts/route.go#create -->
 ```go
+type Status string
+
+const (
+	StatusDraft     Status = "draft"
+	StatusPublished Status = "published"
+)
+
 type CreateReq struct {
 	Body struct {
 		Title  string   `json:"title" validate:"min=3,max=100"`
-		Status string   `json:"status" validate:"oneof=draft published"`
+		Status Status   `json:"status" validate:"oneof=draft published"`
 		Tags   []string `json:"tags" validate:"max=5,dive,min=1"`
 		Note   *string  `json:"note" validate:"omitempty,max=500"`
 	}
@@ -78,12 +86,19 @@ type CreateReq struct {
 type Created struct {
 	ID        string    `json:"id"`
 	Title     string    `json:"title"`
+	Status    Status    `json:"status"`
 	Note      *string   `json:"note"`
 	CreatedAt time.Time `json:"createdAt"`
 }
 
 func create(ctx context.Context, req CreateReq) (Created, error) {
-	post := Created{ID: "43", Title: req.Body.Title, Note: req.Body.Note, CreatedAt: time.Now()}
+	post := Created{
+		ID:        "43",
+		Title:     req.Body.Title,
+		Status:    req.Body.Status,
+		Note:      req.Body.Note,
+		CreatedAt: time.Now(),
+	}
 
 	res := bridge.Response(ctx)
 	res.Status(http.StatusCreated)
@@ -95,6 +110,13 @@ func POST(w http.ResponseWriter, r *http.Request) {
 	bridge.Handle(create)(w, r)
 }
 ```
+
+`Status` can only be `draft` or `published`:
+
+- The `const`s give the type of the caller: `"draft" | "published"`, in the input and in the result.
+- `oneof` makes the server check it. **The `const`s alone do not.** Go accepts any text for a type such as `Status`, so without `oneof`, `"deleted"` would reach your handler. next-bridge warns about this.
+
+If you add a value, add it in both places.
 
 A handler without input takes `bridge.Empty`. A handler that returns `bridge.Empty` sends status 204 without a body.
 
@@ -130,7 +152,8 @@ export const POST = defineHandler({
     note: z.string().max(500).nullish(),
   }),
   handler: async function create({ body, res }) {
-    const post = { id: "43", title: body.title, note: body.note ?? null, createdAt: new Date() };
+    const { title, status, note = null } = body;
+    const post = { id: "43", title, status, note, createdAt: new Date() };
 
     res.status(201);
     res.headers.set("Location", `/posts/${post.id}`);
@@ -172,6 +195,7 @@ In Go, the types of the caller come from your structs:
 | `*T` | `T \| null`. In a request, also optional |
 | `T` with `omitempty` | Optional |
 | `string` with `` `validate:"oneof=a b"` `` | `"a" \| "b"` |
+| A named `string` type with `const`s | A union of their values, as in [the example above](#in-go). In a request, it also needs `oneof` |
 | An embedded struct | Its fields are part of the outer type |
 | `any`, `json.RawMessage` | `unknown` |
 
@@ -238,7 +262,7 @@ export const PUT = defineHandler({
 });
 ```
 
-A route is a public URL. Check in each handler who is calling, and what that user can do. [Authentication](authentication.md) shows how, with a session cookie.
+A route is a public URL. Check in each handler who is calling, and what that user can do. [Authentication](authentication.md) shows how, with a session cookie, and [Testing](testing.md) how to test it.
 
 ## Options
 

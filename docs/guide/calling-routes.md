@@ -59,6 +59,53 @@ await api.health.ping(undefined, { signal: controller.signal });
 | `forward` | Server | `false` does not send the cookies and headers of the visitor, see [Cookies and headers](#cookies-and-headers) |
 | `cache`, `next` | Server | The caching options of `fetch` in Next.js, see [Caching](#caching) |
 
+### One function for all requests
+
+In the browser, `createClient` has the option `fetch`. Your function then sends the requests of all calls, also of streams and files. Change `lib/api.client.ts`, for example to send a CSRF token, and to open the login page after a 401:
+
+<!-- source: shared/lib/api.fetch.ts -->
+```ts
+import { createClient } from "next-go-bridge/client";
+import { manifest } from "../.next-bridge/generated/manifest.client";
+import { validators } from "../.next-bridge/generated/manifest.validators";
+
+const csrfToken = () => document.querySelector<HTMLMetaElement>('meta[name="csrf-token"]')?.content ?? "";
+
+export const api = createClient(manifest, {
+  validators,
+  fetch: async (request) => {
+    request.headers.set("X-CSRF-Token", csrfToken());
+    const response = await fetch(request);
+    if (response.status === 401) location.assign("/login");
+    return response;
+  },
+});
+```
+
+- `request` is a normal `Request`, with the URL, the body, the headers of the call, and its `signal`.
+- An input that [the browser rejects](validation.md#in-the-browser) does not get there.
+- The call still gets the response, so it also fails with `UNAUTHORIZED`.
+- If your function throws, the call fails with a `NETWORK_ERROR`, and your error is its `cause`.
+- If you cancel a call, it ends at once, also if your function does not use the `signal`.
+
+To send a request again, copy it before the first `fetch`. Here, `renewSession` is your own code:
+
+<!-- source: shared/lib/api.renew.ts#client -->
+```ts
+export const api = createClient(manifest, {
+  validators,
+  fetch: async (request) => {
+    const copy = request.clone(); // the body of a request can be read only once
+    const response = await fetch(request);
+    if (response.status !== 401) return response;
+    await renewSession();
+    return fetch(copy);
+  },
+});
+```
+
+`createServerClient` does not have this option. It already [forwards the cookies and headers](#cookies-and-headers) of the visitor.
+
 ## Results
 
 A call returns the data, or throws a `BridgeError`. There are other forms:
@@ -68,7 +115,7 @@ A call returns the data, or throws a `BridgeError`. There are other forms:
 | `call(input)` | The data |
 | `call.safe(input)` | `{ ok: true, data }` or `{ ok: false, error }` |
 | `call.withMeta(input)` | `{ data, status, headers }` |
-| `call.isError(error, code)` | Whether a caught error has this code |
+| `call.isError(error)`, `call.isError(error, code)` | Whether a caught error is from this call, or has this code, see [Errors](errors.md#handle-errors) |
 | `call.validate(input)` | `{ ok: true }` or `{ ok: false, error }`, [without a request](validation.md#in-the-browser). Only in the browser |
 | `call.url(input)` | The URL. Only for `GET` routes |
 | `call.queryOptions(input)`, `call.queryKey(input)`, `call.swr(input)`, `call.mutationOptions()` | For [React Query and SWR](react-query-and-swr.md) |
@@ -106,6 +153,53 @@ const url = api.posts.list.url({ tags: ["go", "web"], limit: 10 });
 ```
 
 The URL is relative, and includes the `basePath` and `trailingSlash` of your Next.js config.
+
+## Types for your own code
+
+The types of a call are also available by themselves, for example for the props of a component:
+
+<!-- source: shared/app/posts/edit/post-editor.tsx -->
+```tsx
+"use client";
+
+import type { InferError, InferInput, InferOutput } from "next-go-bridge/client";
+import { useState } from "react";
+import { api } from "@/lib/api.client";
+
+type Post = InferOutput<typeof api.posts.getById>;
+type Changes = InferInput<typeof api.posts.update>["body"];
+type UpdateError = InferError<typeof api.posts.update>;
+
+export function PostEditor({ post }: { post: Post }) {
+  const [changes, setChanges] = useState<Changes>({ title: post.title });
+  const [error, setError] = useState<UpdateError>();
+
+  async function save() {
+    const result = await api.posts.update.safe({ id: post.id, body: changes });
+    setError(result.ok ? undefined : result.error);
+  }
+
+  return (
+    <section>
+      <input aria-label="Title" value={changes.title} onChange={(event) => setChanges({ title: event.target.value })} />
+      <button onClick={save}>Save</button>
+      {error && <p>{messageOf(error)}</p>}
+    </section>
+  );
+}
+
+function messageOf(error: UpdateError) {
+  return error.code === "POST_LOCKED" ? `Locked by ${error.data.lockedBy}` : "The post was not saved";
+}
+```
+
+| Type | Result |
+|---|---|
+| `InferInput<typeof call>` | The input as an object, without the short form. `undefined` if there is no input |
+| `InferOutput<typeof call>` | The data. For a stream, one chunk. For a download, `{ blob, filename, contentType }` |
+| `InferError<typeof call>` | All errors of the call, as in the result of `safe` |
+
+They take a call, such as `typeof api.posts.update`, and not a group of calls, such as `typeof api.posts`. On the server, import them from `next-go-bridge/client/server`.
 
 ## On the server
 

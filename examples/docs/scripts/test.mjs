@@ -3,6 +3,8 @@
 // In apps/ts, the server client calls the routes without HTTP.
 // apps/ts runs with `next start`, and apps/go from its standalone build, in another folder and without Go.
 //
+// The tests of docs/guide/testing.md run too: `go test` for the routes in Go, and Vitest.
+//
 //   pnpm test [go] [ts]
 import { spawn } from "node:child_process";
 import { cpSync, existsSync, mkdtempSync, readdirSync, realpathSync, rmSync } from "node:fs";
@@ -16,12 +18,16 @@ const bin = (name) => join(root, "node_modules/.bin", name);
 /** What builds leave behind. It makes the next run faster. */
 const kept = [".next", ".next-bridge"];
 
+/** From docs/guide/testing.md, because Go does not accept the path of a folder such as [id]. */
+const testGoRoutes = `find app -name '*_test.go' -exec dirname {} \\; | sort -u |
+  while read -r folder; do (cd "$folder" && go test *.go) || exit 1; done`;
+
 const servers = new Set();
 const temporary = realpathSync(mkdtempSync(join(tmpdir(), "next-bridge-docs-")));
 process.on("exit", () => rmSync(temporary, { recursive: true, force: true }));
 
 function start(command, args, options) {
-  const child = spawn(command === process.execPath ? command : bin(command), args, { stdio: "inherit", ...options });
+  const child = spawn(["go", "sh", process.execPath].includes(command) ? command : bin(command), args, { stdio: "inherit", ...options });
   child.exited = new Promise((resolve, reject) => {
     child.once("error", reject);
     child.once("exit", (code, signal) => resolve(code ?? signal));
@@ -69,6 +75,11 @@ async function test(runtime) {
   const env = { ...process.env, NEXT_TELEMETRY_DISABLED: "1", NEXT_BRIDGE_URL: "", DOCS_OUTPUT: standalone ? "standalone" : "" };
   // This also checks the types.
   await run("next", ["build"], { cwd, env });
+  if (runtime === "go") {
+    await run("go", ["test", "./internal/..."], { cwd, env });
+    await run("sh", ["-c", testGoRoutes], { cwd, env });
+  }
+  await run("vitest", ["run"], { cwd, env });
 
   const port = await freePort();
   const url = `http://127.0.0.1:${port}`;

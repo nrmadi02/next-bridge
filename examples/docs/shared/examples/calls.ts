@@ -1,4 +1,5 @@
 import { api } from "@/lib/api.client";
+import { api as renewingApi } from "@/lib/api.renew";
 
 export async function input() {
   // #region input
@@ -58,7 +59,11 @@ export async function withMeta() {
   });
   console.log(data.id, status, headers.get("location"));
   // #endregion
-  return { status, location: headers.get("location"), note: data.note, createdAt: typeof data.createdAt };
+  // The union of an enum, also in the result.
+  const postStatus: "draft" | "published" = data.status;
+  // @ts-expect-error not one of the values
+  void (() => api.posts.create({ body: { title: "Hello", status: "deleted", tags: [] } }));
+  return { status, location: headers.get("location"), postStatus, note: data.note, createdAt: typeof data.createdAt };
 }
 
 export function url() {
@@ -67,4 +72,9 @@ export function url() {
   // "/api/posts?tags=go&tags=web&limit=10"
   // #endregion
   return url;
+}
+
+/** Without a login, so the first request gets a 401. */
+export async function renew() {
+  return (await renewingApi.notes.create({ body: { text: "sent twice" } })).text;
 }

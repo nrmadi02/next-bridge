@@ -10,6 +10,8 @@ In the folder of your app:
 npx skills add nrmadi02/next-bridge
 ```
 
+`npx next-go-bridge init` names this command too, but does not run it.
+
 [`skills`](https://github.com/vercel-labs/skills) is a tool from Vercel. It asks which agents you use, and puts the skill in the folder that they read:
 
 | Agent | Folder in your app |

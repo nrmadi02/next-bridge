@@ -46,10 +46,17 @@ func GET(w http.ResponseWriter, r *http.Request) {
 // #endregion
 
 // #region create
+type Status string
+
+const (
+	StatusDraft     Status = "draft"
+	StatusPublished Status = "published"
+)
+
 type CreateReq struct {
 	Body struct {
 		Title  string   `json:"title" validate:"min=3,max=100"`
-		Status string   `json:"status" validate:"oneof=draft published"`
+		Status Status   `json:"status" validate:"oneof=draft published"`
 		Tags   []string `json:"tags" validate:"max=5,dive,min=1"`
 		Note   *string  `json:"note" validate:"omitempty,max=500"`
 	}
@@ -58,12 +65,19 @@ type CreateReq struct {
 type Created struct {
 	ID        string    `json:"id"`
 	Title     string    `json:"title"`
+	Status    Status    `json:"status"`
 	Note      *string   `json:"note"`
 	CreatedAt time.Time `json:"createdAt"`
 }
 
 func create(ctx context.Context, req CreateReq) (Created, error) {
-	post := Created{ID: "43", Title: req.Body.Title, Note: req.Body.Note, CreatedAt: time.Now()}
+	post := Created{
+		ID:        "43",
+		Title:     req.Body.Title,
+		Status:    req.Body.Status,
+		Note:      req.Body.Note,
+		CreatedAt: time.Now(),
+	}
 
 	res := bridge.Response(ctx)
 	res.Status(http.StatusCreated)

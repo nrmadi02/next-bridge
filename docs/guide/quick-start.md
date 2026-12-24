@@ -157,6 +157,7 @@ export default function Page() {
 - [Calling routes](calling-routes.md) and [Writing routes](writing-routes.md)
 - [Authentication](authentication.md)
 - [React Query and SWR](react-query-and-swr.md), and [Streaming](streaming.md)
+- [Testing](testing.md)
 - [AI agents](ai-agents.md), if you use one to write code
 - [Deployment](deployment.md)
 - [Limitations](limitations.md), before you use next-bridge in a real project

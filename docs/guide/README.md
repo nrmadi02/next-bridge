@@ -12,6 +12,7 @@
 | [React Query and SWR](react-query-and-swr.md) | Keys, changes, data from the server, errors, and retries |
 | [Streaming](streaming.md) | Send a response in chunks, stop it, and handle its errors |
 | [Uploads and downloads](files.md) | Receive files in a form, send a file, and the size limits |
+| [Testing](testing.md) | Test a handler without a server, and code that calls a route |
 | [Go and TypeScript](go-and-typescript.md) | What is the same in both languages, what is not, and how to move a route |
 | [Deployment](deployment.md) | Build and run the app on your own server, Go versions, and security fixes |
 | [AI agents](ai-agents.md) | Teach Claude Code, Codex, Antigravity, opencode, and others how to use next-bridge |

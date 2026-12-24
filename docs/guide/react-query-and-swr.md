@@ -39,8 +39,8 @@ api.posts.list.queryKey(); // ["posts.list"]
 "use client";
 
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { isTemporaryError } from "next-go-bridge/client";
 import { type ReactNode, useState } from "react";
-import { isTemporary } from "@/lib/retry";
 
 export function Providers({ children }: { children: ReactNode }) {
   const [queryClient] = useState(
@@ -49,7 +49,7 @@ export function Providers({ children }: { children: ReactNode }) {
         defaultOptions: {
           queries: {
             staleTime: 60_000, // with 0, the browser loads prefetched data again right away
-            retry: (failures, error) => failures < 3 && isTemporary(error),
+            retry: (failures, error) => failures < 3 && isTemporaryError(error),
           },
         },
       }),
@@ -58,7 +58,7 @@ export function Providers({ children }: { children: ReactNode }) {
 }
 ```
 
-`isTemporary` is explained in [Retries](#retries).
+`isTemporaryError` is explained in [Retries](#retries).
 
 ### Load and change data
 
@@ -115,14 +115,13 @@ function messageOf(error: Error) {
 
 React Query does not accept `undefined` as data. If a route returns nothing, the data is `null`.
 
-`getQueryData` does not know the type of the data, because a key is only a list. Give it the type:
+`getQueryData` does not know the type of the data, because a key is only a list. Give it the type, with [`InferOutput`](calling-routes.md#types-for-your-own-code):
 
 <!-- source: shared/examples/keys.ts#cached -->
 ```ts
 const options = api.posts.getById.queryOptions("42");
 await queryClient.prefetchQuery(options);
-type Post = Awaited<ReturnType<typeof options.queryFn>>;
-const post = queryClient.getQueryData<Post>(options.queryKey);
+const post = queryClient.getQueryData<InferOutput<typeof api.posts.getById>>(options.queryKey);
 ```
 
 ### Load on the server first
@@ -261,9 +260,9 @@ export default function Page() {
 ```tsx
 "use client";
 
+import { isTemporaryError } from "next-go-bridge/client";
 import type { ReactNode } from "react";
 import { SWRConfig } from "swr";
-import { isTemporary } from "@/lib/retry";
 
 export function Providers({ fallback, children }: { fallback: Record<string, unknown>; children: ReactNode }) {
   return (
@@ -271,7 +270,7 @@ export function Providers({ fallback, children }: { fallback: Record<string, unk
       value={{
         fallback,
         provider: () => new Map(), // a new cache for each visit, because an old one would hide `fallback`
-        shouldRetryOnError: isTemporary,
+        shouldRetryOnError: isTemporaryError,
       }}
     >
       {children}
@@ -287,7 +286,7 @@ export function Providers({ fallback, children }: { fallback: Record<string, unk
 
 ## Errors
 
-`error` is the `BridgeError` of the call, but both libraries give it a general type. `isError` checks the code, and gives the type of `data`, as in `messageOf` above. See [Errors](errors.md#handle-errors).
+`error` is the `BridgeError` of the call, but both libraries give it a general type. `isError` gives it the type of the call back: with a code as in `messageOf` above, or without one, for a `switch` over all codes. See [Errors](errors.md#handle-errors).
 
 An input that [the browser rejects](validation.md#in-the-browser) becomes the same kind of error, without a request.
 
@@ -295,17 +294,4 @@ An input that [the browser rejects](validation.md#in-the-browser) becomes the sa
 
 By default, both libraries repeat a query after every error: React Query three times, and SWR without a limit, with longer and longer pauses. That includes errors that stay the same, such as `VALIDATION_ERROR` and `UNAUTHORIZED`. The user then sees the message only after some seconds.
 
-This function finds the errors that can go away:
-
-<!-- source: shared/lib/retry.ts -->
-```ts
-import { BridgeError } from "next-go-bridge/client";
-
-/** Whether the same request can succeed later. A wrong input or a missing login stays wrong. */
-export function isTemporary(error: unknown): boolean {
-  if (!(error instanceof BridgeError)) return false;
-  return error.code === "NETWORK_ERROR" || (error.status ?? 0) >= 500;
-}
-```
-
-Pass it to `retry` in React Query, and to `shouldRetryOnError` in SWR, as in the two providers above. Mutations are not repeated by default.
+`isTemporaryError` from `next-go-bridge/client` finds the errors that can go away: `NETWORK_ERROR`, and a status of 500 or more. Pass it to `retry` in React Query, and to `shouldRetryOnError` in SWR, as in the two providers above. Mutations are not repeated by default.

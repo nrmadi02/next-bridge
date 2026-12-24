@@ -19,12 +19,13 @@ The guide for the installed version is in `node_modules/next-go-bridge/docs/`, i
 | `quick-start.md` | Install next-bridge, or set it up |
 | `writing-routes.md` | Use query parameters, catch-all folders, cookies, headers, or route options, or need the table of Go and TypeScript types |
 | `validation.md` | Write rules, optional fields, or a form that checks its input in the browser |
-| `calling-routes.md` | Call a route on the server, use caching, or fix a call that fails in `next build` |
-| `errors.md` | Define an error, or need the list of built-in codes |
+| `calling-routes.md` | Call a route on the server, add a header or handle a 401 for all calls, use caching, or fix a call that fails in `next build` |
+| `errors.md` | Define an error, need the list of built-in codes, or send the errors of Go routes to another service |
 | `authentication.md` | Write a route that is not for everyone, or a login |
 | `react-query-and-swr.md` | Use React Query or SWR |
 | `streaming.md` | Send or read a response in chunks |
 | `files.md` | Receive or send files |
+| `testing.md` | Write a test for a handler, or for code that calls a route |
 | `go-and-typescript.md` | Move a route from one language to the other |
 | `direct-calls.md` | Turn on `direct`, which skips `proxy.ts` |
 | `deployment.md`, `limitations.md` | Build for production, or meet something that does not work |
@@ -101,7 +102,8 @@ func PATCH(w http.ResponseWriter, r *http.Request) {
 
 - The input is one struct. A tag says where a field comes from: `path:"id"`, `query:"limit"`, or `form:"file"`. The JSON body is a field named `Body`. Without input, take `bridge.Empty`. To send no content, return `bridge.Empty`.
 - A plain field is required. A pointer, or `omitempty` in its `query` or `json` tag, makes it optional. Start its rules with `omitempty` too: `` Limit *int32 `query:"limit" validate:"omitempty,min=1,max=50"` ``. Use a pointer if the rules must reject `0` or `""`, because a plain field with `omitempty` accepts them.
-- The rules in `validate` are from go-playground/validator. Rules for the items of a list come after `dive`. For a rule across fields, add `func (req UpdateReq) Validate() error`. Only the server runs it, and its issue has an empty `path`.
+- The rules in `validate` are from go-playground/validator. Rules for the items of a list come after `dive`. For a rule across fields, add `func (req UpdateReq) Validate() error`. Only the server runs it, and its issue has an empty `path`. A `Validate` on the type of `Body` does not run by itself, so call it there: `return req.Body.Validate()`.
+- For a fixed set of values, use a named type with `const`s, and repeat the values in `oneof`: `type Status string`, `const StatusDraft Status = "draft"`, and `` Status Status `json:"status" validate:"oneof=draft published"` ``. The caller gets a union. The `const`s alone do not check the input on the server. Use the same type in the result.
 - Give every field of a result a `json` tag. That name is what the caller sees.
 - Return errors, do not panic. `bridge.NotFound("...")` reaches the caller as the code `NOT_FOUND`, `bridge.Unauthorized("...")` as `UNAUTHORIZED`, and so on. These are always in the types. List only your own errors, from `bridge.DefineError`, in `bridge.WithErrors`. Any other error becomes `INTERNAL_SERVER_ERROR`, and its text goes to the log.
 - `bridge.Request(ctx)` is the HTTP request. `bridge.Response(ctx)` sets the status, headers, and cookies.
@@ -261,12 +263,15 @@ In a form, `safe` is enough. In the browser, it checks the input first, and retu
 
 | Also | Result |
 |---|---|
-| `call.isError(error, code)` | Whether an error that you caught has this code |
+| `call.isError(error)` | Whether an error that you caught is from this call. Then use `switch (error.code)`, with a `default` |
+| `call.isError(error, code)` | Whether it has this code |
 | `call.withMeta(input)` | `{ data, status, headers }` |
 | `call.validate(input)` | Checks the input without a request, for example while someone types. Only in the browser |
 | `call.url(input)` | The URL of a `GET` route |
-| `call.queryOptions(input)`, `call.queryKey(input)`, `call.swr(input)`, `call.mutationOptions()` | For React Query and SWR |
+| `call.queryOptions(input)`, `call.queryKey(input)`, `call.swr(input)`, `call.mutationOptions()` | For React Query and SWR. Use `isTemporaryError` from `next-go-bridge/client` to decide about a retry |
 | `call.stream(input)` | The chunks of a stream, for `for await` |
+
+Do not write a type for the props of a component by hand. Use `InferOutput<typeof api.posts.getById>`, `InferInput`, and `InferError`, from `next-go-bridge/client`, or on the server from `next-go-bridge/client/server`.
 
 ## Rules
 

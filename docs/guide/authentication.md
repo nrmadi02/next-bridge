@@ -124,7 +124,7 @@ export const DELETE = defineHandler({
 
 These [errors are built in](errors.md#built-in-errors), so you do not list them in the route.
 
-- next-bridge has no middleware, so nothing reminds you of a missing check. Write a test that calls each private route without a cookie and expects status 401.
+- next-bridge has no middleware, so nothing reminds you of a missing check. Write a [test](testing.md) that calls each private route without a cookie and expects status 401.
 - The input is checked before your handler runs. A caller without a session can therefore get a `VALIDATION_ERROR`.
 - In a [stream](streaming.md), check before the first chunk. The caller then gets a normal error with its status.
 
@@ -251,6 +251,10 @@ export default function Page() {
 - With `forward: false`, no cookies are sent. The handler then answers `UNAUTHORIZED`.
 - A `redirect()` inside the handler [does not move the visitor](errors.md#redirects). Do it in the page.
 - A Server Action is a public URL too. If it does more than call a route, it needs a check of its own.
+
+## Use it in a Client Component
+
+Any call can fail with `UNAUTHORIZED`, for example because the session has expired. To open the login page in one place, use the [`fetch` option](calling-routes.md#one-function-for-all-requests) of the client.
 
 ## proxy.ts is not enough
 

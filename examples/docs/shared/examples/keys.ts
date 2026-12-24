@@ -1,6 +1,6 @@
 import { QueryClient, QueryObserver } from "@tanstack/react-query";
+import { type InferOutput, isTemporaryError } from "next-go-bridge/client";
 import { api } from "@/lib/api.client";
-import { isTemporary } from "@/lib/retry";
 
 export function keys() {
   // #region keys
@@ -22,13 +22,12 @@ export async function cached() {
   // #region cached
   const options = api.posts.getById.queryOptions("42");
   await queryClient.prefetchQuery(options);
-  type Post = Awaited<ReturnType<typeof options.queryFn>>;
-  const post = queryClient.getQueryData<Post>(options.queryKey);
+  const post = queryClient.getQueryData<InferOutput<typeof api.posts.getById>>(options.queryKey);
   // #endregion
   return post?.title;
 }
 
-/** How often React Query runs a query with a wrong input, by default and with `isTemporary`. */
+/** How often React Query runs a query with a wrong input, by default and with `isTemporaryError`. */
 export function attempts() {
   const count = (retry: { retry?: (failures: number, error: Error) => boolean }) =>
     new Promise<number>((resolve) => {
@@ -49,5 +48,5 @@ export function attempts() {
         resolve(runs);
       });
     });
-  return Promise.all([count({}), count({ retry: (failures, error) => failures < 3 && isTemporary(error) })]);
+  return Promise.all([count({}), count({ retry: (failures, error) => failures < 3 && isTemporaryError(error) })]);
 }
