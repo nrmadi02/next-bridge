@@ -52,6 +52,31 @@ for (const runtime of runtimes) {
       }
     });
 
+    test("a guard does not change what the browser checks before it sends", async ({ page }) => {
+      const requests = apiRequests(page);
+      await page.goto("/lab");
+      await page.waitForFunction(() => window.demo);
+      const save = (client: "api" | "unchecked", text: string) =>
+        page.evaluate(async ({ client, runtime, text }) => {
+          const result = await window.demo![client][runtime].lab.guard.save.safe({ body: { text } });
+          return result.ok ? result.data : { code: result.error.code, status: result.error.status };
+        }, { client, runtime, text });
+
+      const notSent = { code: "VALIDATION_ERROR", status: undefined };
+      const unauthorized = { code: "UNAUTHORIZED", status: 401 };
+      expect(await save("api", "")).toEqual(notSent);
+      expect(requests).toEqual([]);
+      expect(await save("api", "hi")).toEqual(unauthorized);
+      expect(await save("unchecked", "")).toEqual(unauthorized);
+
+      await page.evaluate((runtime) => window.demo!.api[runtime].session.login({ body: { user: "alice" } }), runtime);
+      requests.length = 0;
+      expect(await save("api", "")).toEqual(notSent);
+      expect(requests).toEqual([]);
+      expect(await save("unchecked", "")).toEqual({ code: "VALIDATION_ERROR", status: 400 });
+      expect(await save("api", "hi")).toEqual({ user: "alice", text: "hi" });
+    });
+
     test("a form shows all errors per field, and is sent once it is valid", async ({ page }) => {
       const requests = apiRequests(page);
       await page.goto("/form");

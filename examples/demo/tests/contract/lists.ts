@@ -17,6 +17,11 @@ export const unreadBodies: { name: string; request: Request; status: number }[] 
   { name: "a form with a wrong content type", request: { ...formOfSize("/lab/upload", MEGABYTE), headers: JSON_TYPE }, status: 415 },
   { name: "a form that is cut off by proxy.ts", request: formOfSize("/lab/big/proxied", 12 * MEGABYTE), status: 400 },
   { name: "a form that is not valid", request: form("/lab/upload", [], () => Buffer.alloc(MEGABYTE)), status: 400 },
+  ...[false, true].map((chunked) => ({
+    name: `a form of 20 MB that a guard rejects${chunked ? ", chunked" : ""}`,
+    request: { ...formOfSize("/lab/guard", 20 * MEGABYTE, chunked), method: "PUT" },
+    status: 401,
+  })),
 ];
 export const UNREAD = Buffer.alloc(MEGABYTE + 1, " ");
 

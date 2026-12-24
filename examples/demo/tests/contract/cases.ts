@@ -169,6 +169,29 @@ const download = (name: string, query: Record<string, string>, disposition: stri
   expected: file(10, { "content-disposition": disposition }),
 });
 
+const GUARD = "/lab/guard";
+const LOGGED_IN = { cookie: "session=alice" };
+const CROSS_SITE = { "sec-fetch-site": "cross-site" };
+const unauthorized = error(401, "UNAUTHORIZED", "You are not logged in");
+/** What the guard adds to the response. Exactly once, although the handler calls the guard as well. */
+const guarded = (expected: Expected): Expected => ({
+  ...expected,
+  headers: { ...expected.headers, "x-user": "alice" },
+  cookies: [{ name: "renewed", value: "alice", path: "/" }],
+});
+/** The guard has run, but nothing of what it has set is in the response. */
+const failedAfterGuard: Expected = {
+  ...error(409, "CONFLICT", "conflict"),
+  headers: { "content-type": "application/json", "x-user": undefined },
+};
+/** The same request without a session, and with one. */
+const guardedRequest = (name: string, request: Request, expected: Expected): Case[] => [
+  { name: `${name}, without a session`, request, expected: unauthorized },
+  { name: `${name}, with a session`, request: { ...request, headers: { ...request.headers, ...LOGGED_IN } }, expected },
+];
+const emptyGuard = (mode: Mode): Expected =>
+  error(500, "INTERNAL_SERVER_ERROR", mode === "dev" ? expect.stringMatching(/the guard returned/i) : "Internal server error");
+
 // ---------------------------------------------------------------------------
 // Cases
 // ---------------------------------------------------------------------------
@@ -796,6 +819,33 @@ export const groups: Record<string, Case[]> = {
     { name: "panic before the first byte", request: open("panic"), expected: internal },
     { name: "domain error before the first byte", request: open("domain"), expected: error(409, "OUT_OF_STOCK", "Only 2 left", { available: 2 }) },
     { name: "invalid query", request: open("whole", { size: "x" }), expected: invalid("size") },
+  ],
+
+  guards: [
+    ...guardedRequest("JSON", json("POST", GUARD, { text: "hi" }), guarded(ok({ user: "alice", text: "hi" }))),
+    ...guardedRequest("an invalid body", json("POST", GUARD, { text: "" }), invalid("body.text")),
+    ...guardedRequest("broken JSON", json("POST", GUARD, "{"), badRequest),
+    ...guardedRequest("a wrong content type", json("POST", GUARD, "{}", { "content-type": "text/plain" }), wrongType),
+    ...guardedRequest("JSON, the handler fails", json("POST", GUARD, { text: "conflict" }), failedAfterGuard),
+
+    ...guardedRequest("a stream", json("PATCH", GUARD, { chunks: 1 }), guarded(stream([["data", { user: "alice" }], ["done", {}]]))),
+    ...guardedRequest("a stream with an invalid body", json("PATCH", GUARD, { chunks: 11 }), invalid("body.chunks")),
+    ...guardedRequest("a stream, the handler fails", json("PATCH", GUARD, { chunks: 0 }), failedAfterGuard),
+
+    ...guardedRequest("a file", get(`${GUARD}?size=10`), guarded(file(10))),
+    ...guardedRequest("a file with an invalid query", get(`${GUARD}?size=x`), invalid("size")),
+    ...guardedRequest("a file, the handler fails", get(`${GUARD}?size=0`), failedAfterGuard),
+
+    ...guardedRequest("an upload", form(GUARD, [upload("file", "a.txt")], undefined, "PUT"), guarded(ok({ user: "alice", size: 7 }))),
+    ...guardedRequest("an upload without the file", form(GUARD, [title], undefined, "PUT"), invalid("file")),
+
+    // Without a session, so a guard that runs first would answer 401.
+    { name: "JSON from another site", request: json("POST", GUARD, { text: "hi" }, CROSS_SITE), expected: crossOrigin },
+    { name: "a stream from another site", request: json("PATCH", GUARD, { chunks: 1 }, CROSS_SITE), expected: crossOrigin },
+    { name: "an upload from another site", request: { ...form(GUARD, [], undefined, "PUT"), headers: CROSS_SITE }, expected: crossOrigin },
+
+    { name: "a guard that returns nil or null", request: { method: "POST", path: `${GUARD}/empty` }, expected: emptyGuard },
+    { name: "a guard that returns false", request: { method: "DELETE", path: `${GUARD}/empty` }, expected: emptyGuard },
   ],
 
   queries: [

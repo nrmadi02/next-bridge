@@ -64,7 +64,7 @@ export type Part = { name: string; value: string | Buffer; filename?: string; ty
 const BOUNDARY = "----demo-boundary";
 
 /** A request with a form. `FormData` could not send broken ones. */
-export function form(path: string, parts: Part[], change = (body: Buffer) => body): Request {
+export function form(path: string, parts: Part[], change = (body: Buffer) => body, method = "POST"): Request {
   const encoded = parts.flatMap(({ name, value, filename, type }) => [
     `--${BOUNDARY}\r\nContent-Disposition: form-data; name="${name}"${filename === undefined ? "" : `; filename="${filename}"`}\r\n`,
     `${type === undefined ? "" : `Content-Type: ${type}\r\n`}\r\n`,
@@ -72,7 +72,7 @@ export function form(path: string, parts: Part[], change = (body: Buffer) => bod
     "\r\n",
   ]);
   const body = Buffer.concat([...encoded, `--${BOUNDARY}--\r\n`].map((part) => (typeof part === "string" ? Buffer.from(part) : part)));
-  return { method: "POST", path, headers: { "content-type": `multipart/form-data; boundary=${BOUNDARY}` }, body: change(body) };
+  return { method, path, headers: { "content-type": `multipart/form-data; boundary=${BOUNDARY}` }, body: change(body) };
 }
 
 /** A form with one file, `size` bytes in total. */
