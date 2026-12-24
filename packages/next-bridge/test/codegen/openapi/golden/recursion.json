@@ -1,0 +1,386 @@
+{
+  "operations": {
+    "t.array.get": {
+      "params": [],
+      "query": [],
+      "form": [],
+      "output": {
+        "$ref": "lib/types.ts#Nested"
+      },
+      "errors": []
+    },
+    "t.jsonify.get": {
+      "params": [],
+      "query": [],
+      "form": [],
+      "output": {
+        "$ref": "app/api/t/jsonify/route.ts#TJsonifyGetOutputChildren"
+      },
+      "errors": []
+    },
+    "t.mutual.get": {
+      "params": [],
+      "query": [],
+      "form": [],
+      "output": {
+        "$ref": "lib/types.ts#A"
+      },
+      "errors": []
+    },
+    "t.never.get": {
+      "params": [],
+      "query": [],
+      "form": [],
+      "output": {
+        "$ref": "lib/types.ts#Grow<string>"
+      },
+      "errors": []
+    },
+    "t.self.get": {
+      "params": [],
+      "query": [],
+      "form": [],
+      "output": {
+        "$ref": "lib/types.ts#Link"
+      },
+      "errors": []
+    },
+    "t.toJson.get": {
+      "params": [],
+      "query": [],
+      "form": [],
+      "output": {
+        "$ref": "lib/types.ts#Wrapper"
+      },
+      "errors": []
+    },
+    "t.tuple.get": {
+      "params": [],
+      "query": [],
+      "form": [],
+      "output": {
+        "$ref": "lib/types.ts#Pair"
+      },
+      "errors": []
+    },
+    "t.union.get": {
+      "params": [],
+      "query": [],
+      "form": [],
+      "output": {
+        "type": "object",
+        "properties": {
+          "a": {
+            "anyOf": [
+              {
+                "type": "array",
+                "items": {
+                  "$ref": "lib/types.ts#Expression"
+                }
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "not": {
+                    "$ref": "lib/types.ts#Expression"
+                  }
+                },
+                "required": [
+                  "not"
+                ]
+              },
+              {
+                "type": "string"
+              }
+            ]
+          }
+        }
+      },
+      "errors": []
+    }
+  },
+  "named": {
+    "app/api/t/jsonify/route.ts#TJsonifyGetOutputChildren": {
+      "name": "TJsonifyGetOutputChildren",
+      "folder": "app/api/t/jsonify",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "at": {
+            "type": "string"
+          },
+          "children": {
+            "type": "array",
+            "items": {
+              "$ref": "app/api/t/jsonify/route.ts#TJsonifyGetOutputChildren"
+            }
+          }
+        },
+        "required": [
+          "at",
+          "children"
+        ]
+      }
+    },
+    "lib/types.ts#A": {
+      "name": "A",
+      "folder": "lib",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "b": {
+            "anyOf": [
+              {
+                "$ref": "lib/types.ts#B"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "b"
+        ]
+      }
+    },
+    "lib/types.ts#B": {
+      "name": "B",
+      "folder": "lib",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "a": {
+            "$ref": "lib/types.ts#A"
+          }
+        }
+      }
+    },
+    "lib/types.ts#Expression": {
+      "name": "Expression",
+      "folder": "lib",
+      "schema": {
+        "anyOf": [
+          {
+            "type": "array",
+            "items": {
+              "$ref": "lib/types.ts#Expression"
+            }
+          },
+          {
+            "type": "object",
+            "properties": {
+              "not": {
+                "$ref": "lib/types.ts#Expression"
+              }
+            },
+            "required": [
+              "not"
+            ]
+          },
+          {
+            "type": "string"
+          }
+        ]
+      }
+    },
+    "lib/types.ts#Grow<string>": {
+      "name": "GrowString",
+      "folder": "lib",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "next": {
+            "$ref": "lib/types.ts#Grow<string[]>"
+          },
+          "value": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "next",
+          "value"
+        ]
+      }
+    },
+    "lib/types.ts#Grow<string[]>": {
+      "name": "GrowStringArray",
+      "folder": "lib",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "next": {
+            "$ref": "lib/types.ts#Grow<string[][]>"
+          },
+          "value": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "next",
+          "value"
+        ]
+      }
+    },
+    "lib/types.ts#Grow<string[][]>": {
+      "name": "GrowStringArrayArray",
+      "folder": "lib",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "next": {
+            "$ref": "lib/types.ts#Grow<string[][][]>"
+          },
+          "value": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "required": [
+          "next",
+          "value"
+        ]
+      }
+    },
+    "lib/types.ts#Grow<string[][][]>": {
+      "name": "GrowStringArrayArrayArray",
+      "folder": "lib",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "next": {
+            "$ref": "lib/types.ts#Grow<string[][][][]>"
+          },
+          "value": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "required": [
+          "next",
+          "value"
+        ]
+      }
+    },
+    "lib/types.ts#Grow<string[][][][]>": {
+      "name": "GrowStringArrayArrayArrayArray",
+      "folder": "lib",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "next": {},
+          "value": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "array",
+                "items": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "required": [
+          "next",
+          "value"
+        ]
+      }
+    },
+    "lib/types.ts#Link": {
+      "name": "Link",
+      "folder": "lib",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "next": {
+            "$ref": "lib/types.ts#Link"
+          }
+        }
+      }
+    },
+    "lib/types.ts#Nested": {
+      "name": "Nested",
+      "folder": "lib",
+      "schema": {
+        "type": "array",
+        "items": {
+          "$ref": "lib/types.ts#Nested"
+        }
+      }
+    },
+    "lib/types.ts#Pair": {
+      "name": "Pair",
+      "folder": "lib",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "both": {
+            "type": "array",
+            "prefixItems": [
+              {
+                "type": "string"
+              },
+              {
+                "anyOf": [
+                  {
+                    "$ref": "lib/types.ts#Pair"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            ],
+            "minItems": 2,
+            "maxItems": 2
+          }
+        },
+        "required": [
+          "both"
+        ]
+      }
+    },
+    "lib/types.ts#Wrapper": {
+      "name": "Wrapper",
+      "folder": "lib",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "inner": {
+            "type": "array",
+            "items": {
+              "$ref": "lib/types.ts#Wrapper"
+            }
+          }
+        },
+        "required": [
+          "inner"
+        ]
+      }
+    }
+  },
+  "warnings": [
+    "GrowStringArrayArrayArrayArray next contains ever larger versions of the type \"Grow<string[][][][][]>\", so the document accepts every value there"
+  ]
+}

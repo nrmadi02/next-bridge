@@ -1,0 +1,838 @@
+{
+  "operations": {
+    "t.array.get": {
+      "params": [],
+      "query": [],
+      "form": [],
+      "output": {
+        "type": "array",
+        "items": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "errors": []
+    },
+    "t.arrayClass.get": {
+      "params": [],
+      "query": [],
+      "form": [],
+      "output": {
+        "type": "array",
+        "items": {
+          "$ref": "lib/types.ts#Post"
+        }
+      },
+      "errors": []
+    },
+    "t.boolean.get": {
+      "params": [],
+      "query": [],
+      "form": [],
+      "output": {
+        "type": "boolean"
+      },
+      "errors": []
+    },
+    "t.brands.get": {
+      "params": [],
+      "query": [],
+      "form": [],
+      "output": {
+        "type": "object",
+        "properties": {
+          "a": {
+            "type": "string"
+          },
+          "b": {
+            "type": "number"
+          },
+          "c": {
+            "type": "object",
+            "properties": {
+              "d": {
+                "type": "number",
+                "enum": [
+                  1
+                ]
+              }
+            },
+            "required": [
+              "d"
+            ]
+          }
+        },
+        "required": [
+          "a",
+          "b",
+          "c"
+        ]
+      },
+      "errors": []
+    },
+    "t.collections.get": {
+      "params": [],
+      "query": [],
+      "form": [],
+      "output": {
+        "type": "object",
+        "properties": {
+          "m": {
+            "type": "object"
+          },
+          "s": {
+            "type": "object"
+          }
+        },
+        "required": [
+          "m",
+          "s"
+        ]
+      },
+      "errors": []
+    },
+    "t.date.get": {
+      "params": [],
+      "query": [],
+      "form": [],
+      "output": {
+        "type": "string",
+        "format": "date-time"
+      },
+      "errors": []
+    },
+    "t.emptyArray.get": {
+      "params": [],
+      "query": [],
+      "form": [],
+      "output": {
+        "type": "array",
+        "maxItems": 0
+      },
+      "errors": []
+    },
+    "t.emptyObject.get": {
+      "params": [],
+      "query": [],
+      "form": [],
+      "output": {
+        "type": "object"
+      },
+      "errors": []
+    },
+    "t.emptyTuple.get": {
+      "params": [],
+      "query": [],
+      "form": [],
+      "output": {
+        "type": "array",
+        "maxItems": 0
+      },
+      "errors": []
+    },
+    "t.enumeration.get": {
+      "params": [],
+      "query": [],
+      "form": [],
+      "output": {
+        "type": "string",
+        "enum": [
+          "blue",
+          "red"
+        ]
+      },
+      "errors": []
+    },
+    "t.error.get": {
+      "params": [],
+      "query": [],
+      "form": [],
+      "output": {
+        "$ref": "node_modules/typescript/lib.d.ts#Error"
+      },
+      "errors": []
+    },
+    "t.functions.get": {
+      "params": [],
+      "query": [],
+      "form": [],
+      "output": {
+        "type": "object",
+        "properties": {
+          "a": {
+            "type": "number",
+            "enum": [
+              1
+            ]
+          }
+        },
+        "required": [
+          "a"
+        ]
+      },
+      "errors": []
+    },
+    "t.generic.get": {
+      "params": [],
+      "query": [],
+      "form": [],
+      "output": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "anyOf": [
+                {
+                  "$ref": "lib/types.ts#Post"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "next": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "items"
+        ]
+      },
+      "errors": []
+    },
+    "t.indexAndFields.get": {
+      "params": [],
+      "query": [],
+      "form": [],
+      "output": {
+        "type": "object",
+        "properties": {
+          "a": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "a"
+        ],
+        "additionalProperties": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ]
+        }
+      },
+      "errors": []
+    },
+    "t.intersection.get": {
+      "params": [],
+      "query": [],
+      "form": [],
+      "output": {
+        "type": "object",
+        "properties": {
+          "a": {
+            "type": "string"
+          },
+          "b": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "a",
+          "b"
+        ]
+      },
+      "errors": []
+    },
+    "t.keyRecord.get": {
+      "params": [],
+      "query": [],
+      "form": [],
+      "output": {
+        "type": "object",
+        "properties": {
+          "a": {
+            "type": "number"
+          },
+          "b": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "a",
+          "b"
+        ]
+      },
+      "errors": []
+    },
+    "t.literals.get": {
+      "params": [],
+      "query": [],
+      "form": [],
+      "output": {
+        "anyOf": [
+          {
+            "type": "boolean",
+            "enum": [
+              true
+            ]
+          },
+          {
+            "type": "number",
+            "enum": [
+              9,
+              10
+            ]
+          },
+          {
+            "type": "string",
+            "enum": [
+              "a",
+              "b"
+            ]
+          }
+        ]
+      },
+      "errors": []
+    },
+    "t.maybeFunction.get": {
+      "params": [],
+      "query": [],
+      "form": [],
+      "output": {
+        "type": "object",
+        "properties": {
+          "a": {
+            "type": "string"
+          }
+        }
+      },
+      "errors": []
+    },
+    "t.middleRest.get": {
+      "params": [],
+      "query": [],
+      "form": [],
+      "output": {
+        "type": "array",
+        "prefixItems": [
+          {
+            "type": "string"
+          }
+        ],
+        "items": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "number"
+            }
+          ]
+        },
+        "minItems": 2
+      },
+      "errors": []
+    },
+    "t.noProperties.get": {
+      "params": [],
+      "query": [],
+      "form": [],
+      "output": {
+        "type": "object"
+      },
+      "errors": []
+    },
+    "t.nullOnly.get": {
+      "params": [],
+      "query": [],
+      "form": [],
+      "output": {
+        "type": "null"
+      },
+      "errors": []
+    },
+    "t.nullable.get": {
+      "params": [],
+      "query": [],
+      "form": [],
+      "output": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "errors": []
+    },
+    "t.numberRecord.get": {
+      "params": [],
+      "query": [],
+      "form": [],
+      "output": {
+        "type": "object",
+        "additionalProperties": {
+          "type": "string"
+        }
+      },
+      "errors": []
+    },
+    "t.numericEnum.get": {
+      "params": [],
+      "query": [],
+      "form": [],
+      "output": {
+        "anyOf": [
+          {
+            "type": "number",
+            "enum": [
+              0,
+              5
+            ]
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "errors": []
+    },
+    "t.onlyTrue.get": {
+      "params": [],
+      "query": [],
+      "form": [],
+      "output": {
+        "anyOf": [
+          {
+            "type": "boolean",
+            "enum": [
+              true
+            ]
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "errors": []
+    },
+    "t.openLiterals.get": {
+      "params": [],
+      "query": [],
+      "form": [],
+      "output": {
+        "type": "string"
+      },
+      "errors": []
+    },
+    "t.optionalTuple.get": {
+      "params": [],
+      "query": [],
+      "form": [],
+      "output": {
+        "type": "array",
+        "prefixItems": [
+          {
+            "type": "string"
+          },
+          {
+            "type": [
+              "number",
+              "null"
+            ]
+          }
+        ],
+        "minItems": 1,
+        "maxItems": 2
+      },
+      "errors": []
+    },
+    "t.post.get": {
+      "params": [],
+      "query": [],
+      "form": [],
+      "output": {
+        "$ref": "lib/types.ts#Post"
+      },
+      "errors": []
+    },
+    "t.readonlyArray.get": {
+      "params": [],
+      "query": [],
+      "form": [],
+      "output": {
+        "type": "array",
+        "items": {
+          "type": "number"
+        }
+      },
+      "errors": []
+    },
+    "t.record.get": {
+      "params": [],
+      "query": [],
+      "form": [],
+      "output": {
+        "type": "object",
+        "additionalProperties": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "errors": []
+    },
+    "t.restTuple.get": {
+      "params": [],
+      "query": [],
+      "form": [],
+      "output": {
+        "type": "array",
+        "prefixItems": [
+          {
+            "type": "string"
+          }
+        ],
+        "items": {
+          "type": "number"
+        },
+        "minItems": 1
+      },
+      "errors": []
+    },
+    "t.sparseArray.get": {
+      "params": [],
+      "query": [],
+      "form": [],
+      "output": {
+        "type": "array",
+        "items": {
+          "type": [
+            "number",
+            "null"
+          ]
+        }
+      },
+      "errors": []
+    },
+    "t.string.get": {
+      "params": [],
+      "query": [],
+      "form": [],
+      "output": {
+        "type": "string"
+      },
+      "errors": []
+    },
+    "t.template.get": {
+      "params": [],
+      "query": [],
+      "form": [],
+      "output": {
+        "type": "string"
+      },
+      "errors": []
+    },
+    "t.toJson.get": {
+      "params": [],
+      "query": [],
+      "form": [],
+      "output": {
+        "type": "object",
+        "properties": {
+          "price": {
+            "type": "object",
+            "properties": {
+              "amount": {
+                "type": "string"
+              },
+              "at": {
+                "type": "string",
+                "format": "date-time"
+              }
+            },
+            "required": [
+              "amount",
+              "at"
+            ]
+          },
+          "site": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "price",
+          "site"
+        ]
+      },
+      "errors": []
+    },
+    "t.tuple.get": {
+      "params": [],
+      "query": [],
+      "form": [],
+      "output": {
+        "type": "array",
+        "prefixItems": [
+          {
+            "type": "string",
+            "format": "date-time"
+          },
+          {
+            "type": "number"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "minItems": 3,
+        "maxItems": 3
+      },
+      "errors": []
+    },
+    "t.undefinedField.get": {
+      "params": [],
+      "query": [],
+      "form": [],
+      "output": {
+        "type": "object",
+        "properties": {
+          "a": {
+            "type": "string"
+          },
+          "b": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "errors": []
+    },
+    "t.unionOfObjects.get": {
+      "params": [],
+      "query": [],
+      "form": [],
+      "output": {
+        "anyOf": [
+          {
+            "type": "object",
+            "properties": {
+              "at": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "ok": {
+                "type": "boolean",
+                "enum": [
+                  true
+                ]
+              }
+            },
+            "required": [
+              "at",
+              "ok"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "ok": {
+                "type": "boolean",
+                "enum": [
+                  false
+                ]
+              },
+              "why": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "ok"
+            ]
+          }
+        ]
+      },
+      "errors": []
+    },
+    "t.unknown.get": {
+      "params": [],
+      "query": [],
+      "form": [],
+      "output": {},
+      "errors": []
+    },
+    "t.unknownFields.get": {
+      "params": [],
+      "query": [],
+      "form": [],
+      "output": {
+        "type": "object",
+        "properties": {
+          "a": {},
+          "b": {}
+        },
+        "required": [
+          "a"
+        ]
+      },
+      "errors": []
+    },
+    "t.user.get": {
+      "params": [],
+      "query": [],
+      "form": [],
+      "output": {
+        "$ref": "lib/types.ts#User"
+      },
+      "errors": []
+    },
+    "t.utility.get": {
+      "params": [],
+      "query": [],
+      "form": [],
+      "output": {
+        "type": "object",
+        "properties": {
+          "author": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "id": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id"
+            ]
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "id": {
+            "type": "string"
+          },
+          "publishedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "draft",
+              "published"
+            ]
+          }
+        },
+        "required": [
+          "id"
+        ]
+      },
+      "errors": []
+    }
+  },
+  "named": {
+    "lib/types.ts#Post": {
+      "name": "Post",
+      "folder": "lib",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "author": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "id": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id"
+            ]
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "id": {
+            "type": "string"
+          },
+          "publishedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "draft",
+              "published"
+            ]
+          }
+        },
+        "required": [
+          "author",
+          "createdAt",
+          "id",
+          "status"
+        ]
+      }
+    },
+    "lib/types.ts#User": {
+      "name": "User",
+      "folder": "lib",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "age": {
+            "type": "number"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "age",
+          "createdAt",
+          "name"
+        ]
+      }
+    },
+    "node_modules/typescript/lib.d.ts#Error": {
+      "name": "Error",
+      "folder": "node_modules/typescript",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "cause": {},
+          "message": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "stack": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "message",
+          "name"
+        ]
+      }
+    }
+  },
+  "warnings": []
+}

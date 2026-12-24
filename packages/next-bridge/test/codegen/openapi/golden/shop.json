@@ -1,0 +1,502 @@
+{
+  "operations": {
+    "events.watch": {
+      "params": [],
+      "query": [],
+      "form": [],
+      "output": {
+        "anyOf": [
+          {
+            "type": "object",
+            "properties": {
+              "at": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "category": {
+                "$ref": "lib/shop.ts#Category"
+              }
+            },
+            "required": [
+              "at",
+              "category"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "done": {
+                "type": "boolean",
+                "enum": [
+                  true
+                ]
+              }
+            },
+            "required": [
+              "done"
+            ]
+          }
+        ]
+      },
+      "errors": []
+    },
+    "products.clear": {
+      "params": [],
+      "query": [],
+      "form": [],
+      "errors": []
+    },
+    "products.create": {
+      "description": "Adds a product.",
+      "params": [],
+      "query": [],
+      "form": [],
+      "body": {
+        "schema": {
+          "type": "object",
+          "properties": {
+            "at": {
+              "type": "string"
+            },
+            "tags": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "title": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "at",
+            "title"
+          ]
+        },
+        "required": true
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "others": {
+            "$ref": "lib/shop.ts#Page<lib/other.ts#Product>"
+          },
+          "product": {
+            "$ref": "lib/shop.ts#Product"
+          }
+        },
+        "required": [
+          "others",
+          "product"
+        ]
+      },
+      "errors": [
+        {
+          "code": "LOCKED"
+        },
+        {
+          "code": "OUT_OF_STOCK",
+          "data": {
+            "type": "object",
+            "properties": {
+              "available": {
+                "type": "number"
+              },
+              "until": {
+                "type": "string",
+                "format": "date-time"
+              }
+            },
+            "required": [
+              "available"
+            ]
+          }
+        }
+      ]
+    },
+    "products.download": {
+      "params": [
+        {
+          "name": "id",
+          "schema": {
+            "type": "string"
+          },
+          "required": true
+        }
+      ],
+      "query": [],
+      "form": [],
+      "errors": []
+    },
+    "products.invoice": {
+      "params": [
+        {
+          "name": "id",
+          "schema": {
+            "type": "string"
+          },
+          "required": true
+        }
+      ],
+      "query": [],
+      "form": [],
+      "output": {
+        "anyOf": [
+          {
+            "$ref": "lib/shop.ts#Invoice"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "errors": []
+    },
+    "products.list": {
+      "description": "Lists the products.",
+      "params": [],
+      "query": [
+        {
+          "name": "color",
+          "schema": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "blue",
+                "red"
+              ]
+            }
+          },
+          "required": false,
+          "description": "Only these colors."
+        },
+        {
+          "name": "page",
+          "schema": {},
+          "required": false
+        },
+        {
+          "name": "search",
+          "schema": {
+            "type": "string"
+          },
+          "required": true
+        }
+      ],
+      "form": [],
+      "output": {
+        "$ref": "lib/shop.ts#Page<lib/shop.ts#Product>"
+      },
+      "errors": []
+    },
+    "products.update": {
+      "description": "Changes a product.",
+      "params": [
+        {
+          "name": "id",
+          "schema": {
+            "type": "string"
+          },
+          "required": true
+        }
+      ],
+      "query": [],
+      "form": [],
+      "body": {
+        "schema": {
+          "type": "object",
+          "properties": {
+            "size": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "enum": [
+                    "m",
+                    "s"
+                  ]
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "title": {
+              "type": "string"
+            }
+          }
+        },
+        "required": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "meta": {
+            "$ref": "lib/shop.ts#Json"
+          },
+          "optional": {
+            "anyOf": [
+              {
+                "type": "array",
+                "items": {
+                  "$ref": "lib/shop.ts#Json"
+                }
+              },
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "object",
+                "additionalProperties": {
+                  "$ref": "lib/shop.ts#Json"
+                }
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "meta"
+        ]
+      },
+      "errors": []
+    },
+    "upload.upload": {
+      "params": [],
+      "query": [],
+      "form": [
+        {
+          "name": "cover",
+          "schema": {
+            "type": "string",
+            "format": "binary"
+          },
+          "required": false
+        },
+        {
+          "name": "note",
+          "schema": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "binary"
+              },
+              {
+                "type": "string"
+              }
+            ]
+          },
+          "required": true
+        },
+        {
+          "name": "photos",
+          "schema": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "binary"
+            }
+          },
+          "required": true,
+          "description": "At least one."
+        },
+        {
+          "name": "tags",
+          "schema": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "required": true
+        },
+        {
+          "name": "title",
+          "schema": {
+            "type": "string"
+          },
+          "required": true
+        }
+      ],
+      "output": {
+        "type": "number"
+      },
+      "errors": []
+    }
+  },
+  "named": {
+    "lib/other.ts#Product": {
+      "name": "Product",
+      "folder": "lib",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "sku": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "sku"
+        ]
+      }
+    },
+    "lib/shop.ts#Category": {
+      "name": "Category",
+      "folder": "lib",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "children": {
+            "type": "array",
+            "items": {
+              "$ref": "lib/shop.ts#Category"
+            }
+          },
+          "name": {
+            "type": "string"
+          },
+          "parent": {
+            "$ref": "lib/shop.ts#Category"
+          }
+        },
+        "required": [
+          "children",
+          "name"
+        ]
+      }
+    },
+    "lib/shop.ts#Invoice": {
+      "name": "Invoice",
+      "folder": "lib",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "lines": {
+            "$ref": "lib/shop.ts#Page<lib/shop.ts#Product>"
+          }
+        },
+        "required": [
+          "id",
+          "lines"
+        ]
+      }
+    },
+    "lib/shop.ts#Json": {
+      "name": "Json",
+      "folder": "lib",
+      "schema": {
+        "anyOf": [
+          {
+            "type": "array",
+            "items": {
+              "$ref": "lib/shop.ts#Json"
+            }
+          },
+          {
+            "type": "boolean"
+          },
+          {
+            "type": "number"
+          },
+          {
+            "type": "object",
+            "additionalProperties": {
+              "$ref": "lib/shop.ts#Json"
+            }
+          },
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      }
+    },
+    "lib/shop.ts#Page<lib/other.ts#Product>": {
+      "name": "PageProduct",
+      "folder": "lib",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "lib/other.ts#Product"
+            }
+          },
+          "total": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "items",
+          "total"
+        ]
+      }
+    },
+    "lib/shop.ts#Page<lib/shop.ts#Product>": {
+      "name": "PageProduct",
+      "folder": "lib",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "lib/shop.ts#Product"
+            }
+          },
+          "total": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "items",
+          "total"
+        ]
+      }
+    },
+    "lib/shop.ts#Product": {
+      "name": "Product",
+      "folder": "lib",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "addedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "category": {
+            "$ref": "lib/shop.ts#Category"
+          },
+          "price": {
+            "type": "number",
+            "description": "In cents."
+          },
+          "title": {
+            "type": "string",
+            "description": "The name in the shop.\n\nSee Category, the category, and the docs (https://example.com)."
+          }
+        },
+        "required": [
+          "addedAt",
+          "category",
+          "title"
+        ]
+      }
+    }
+  },
+  "warnings": []
+}
