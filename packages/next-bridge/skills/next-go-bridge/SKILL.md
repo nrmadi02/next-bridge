@@ -28,6 +28,7 @@ The guide for the installed version is in `node_modules/next-go-bridge/docs/`, i
 | `streaming.md` | Send or read a response in chunks |
 | `files.md` | Receive or send files |
 | `testing.md` | Write a test for a handler, or for code that calls a route |
+| `openapi.md` | Write an OpenAPI document with `npx next-go-bridge openapi`, show it with Swagger UI or Scalar, or describe a route in it with comments |
 | `go-and-typescript.md` | Move a route from one language to the other |
 | `direct-calls.md` | Turn on `direct`, which skips `proxy.ts` |
 | `deployment.md`, `limitations.md` | Build for production, or meet something that does not work |
@@ -39,6 +40,7 @@ The guide for the installed version is in `node_modules/next-go-bridge/docs/`, i
 3. **Write the route**, as below.
 4. **Call the route** with `api`.
 5. **Check it** with `npx next typegen && npx tsc --noEmit`. The first command compiles the Go routes, reports mistakes in any route with the file and line, and generates the types. If it fails, fix that first: the types are still the old ones.
+6. **If the app has an `openapi.json`** with `"x-generated-by": "next-go-bridge"`, run `npx next-go-bridge openapi`. Do not edit that file by hand.
 
 ## Write a route in Go
 

@@ -8,7 +8,6 @@ Read this page before you use next-bridge in a real project. next-bridge is in b
 ## Not available
 
 - General middleware, such as code that runs after a handler, and a guard for all routes at once. A [guard](authentication.md#write-a-guard) runs before the input is read, and each route names its own
-- An OpenAPI document
 - WebSockets
 - Requests for a part of a file, and streams that go on after a lost connection
 - The Pages Router, and webpack
@@ -21,6 +20,8 @@ Read this page before you use next-bridge in a real project. next-bridge is in b
 | Hosting | `next start`, and `output: "standalone"`. In a container, [behind nginx](deployment.md#behind-a-reverse-proxy) 1.30 | Vercel and other managed platforms. Other reverse proxies, and HTTPS |
 | React Query and SWR | React Query 5.108 and SWR 2.5 | Older versions |
 | Form libraries | React Hook Form 7.93 with `@hookform/resolvers` 7.0, and TanStack Form 1.33 | Other versions and libraries |
+| [API reference](openapi.md#show-an-api-reference) | Swagger UI 5.36 and Scalar 1.88 | Other versions and tools |
+| [Client generators](openapi.md#clients-in-other-languages) | `openapi-typescript` 7.13 and `oapi-codegen` 2.9 | Other versions and generators |
 | Browsers | Chromium | Firefox and Safari |
 | Editors | The Go language server, through its protocol | The Go extension of VS Code itself |
 
@@ -107,6 +108,14 @@ Read this page before you use next-bridge in a real project. next-bridge is in b
 - If a reverse proxy uses HTTP/1.0 to reach Next.js, a broken download [looks complete](files.md#when-a-download-fails).
 - There is no progress of uploads, and a failed download cannot be resumed.
 - A Server Component cannot pass a `Blob` to a Client Component.
+
+## OpenAPI
+
+- The [document](openapi.md) is only updated when you run the command.
+- It has no rules of schemas in TypeScript, and only [some rules from Go](openapi.md#what-is-in-it).
+- It cannot describe a [catch-all folder](openapi.md#limitations) correctly, and does not say how to log in.
+- It has all operations that use next-bridge. You cannot leave some out.
+- TypeScript 7.0 does not work with it.
 
 ## Setup and build
 

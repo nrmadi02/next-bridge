@@ -7,7 +7,7 @@
 //
 //   pnpm test [go] [ts]
 import { spawn } from "node:child_process";
-import { cpSync, existsSync, mkdtempSync, readdirSync, realpathSync, rmSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync } from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
@@ -56,6 +56,9 @@ function assemble(runtime) {
   // The keys contain the port of the server, which can be the same as in an earlier run.
   rmSync(join(app, ".next/cache/fetch-cache"), { recursive: true, force: true });
   for (const folder of ["shared", runtime]) cpSync(join(root, folder), app, { recursive: true });
+  // From docs/guide/openapi.md, so that the page with Scalar loads nothing from another server.
+  mkdirSync(join(app, "public"));
+  cpSync(join(root, "node_modules/@scalar/api-reference/dist/browser/standalone.js"), join(app, "public/scalar.js"));
   return app;
 }
 
@@ -66,6 +69,7 @@ function copyStandalone(app) {
   // The app is in a workspace, so server.js is not at the top.
   const folder = join(target, relative(join(root, "../.."), app));
   cpSync(join(app, ".next/static"), join(folder, ".next/static"), { recursive: true });
+  cpSync(join(app, "public"), join(folder, "public"), { recursive: true });
   return folder;
 }
 
@@ -73,6 +77,8 @@ async function test(runtime) {
   const standalone = runtime === "go";
   const cwd = assemble(runtime);
   const env = { ...process.env, NEXT_TELEMETRY_DISABLED: "1", NEXT_BRIDGE_URL: "", DOCS_OUTPUT: standalone ? "standalone" : "" };
+  // There is no openapi.json yet, although a route imports it.
+  await run("next-go-bridge", ["openapi"], { cwd, env });
   // This also checks the types.
   await run("next", ["build"], { cwd, env });
   if (runtime === "go") {

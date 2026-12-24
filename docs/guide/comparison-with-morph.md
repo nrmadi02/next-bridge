@@ -1,12 +1,12 @@
 # Comparison with Morph
 
-[Morph](https://github.com/morphtools/morph) also gives Next.js routes in Go a typed TypeScript client. This page compares next-bridge 1.1.0-beta.5 with Morph 0.2.0, which was released on 2026-12-22. It was checked on 2026-12-23, in the documentation and the source of that version. Morph changes quickly, so check its [current documentation](https://morphtools.dev/docs) too.
+[Morph](https://github.com/morphtools/morph) also gives Next.js routes in Go a typed TypeScript client. This page compares next-bridge 1.1.0-beta.6 with Morph 0.2.0, which was released on 2026-12-22. It was checked on 2026-12-25, in the documentation and the source of that version. Morph changes quickly, so check its [current documentation](https://morphtools.dev/docs) too.
 
 Both projects are MIT licensed, and both use the Go routes of Next.js, which are experimental.
 
 ## Where Morph is ahead
 
-- **OpenAPI.** Morph can write an [OpenAPI 3.1 document](https://morphtools.dev/docs/openapi) of your routes, for API references and clients in other languages. next-bridge cannot.
+- **An OpenAPI document that stays up to date.** Both can write one. Morph can also [update it](https://morphtools.dev/docs/openapi) during development, and its `check` command reports an old one. With next-bridge, you run [a command](openapi.md#keep-it-up-to-date).
 - **Middleware.** A Morph route folder can have a [`Middleware`](https://morphtools.dev/docs/middleware) function that runs before its routes. In next-bridge, each route names its [guard](authentication.md#write-a-guard), which can only check the caller.
 - **Checks of the response.** The client of Morph compares each response with the Go type, and reports a difference. next-bridge checks that the response is JSON, and trusts its content.
 - **More types.** Morph can turn integers into `bigint`, times into `Date`, and `[]byte` into `Uint8Array`. next-bridge offers `number` or `string`.
@@ -21,19 +21,20 @@ Both projects are MIT licensed, and both use the Go routes of Next.js, which are
 - **Files.** For the same reason, Morph has no forms with uploads, and no downloads.
 - **Errors with typed data.** Each error code can have its own data.
 - **Rules in tags.** Rules such as `min`, `max`, and `email` are in the struct. All broken rules are reported together, and many also run in the browser.
+- **More in the OpenAPI document.** The [document](openapi.md) of next-bridge has the errors of each route with their data, rules from Go such as `min` and `max`, forms, files, and streams. That of Morph has one general error, no rules, and no routes in catch-all folders.
 - **Cookies on the server.** Calls in Server Components forward the cookies of the visitor.
 - **Calls without HTTP.** The server can call a `route.ts` [directly](direct-calls.md).
 
 ## Details
 
-| | Morph 0.2.0 | next-bridge 1.1.0-beta.5 |
+| | Morph 0.2.0 | next-bridge 1.1.0-beta.6 |
 |---|---|---|
 | Routes in `route.go` | Yes | Yes |
 | Routes in `route.ts` | No | Yes |
 | Streaming | No | Yes |
 | Uploads and downloads | No | Yes |
 | React Query and SWR | Yes, with a package for each | Yes |
-| OpenAPI | Yes | No |
+| OpenAPI 3.1 | Yes, and can be updated during development | Yes, [with a command](openapi.md) |
 | Middleware | Yes, for each folder | Only [guards](authentication.md#write-a-guard), for each route |
 | The `route.go` file | Generated from functions with a `// morph:GET` comment | Written by you, and never changed |
 | Generated client | In `morph/`, which you commit | In `.next-bridge/`, which Git ignores |
@@ -51,6 +52,6 @@ Both projects are MIT licensed, and both use the Go routes of Next.js, which are
 
 ## Which one
 
-Choose Morph if all your typed routes are in Go and return JSON, and you want OpenAPI, middleware, or its tools. Choose next-bridge if you want routes in TypeScript and Go behind one client, streams, or files.
+Choose Morph if all your typed routes are in Go and return JSON, and you want middleware or its tools. Choose next-bridge if you want routes in TypeScript and Go behind one client, streams, or files.
 
 The support for the Go language server in next-bridge contains code from Morph, see [THIRD_PARTY_NOTICES](../../packages/next-bridge/go-scanner/THIRD_PARTY_NOTICES).
