@@ -1,5 +1,5 @@
 import { mkdir, readFile, readdir, rm, stat, writeFile } from "node:fs/promises";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import { emit } from "../../src/codegen/emit";
 import { generate } from "../../src/codegen/index";
@@ -162,6 +162,77 @@ describe("generate", { timeout: 120_000 }, () => {
       ["internal/blog/blog.go", "invalid-source"],
     ]);
     expect([await readGenerated(root), await modified(root)]).toEqual(before);
+  });
+
+  it("reports two files for one URL, also if one of them does not use the SDK", async () => {
+    const root = await copyApp();
+    await generate({ root });
+    const before = await readGenerated(root);
+    const plain = {
+      "app/api/go/posts/route.ts": "export const DELETE = () => new Response();\n",
+      "app/api/ts/(other)/relay/route.go": "package route\n",
+      // Not routed: private, intercepting, and below src/app although app exists.
+      "app/api/ts/_relay/route.ts": "",
+      "app/api/ts/(.)relay/route.ts": "",
+      "src/app/api/ts/relay/route.ts": "",
+      // Another URL in the same group.
+      "app/api/ts/(other)/more/route.ts": "",
+    };
+    for (const [file, content] of Object.entries(plain)) {
+      await mkdir(dirname(join(root, file)), { recursive: true });
+      await writeFile(join(root, file), content);
+    }
+    for (const scans of [undefined, new Map()]) {
+      const { diagnostics } = await generate({ root, scans });
+      expect(diagnostics.map(({ code, file, line }) => [code, file, line])).toEqual([
+        ["duplicate-route", "app/api/go/posts/route.ts", 1],
+        ["duplicate-route", "app/api/ts/relay/route.ts", 1],
+      ]);
+    }
+    expect(await readGenerated(root)).toEqual(before);
+  });
+
+  it("warns about a Validate that the SDK does not call", async () => {
+    const root = await copyApp();
+    const file = "app/api/go/checked/route.go";
+    await mkdir(dirname(join(root, file)), { recursive: true });
+    await writeFile(
+      join(root, file),
+      `package route
+
+import (
+	"context"
+	"net/http"
+
+	bridge "github.com/nrmadi02/next-bridge/go"
+)
+
+type Post struct {
+	Title string \`json:"title"\`
+}
+
+func (p Post) Validate() error { return nil }
+
+type CreateReq struct {
+	Body Post
+}
+
+func create(ctx context.Context, req CreateReq) (bridge.Empty, error) { return bridge.Empty{}, nil }
+
+func POST(w http.ResponseWriter, r *http.Request) { bridge.Handle(create)(w, r) }
+`,
+    );
+    expect((await generate({ root })).diagnostics).toEqual([
+      {
+        severity: "warning",
+        code: "uncalled-validate-method",
+        message: "The method Validate of Post is never called, because the SDK only calls the one of the request type CreateReq.",
+        hint: "Call it in a method of the request type: func (r CreateReq) Validate() error { return r.Body.Validate() }",
+        file,
+        line: 17,
+      },
+    ]);
+    expect((await readGenerated(root))["types.d.ts"]).toContain("checked: {");
   });
 
   it("writes output if there are only warnings", async () => {

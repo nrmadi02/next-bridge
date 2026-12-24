@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import type { Diagnostic, RouteIR, ScanResult } from "../../src/codegen/ir";
 import { scanTsSource } from "../../src/codegen/scan-ts";
-import { mapRoutePath, validate } from "../../src/codegen/validate";
+import { mapRoutePath, validate as validateFiles } from "../../src/codegen/validate";
 
 const fixtures = join(import.meta.dirname, "../fixtures/ir");
 const load = (file: string) => JSON.parse(readFileSync(join(fixtures, file), "utf8"));
@@ -39,6 +39,9 @@ function ts(file: string, name: string, options: string[] = [], method = "GET", 
   expect(diagnostics).toEqual([]);
   return routes[0]!;
 }
+
+/** For apps in which every route file has an operation. */
+const validate = (routes: RouteIR[]) => validateFiles(routes, [...new Set(routes.map(({ source }) => source.file))]);
 
 const builders = ["defineHandler", "defineStream", "defineFile"];
 
@@ -128,18 +131,6 @@ describe("validate", () => {
       expect(brief(validate([go("app/api/route.go", "f", 5), go("app/api/route.go", "f", 9, "POST")]))).toEqual([
         { code: "duplicate-operation", file: "app/api/route.go", line: 9 },
       ]);
-    });
-
-    it("reports a Go and a TS twin in the same folder", () => {
-      const twins = [go("app/api/post/route.go", "list"), ts("app/api/post/route.ts", "list")];
-      expect(only(twins)).toMatchObject({
-        code: "duplicate-operation",
-        file: "app/api/post/route.ts",
-        line: 3,
-        hint: "Delete one of the two files. Next.js allows only one route file in a folder.",
-      });
-      // With different names the client is unambiguous. Next itself rejects the shared URL.
-      expect(validate([twins[0]!, ts("app/api/post/route.ts", "all")])).toEqual([]);
     });
   });
 
@@ -323,5 +314,91 @@ describe("validate", () => {
       { code: "reserved-name", file: "app/api/z/[id]/route.ts", line: 3 },
       { code: "path-param-mismatch", file: "app/api/z/[id]/route.ts", line: 3 },
     ]);
+  });
+
+  describe("13. duplicate-route", () => {
+    const duplicates = (...files: string[]) => {
+      const diagnostics = validateFiles([], files);
+      expect(validateFiles([], files.toReversed())).toEqual(diagnostics);
+      for (const { severity, code, line } of diagnostics) expect([severity, code, line]).toEqual(["error", "duplicate-route", 1]);
+      return diagnostics.map(({ file, message }) => [file, message]);
+    };
+
+    it("reports route.go and route.ts in one folder once, also if their operations have the same name", () => {
+      const file = "app/api/post/route.go";
+      for (const name of ["list", "all"]) {
+        expect(only([go(file, "list"), ts("app/api/post/route.ts", name, [], "POST")])).toEqual({
+          severity: "error",
+          code: "duplicate-route",
+          message: `The URL /api/post already belongs to ${file}. Next.js serves only one route file for each URL.`,
+          hint: "Delete one of the two files, or move it to a folder with another URL.",
+          file: "app/api/post/route.ts",
+          line: 1,
+        });
+      }
+    });
+
+    it("reports files without an operation", () => {
+      expect(brief(validateFiles([ts("app/api/x/route.ts", "get")], ["app/api/x/route.go", "app/api/x/route.ts"]))).toEqual([
+        { code: "duplicate-route", file: "app/api/x/route.ts", line: 1 },
+      ]);
+    });
+
+    it("looks through groups, slots, and %5F, like Next", () => {
+      const message = (url: string, file: string) =>
+        `The URL ${url} already belongs to ${file}. Next.js serves only one route file for each URL.`;
+      expect(duplicates("app/api/(a)/x/route.ts", "app/api/(b)/x/route.ts", "app/api/x/(c)/route.go")).toEqual([
+        ["app/api/(b)/x/route.ts", message("/api/x", "app/api/(a)/x/route.ts")],
+        ["app/api/x/(c)/route.go", message("/api/x", "app/api/(a)/x/route.ts")],
+      ]);
+      expect(duplicates("app/api/@s/x/route.ts", "app/api/x/route.ts")).toEqual([
+        ["app/api/x/route.ts", message("/api/x", "app/api/@s/x/route.ts")],
+      ]);
+      expect(duplicates("src/app/api/a%5Fb/route.ts", "src/app/api/a_b/route.go")).toEqual([
+        ["src/app/api/a_b/route.go", message("/api/a_b", "src/app/api/a%5Fb/route.ts")],
+      ]);
+    });
+
+    it("reports dynamic folders that differ only in their name", () => {
+      const message = (url: string, other: string, file: string) =>
+        `The URL ${url} matches the same requests as ${other} of ${file}. Next.js serves only one route file for each URL.`;
+      expect(duplicates("app/api/x/[id]/y/route.ts", "app/api/x/[slug]/y/route.go")).toEqual([
+        ["app/api/x/[slug]/y/route.go", message("/api/x/[slug]/y", "/api/x/[id]/y", "app/api/x/[id]/y/route.ts")],
+      ]);
+      expect(duplicates("app/api/[...a]/route.ts", "app/api/[...b]/route.ts")).toHaveLength(1);
+      expect(duplicates("app/api/[[...a]]/route.ts", "app/api/[[...b]]/route.ts")).toHaveLength(1);
+    });
+
+    it("allows different URLs", () => {
+      expect(
+        duplicates(
+          "app/api/(a)/x/route.ts",
+          "app/api/(b)/y/route.ts",
+          "app/api/route.ts",
+          "app/api/x/[id]/route.ts",
+          "app/api/x/[id]/y/route.ts",
+          "app/api/x/[...id]/route.ts",
+          "app/api/x/id/route.ts",
+          "app/api/x/%5fy/route.ts",
+          "app/api/x/%5Fy/route.ts",
+        ),
+      ).toEqual([]);
+    });
+
+    it("still reports a name that is used twice in one of the files, or for another URL", () => {
+      const routes = [
+        go("app/api/post/route.go", "list"),
+        go("app/api/post/route.go", "list", 20, "POST"),
+        ts("app/api/post/route.ts", "list"),
+        ts("app/api/post/[id]/route.ts", "list", ["params: z.object({}),"]),
+      ];
+      expect(brief(validate(routes))).toEqual([
+        { code: "duplicate-operation", file: "app/api/post/route.go", line: 10 },
+        { code: "duplicate-operation", file: "app/api/post/route.go", line: 20 },
+        { code: "duplicate-route", file: "app/api/post/route.ts", line: 1 },
+        // Also a problem without route.go.
+        { code: "duplicate-operation", file: "app/api/post/route.ts", line: 3 },
+      ]);
+    });
   });
 });

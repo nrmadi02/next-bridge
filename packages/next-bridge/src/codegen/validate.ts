@@ -1,4 +1,3 @@
-import { dirname } from "node:path/posix";
 import type { Diagnostic, DiagnosticCode, RouteIR, RouteParam } from "./ir";
 
 /**
@@ -37,17 +36,56 @@ const camelCase = (segment: string) =>
   segment.replace(/[^\p{L}\p{Nd}_$]+(.?)/gu, (_, next: string) => next.toUpperCase());
 
 /**
- * Checks the merged routes of both scanners. Reports errors 1-4 of section 4.2 of the design for
- * both runtimes, and 5, 7, and 8 for TS. For TS, 6 is not visible in syntax and is rejected by the
- * types of the builders. The Go scanner reports 5-11 for Go.
+ * Checks the merged routes of both scanners, and `files`, all route files of the app. Reports errors
+ * 1-4 and 13 of section 4.2 of the design for both runtimes, and 5, 7, and 8 for TS. For TS, 6 is not
+ * visible in syntax and is rejected by the types of the builders. The Go scanner reports 5-11 for Go.
  */
-export function validate(input: RouteIR[]): Diagnostic[] {
+export function validate(input: RouteIR[], files: string[]): Diagnostic[] {
   const routes = input.toSorted((a, b) => compareLocation(a.source, b.source));
   return [
+    ...checkFiles(files),
     ...checkOperations(routes),
     ...checkFolders(routes),
     ...routes.filter((route) => route.runtime === "ts").flatMap(checkTsOptions),
   ].sort(compareLocation);
+}
+
+/** Equal for URL patterns that Next cannot tell apart, such as "/api/[id]" and "/api/[slug]". */
+const patternKey = (path: string) =>
+  path
+    .split("/")
+    .map((segment) => {
+      const param = parseParam(segment);
+      return param ? `[${param.catchAll}]` : `/${segment}`;
+    })
+    .join("");
+
+/** Looks at files instead of routes, because a handler without the SDK is not in the routes. */
+function checkFiles(files: string[]): Diagnostic[] {
+  const diagnostics: Diagnostic[] = [];
+  const seen = new Map<string, { file: string; path: string }>();
+  for (const file of files.toSorted()) {
+    const { path } = mapRoutePath(file);
+    const key = patternKey(path);
+    const first = seen.get(key);
+    if (!first) {
+      seen.set(key, { file, path });
+      continue;
+    }
+    const conflict =
+      first.path === path
+        ? `The URL ${path} already belongs to ${first.file}.`
+        : `The URL ${path} matches the same requests as ${first.path} of ${first.file}.`;
+    diagnostics.push(
+      error(
+        "duplicate-route",
+        { file, line: 1 },
+        `${conflict} Next.js serves only one route file for each URL.`,
+        "Delete one of the two files, or move it to a folder with another URL.",
+      ),
+    );
+  }
+  return diagnostics;
 }
 
 const reserved = new Set(["then", "__proto__"]);
@@ -77,19 +115,18 @@ function checkOperations(routes: RouteIR[]): Diagnostic[] {
     // Keyed by folder names, so folders that collide are only reported as `segment-collision`.
     const key = [...foldersOf(route), name].join("/");
     const first = operations.get(key);
-    if (first) {
+    if (!first) {
+      operations.set(key, route);
+    } else if (first.source.file === source.file || patternKey(first.path) !== patternKey(route.path)) {
+      // Otherwise, one of the two files has to go, which is reported as `duplicate-route`.
       diagnostics.push(
         error(
           "duplicate-operation",
           source,
           `Operation "${id}" is already defined at ${first.source.file}:${first.source.line}.`,
-          first.runtime !== route.runtime && dirname(first.source.file) === dirname(source.file)
-            ? "Delete one of the two files. Next.js allows only one route file in a folder."
-            : "Rename one of the two handler functions.",
+          "Rename one of the two handler functions.",
         ),
       );
-    } else {
-      operations.set(key, route);
     }
 
     const namespace = namespaces.get(id);

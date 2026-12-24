@@ -60,7 +60,7 @@ export async function generate({
   // Not part of the scan of a route, because it depends on other files.
   schemaFiles.clear();
   const schemas = await checkSchemas(root, ts.routes, schemaFiles, tsconfigPath);
-  const diagnostics = [...go.diagnostics, ...ts.diagnostics, ...validate(routes), ...schemas.diagnostics].sort(
+  const diagnostics = [...go.diagnostics, ...ts.diagnostics, ...validate(routes, [...files.go, ...files.ts]), ...schemas.diagnostics].sort(
     (a, b) => (a.file === b.file ? a.line - b.line : a.file < b.file ? -1 : 1),
   );
 
