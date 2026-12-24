@@ -2,6 +2,28 @@
 
 next-bridge is published on npm as `next-go-bridge`.
 
+## 1.1.0-beta.3
+
+### Added
+
+- `call.isError(error)` without a code tells you if an error is from this call, and gives it the types of all codes. The new `error.operation` is the name of the call that failed
+- The types [`InferInput`, `InferOutput`, and `InferError`](docs/guide/calling-routes.md#types-for-your-own-code), for example for the props of a component
+- `isTemporaryError`, for the `retry` of React Query and the `shouldRetryOnError` of SWR
+- The option [`fetch`](docs/guide/calling-routes.md#one-function-for-all-requests) of `createClient`, to add a header or to handle a 401 in one place
+- A warning for a `Validate` method inside a Go request that next-bridge does not call
+- A page about [testing](docs/guide/testing.md)
+
+### Changed
+
+- Two route files for the same URL are now an error of next-bridge that names both files, such as `route.go` next to `route.ts`, or `x/[id]` next to `x/[slug]`. Next.js already fails for nearly all of them. The exception is `route.ts` next to `route.tsx`, where Next.js ignores one of the two
+- In the log of internal errors in Go, `error` is now the error itself, and not its text. So a `slog` handler can use `errors.Is` and `errors.As`, and [send it to another service](docs/guide/errors.md#send-them-to-another-service). `slog.NewJSONHandler` writes an error that has `MarshalJSON` as that JSON
+- `init` names the command that installs the skill for AI agents
+- In rare cases, code that uses the types of the client needs a change: in your own mock of a call, the second parameter of `isError` must be optional, and a subclass of `BridgeError` cannot use the name `operation` for something else
+
+### Fixed
+
+- In Go, if the body of a download failed with an error whose `Error` method panics, nothing was written to the log
+
 ## 1.1.0-beta.2
 
 You do not have to change your code.

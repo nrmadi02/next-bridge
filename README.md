@@ -227,10 +227,11 @@ The [website](https://nrmadi.my.id/en/library/next-go-bridge) shows a route chan
 
 ## Project status
 
-- **next-go-bridge is in beta.** It has everything that is planned for version 1.1, the first stable version, but the API can still change before that.
+- **next-go-bridge is in beta.** Version 1.1 will be the first stable version. More features are planned before it, and the API can still change.
 - **Routes in Go are experimental in Next.js.** They need `experimental.goRoutes`, which Next.js can change in any release. Routes in TypeScript do not depend on it.
 - **Next steps:** use it in real projects, follow the changes of Go routes in Next.js, and test containers, reverse proxies, managed platforms, and more browsers.
-- **Not planned at the moment:** middleware, OpenAPI, and WebSockets. If you need one of them, please [open an issue](https://github.com/nrmadi02/next-bridge/issues).
+- **Planned for later betas:** checks such as a login that run before the validation, forms, and an OpenAPI document.
+- **Not planned at the moment:** general middleware, and WebSockets. If you need one of them, please [open an issue](https://github.com/nrmadi02/next-bridge/issues).
 
 The [limitations](docs/guide/limitations.md) list what does not work, and what is not tested.
 
