@@ -1,10 +1,11 @@
 import { createHash, randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
-import { mkdir, readFile, readdir, rename, rm, writeFile } from "node:fs/promises";
+import { mkdir, readFile, readdir, rename, rm } from "node:fs/promises";
 import { availableParallelism } from "node:os";
 import { delimiter, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { emit } from "./emit";
+import { writeIfChanged } from "./files";
 import { checkGoVersion } from "./gomod";
 import type { Diagnostic, Method, NextOptions, OperationKind, Runtime, ScanResult } from "./ir";
 import { run } from "./run";
@@ -152,18 +153,6 @@ function merge(scans: ScanResult[]): ScanResult {
     diagnostics: [...diagnostics.values()],
     watch: [...new Set(scans.flatMap((scan) => scan.watch))].sort(),
   };
-}
-
-/** Readers never see a half-written file, and watchers are not woken up for nothing. */
-async function writeIfChanged(file: string, content: string): Promise<void> {
-  if (existsSync(file) && (await readFile(file, "utf8")) === content) return;
-  const temporary = `${file}.${randomUUID()}.tmp`;
-  try {
-    await writeFile(temporary, content);
-    await rename(temporary, file);
-  } finally {
-    await rm(temporary, { force: true });
-  }
 }
 
 // ---------------------------------------------------------------------------

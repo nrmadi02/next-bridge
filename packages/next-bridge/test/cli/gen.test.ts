@@ -1,11 +1,11 @@
 import { execFile, spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
-import { mkdir, mkdtemp, readFile, readdir, rm, stat, symlink, writeFile } from "node:fs/promises";
+import { lstat, mkdir, mkdtemp, readFile, readdir, rm, stat, symlink, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { promisify } from "node:util";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { formatDiagnostic } from "../../src/cli/gen";
-import { copyApp, edit, packageRoot, removeTemporaryFolders, temporaryFolder } from "../codegen/helpers";
+import { copyApp, edit, packageRoot, removeTemporaryFolders, temporaryFolder, writeTsconfig } from "../codegen/helpers";
 
 // The tests run the built command in a process of its own, because it loads next.config and changes
 // process.env. The build has to be inside the package, where it finds the source of the Go scanner.
@@ -357,12 +357,172 @@ export const GET = defineHandler({ handler: async function list() {} });`;
   });
 });
 
+describe("openapi", { timeout: 120_000 }, () => {
+  const generated = { "x-generated-by": "next-go-bridge" };
+  const readDocument = async (root: string, file = "openapi.json") => JSON.parse(await readFile(join(root, file), "utf8"));
+
+  async function createTypedApp(files: Record<string, string> = {}): Promise<string> {
+    const root = await createApp(files);
+    await writeTsconfig(root);
+    return root;
+  }
+
+  it("generates the code, and then the document", async () => {
+    // Everything that next.config prints ends up in stdout.
+    const root = await createTypedApp({
+      "package.json": `{ "name": "shop", "version": "1.2.3" }`,
+      "next.config.mjs": `console.log("loaded"); process.chdir("/"); export default { basePath: "/docs", trailingSlash: true };`,
+      // A route can use the generated types.
+      "app/api/other/route.ts": `import { defineHandler } from "next-go-bridge/server";
+import type { Api } from "@/.next-bridge/generated/types";
+export const POST = defineHandler({ handler: async function check(): Promise<{ kind: Api["post"]["list"]["kind"]; more: any }> { throw new Error(); } });
+`,
+    });
+    const { code, stdout, stderr } = await cli(root, ["openapi"]);
+    expect(code).toBe(0);
+    expect(stdout).toMatch(/^(loaded\n)+Generated \.next-bridge\/generated\nGenerated openapi\.json\n$/);
+    expect(stderr).toBe('info: other.check output.more has the type "any", so the document accepts every value\n');
+    expect(await readDocument(root)).toMatchObject({
+      ...generated,
+      info: { title: "shop", version: "1.2.3" },
+      servers: [{ url: "/docs" }],
+      paths: { "/api/other/": { post: { operationId: "other.check" } }, "/api/post/": { get: { operationId: "post.list" } } },
+    });
+    expect((await readdir(root)).filter((name) => name.includes(".tmp"))).toEqual([]);
+  });
+
+  it("does not write the same content again, and updates its own file", async () => {
+    const root = await createTypedApp();
+    await cli(root, ["openapi", "docs/api/spec.json"]);
+    const file = join(root, "docs/api/spec.json");
+    const { ino, mtimeNs } = await stat(file, { bigint: true });
+    expect(await cli(root, ["openapi", "docs/api/spec.json"])).toMatchObject({ code: 0, stderr: "" });
+    expect(await stat(file, { bigint: true })).toMatchObject({ ino, mtimeNs });
+
+    await edit(root, "app/api/post/route.ts", "function list(", "function all(");
+    // The link stays a link.
+    await symlink(file, join(root, "openapi.json"));
+    expect((await cli(root, ["openapi"])).code).toBe(0);
+    expect((await readDocument(root, "docs/api/spec.json")).paths["/api/post"].get.operationId).toBe("post.all");
+    expect((await lstat(join(root, "openapi.json"))).isSymbolicLink()).toBe(true);
+  });
+
+  it.each([
+    ["a document of the user", `{ "openapi": "3.1.0", "paths": {} }`],
+    ["another generator", `{ "x-generated-by": "other" }`],
+    ["the marker in another place", `{ "info": { "x-generated-by": "next-go-bridge" } }`],
+    ["text with the marker", `# "x-generated-by": "next-go-bridge"\n`],
+    ["an empty file", ""],
+    ["null", "null"],
+  ])("never overwrites %s", async (_name, content) => {
+    const root = await createTypedApp({ "openapi.json": content });
+    const { code, stdout, stderr } = await cli(root, ["openapi"]);
+    expect({ code, stdout }).toEqual({ code: 1, stdout: "" });
+    expect(stderr).toMatch(/^next-bridge: openapi\.json was not written by this command, so it is not overwritten\. .+\n$/);
+    expect(await readFile(join(root, "openapi.json"), "utf8")).toBe(content);
+    // It stops before the slow part.
+    expect(existsSync(join(root, ".next-bridge"))).toBe(false);
+  });
+
+  it("explains a folder, and a path through a file", async () => {
+    const root = await createTypedApp();
+    const folder = await cli(root, ["openapi", "app"]);
+    expect(folder).toMatchObject({ code: 1, stdout: "" });
+    expect(folder.stderr).toMatch(/^next-bridge: app is not a file\. .+\n$/);
+    const file = await cli(root, ["openapi", "package.json/spec.json"]);
+    expect(file.code).toBe(1);
+    expect(file.stderr).toMatch(/^next-bridge: package\.json\/spec\.json could not be written\. .+\n$/);
+  });
+
+  it("writes nothing if a type or a route has an error", async () => {
+    const root = await createTypedApp();
+    await cli(root, ["openapi"]);
+    const before = await readFile(join(root, "openapi.json"), "utf8");
+    await edit(root, "app/api/post/route.ts", "return [];", "return missing;");
+    const types = await cli(root, ["openapi"]);
+    expect(types).toMatchObject({ code: 1, stdout: "Generated .next-bridge/generated\n" });
+    expect(types.stderr).toMatch(/^error: app\/api\/post\/route\.ts:2: .*missing.*\n {2}\S.+\n/);
+    const last = "next-bridge: openapi.json was not written because of the errors above.\n";
+    expect(types.stderr.endsWith(last)).toBe(true);
+
+    await edit(root, "app/api/post/route.ts", "function list(", "function (");
+    const scan = await cli(root, ["openapi", "new/spec.json"]);
+    expect(scan).toMatchObject({ code: 1, stdout: "" });
+    expect(scan.stderr).toContain("next-bridge: new/spec.json was not written because of the errors above.\n");
+    expect(existsSync(join(root, "new"))).toBe(false);
+    expect(await readFile(join(root, "openapi.json"), "utf8")).toBe(before);
+  });
+
+  it("reports a config that throws", async () => {
+    const root = await createTypedApp({ "next.config.mjs": `throw new Error("no database");` });
+    const { code, stderr } = await cli(root, ["openapi"]);
+    expect(code).toBe(1);
+    expect(stderr).toContain("could not be loaded.");
+    expect(existsSync(join(root, "openapi.json"))).toBe(false);
+  });
+
+  it("uses the tsconfig of next.config", async () => {
+    const root = await createTypedApp({
+      "next.config.mjs": `export default { typescript: { tsconfigPath: "tsconfig.app.json" } };`,
+      "app/api/post/route.ts": `import { defineHandler } from "next-go-bridge/server";
+import { post } from "#lib/post";
+export const GET = defineHandler({ handler: async function list() { return post; } });
+`,
+      "lib/post.ts": `export const post = { title: "a" };`,
+    });
+    expect((await cli(root, ["openapi"])).code).toBe(1);
+    const config = JSON.parse(await readFile(join(root, "tsconfig.json"), "utf8"));
+    config.compilerOptions.paths["#lib/*"] = ["./lib/*"];
+    await writeFile(join(root, "tsconfig.app.json"), JSON.stringify(config));
+    expect(await cli(root, ["openapi"])).toMatchObject({ code: 0 });
+    const { schema } = (await readDocument(root)).paths["/api/post"].get.responses["2XX"].content["application/json"];
+    expect(schema).toEqual({ type: "object", properties: { title: { type: "string" } }, required: ["title"] });
+  });
+
+  it("does not need TypeScript without a route in TypeScript, and works without any route", async () => {
+    const root = await copyApp();
+    // Only what next.config needs.
+    await rm(join(root, "app/api/ts"), { recursive: true });
+    await mkdir(join(root, "node_modules"));
+    await symlink(packageRoot, join(root, "node_modules/next-go-bridge"));
+    await symlink(join(packageRoot, "node_modules/next"), join(root, "node_modules/next"));
+    await rm(join(root, "../node_modules"));
+    expect(await cli(root, ["openapi"])).toMatchObject({ code: 0, stderr: "" });
+    const operations = Object.values((await readDocument(root)).paths).flatMap((methods) => Object.values(methods as object));
+    expect(operations.length).toBeGreaterThan(0);
+    expect(operations.every(({ operationId }) => operationId.startsWith("go."))).toBe(true);
+
+    await rm(join(root, "app/api"), { recursive: true });
+    expect(await cli(root, ["openapi"])).toMatchObject({ code: 0, stderr: "" });
+    expect(await readDocument(root)).toMatchObject({ ...generated, openapi: "3.1.0", paths: {} });
+  });
+
+  it("is not loaded by next.config", async () => {
+    const seen = new Set<string>();
+    const visit = async (file: string): Promise<void> => {
+      if (seen.has(file)) return;
+      seen.add(file);
+      const code = await readFile(file, "utf8");
+      for (const [, path] of code.matchAll(/(?:from |import |import\()"(\.[^"]+\.js)"/g)) await visit(join(dirname(file), path!));
+    };
+    const marker = "x-generated-by";
+    await visit(join(dist, "config/index.js"));
+    expect(seen.size).toBeGreaterThan(3);
+    for (const file of seen) expect(await readFile(file, "utf8")).not.toContain(marker);
+    // The command does load it, so the check above looks for the right text.
+    await visit(join(dist, "cli/index.js"));
+    const texts = await Promise.all([...seen].map((file) => readFile(file, "utf8")));
+    expect(texts.some((text) => text.includes(marker))).toBe(true);
+  });
+});
+
 describe("command line", () => {
   it("is executable", async () => {
     const file = join(dist, "cli/index.js");
     expect((await readFile(file, "utf8")).split("\n")[0]).toBe("#!/usr/bin/env node");
     const { stdout } = await promisify(execFile)(file, ["--help"]);
     expect(stdout).toMatch(/^Usage: next-go-bridge <command>\n/);
+    expect(stdout).toContain("  openapi [file]   ");
   });
 
   it.each([
@@ -373,6 +533,8 @@ describe("command line", () => {
     [["gen", "--json"], 'The option "--json" only works with "routes".'],
     [["init", "--json"], 'The option "--json" only works with "routes".'],
     [["routes", "extra"], 'Unexpected argument "extra".'],
+    [["openapi", "a.json", "extra"], 'Unexpected argument "extra".'],
+    [["openapi", "--json"], 'The option "--json" only works with "routes".'],
   ])("rejects %j", async (args, message) => {
     const { code, stdout, stderr } = await cli(packageRoot, args);
     expect({ code, stdout }).toEqual({ code: 1, stdout: "" });

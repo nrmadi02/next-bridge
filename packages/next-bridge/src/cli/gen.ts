@@ -5,10 +5,15 @@ import { inspect } from "node:util";
 import type { NextConfig, NextConfigComplete } from "next/dist/server/config-shared";
 import { syncGoModule } from "../codegen/gomod";
 import { generate } from "../codegen/index";
-import type { Diagnostic } from "../codegen/ir";
+import type { Diagnostic, ScanResult } from "../codegen/ir";
 
 /** Generates the code for the app in `root`. Returns false if the scanned code has errors. */
 export async function gen(root: string): Promise<boolean> {
+  return (await generateApp(root)) !== undefined;
+}
+
+/** Does the work of `gen`. Returns next.config, or undefined if the scanned code has errors. Fills `scans`. */
+export async function generateApp(root: string, scans?: Map<string, ScanResult>): Promise<NextConfigComplete | undefined> {
   checkFolder(root);
   const { config, turbopackRoot } = await loadNextConfig(root);
   const { basePath, trailingSlash, typescript } = config;
@@ -16,7 +21,8 @@ export async function gen(root: string): Promise<boolean> {
   const { changed, warnings } = await syncGoModule({ root, turbopackRoot, download: false });
   for (const file of changed) console.log(`next-bridge: updated ${file}`);
   for (const warning of warnings) console.warn(warning);
-  return printResult(await generate({ root, basePath, trailingSlash, tsconfigPath: typescript.tsconfigPath }));
+  const result = await generate({ root, basePath, trailingSlash, tsconfigPath: typescript.tsconfigPath, scans });
+  return printResult(result) ? config : undefined;
 }
 
 /** Throws if `root` is not the folder of an app. */
