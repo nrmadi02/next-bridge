@@ -148,12 +148,16 @@ export const api = createServerClient(manifest, {
     expect(await generated(root)).toContain("post: {");
     const changed = (await git(root, "status", "--porcelain", "-uall")).split("\n").map((line) => line.slice(3)).sort();
     expect(first.output).toContain(`\nChanged:${changed.map((file) => `\n  ${file}`).join("").slice(3)}\n\n`);
+    expect(first.output).toContain("\n  4. Restart the Go language server if your editor is open.\n  5. If you use an AI agent");
+    expect(first.output).toContain('"npx skills add nrmadi02/next-bridge"');
+    expect(existsSync(join(root, "AGENTS.md"))).toBe(false);
 
     await commit(root);
     expect(await git(root, "ls-files", "-s", ".vscode/next-bridge-driver")).toMatch(/^100755 /);
     const second = await init(root);
     expect(second.code, second.output).toBe(0);
     expect(second.output).toContain("No files were changed.");
+    expect(second.output).not.toContain("skills");
     expect(await git(root, "status", "--porcelain", "-uall")).toBe("");
 
     const next = loadConfig(root, BUILD, { env: goEnv });
@@ -171,6 +175,7 @@ export const api = createServerClient(manifest, {
     expect(first.code, first.output).toBe(0);
     expect(first.output).toContain("Go is not installed");
     expect(first.output).toContain('run "bunx next-go-bridge init" again');
+    expect(first.output).toContain("\n  4. If you use an AI agent");
     expect((await readdir(root)).sort()).toEqual([".gitignore", ".next-bridge", "next.config.js", "node_modules", "package.json", "src"]);
     expect(await text(root, "next.config.js")).toBe(
       "const { withNextBridge } = require('next/x')\n\n/** @type {import('next').NextConfig} */\nmodule.exports = withNextBridge({\n  basePath: '/docs',\n})\n".replace("next/x", "next-go-bridge/config"),

@@ -157,13 +157,13 @@ export const api = ${factory}(manifest, {
   if (!generated) return false;
   if (files.length > 0) {
     const api = `${source}app/api/hello/route`;
+    const restart = editorChanged ? "\n  4. Restart the Go language server if your editor is open." : "";
     console.log(`
 Next steps:
   1. Commit these files.
   2. Add a route${go ? `, such as ${api}.go or ${api}.ts` : `, such as ${api}.ts`}, and start "next dev".
-  3. Call it with "api" from ${source}lib/api.server in Server Components, or from ${source}lib/api.client in Client Components.${
-    editorChanged ? "\n  4. Restart the Go language server if your editor is open." : ""
-  }`);
+  3. Call it with "api" from ${source}lib/api.server in Server Components, or from ${source}lib/api.client in Client Components.${restart}
+  ${restart ? 5 : 4}. If you use an AI agent, run "npx skills add nrmadi02/next-bridge" to teach it next-bridge.`);
   }
   return true;
 }
