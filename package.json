@@ -12,6 +12,7 @@
     "check:docs": "node scripts/check-docs.mjs",
     "test": "pnpm --filter next-go-bridge test",
     "typecheck": "pnpm --filter next-go-bridge typecheck",
+    "test:docker": "node scripts/docker/run.mjs",
     "test:docs": "pnpm check:docs && pnpm --filter docs-examples test",
     "test:fresh-app": "node scripts/fresh-app/run.mjs",
     "test:go": "pnpm --filter next-go-bridge test:go",

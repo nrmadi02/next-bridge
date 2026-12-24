@@ -65,6 +65,7 @@ The tests of this guide run its Go examples from such a build, in another folder
 
 It needs `output: "standalone"`:
 
+<!-- source: docker/Dockerfile -->
 ```dockerfile
 FROM node:22-bookworm AS build
 COPY --from=golang:1.27.5-bookworm /usr/local/go /usr/local/go
@@ -92,6 +93,7 @@ CMD ["node", "server.js"]
 
 Add a `.dockerignore`, so that files of your computer do not get into the image:
 
+<!-- source: docker/.dockerignore -->
 ```text
 node_modules
 .next
@@ -104,17 +106,53 @@ node_modules
 - Build the image for the processor type of the server, for example with `docker build --platform linux/amd64`.
 - Without a `public` folder, remove its line.
 - Pass secrets when you start the container, and not in the image.
-- Alpine Linux is not tested.
+
+### Alpine Linux
+
+For an image with Alpine Linux, replace these three lines of the `Dockerfile`. Both stages must use Alpine Linux, because Next.js installs other files for it. Alpine Linux is not tested.
+
+<!-- source: docker/alpine.diff -->
+```diff
+-FROM node:22-bookworm AS build
+-COPY --from=golang:1.27.5-bookworm /usr/local/go /usr/local/go
++FROM node:22-alpine AS build
++COPY --from=golang:1.27.5-alpine /usr/local/go /usr/local/go
+
+-FROM node:22-bookworm-slim
++FROM node:22-alpine
+```
 
 ## Behind a reverse proxy
 
-No reverse proxy has been tested yet. These points follow from how next-bridge works:
+No reverse proxy has been tested yet. This configuration for nginx follows from how next-bridge works:
 
-- **Use HTTP/1.1 or later to reach Next.js.** In nginx, that is `proxy_http_version 1.1`. With HTTP/1.0, a broken download [looks complete](files.md#when-a-download-fails).
-- **Do not buffer streams.** next-bridge sends `X-Accel-Buffering: no` and `Cache-Control: no-cache, no-transform`. If chunks still arrive all at once, turn off buffering and compression for the route.
-- **Allow time for the first chunk.** The [signs of life](streaming.md#timeouts-and-proxies) of a stream start after it, every 15 seconds. The timeout of the proxy must be longer than that.
-- **Pass the `Host` header on.** Browsers that do not send `Sec-Fetch-Site` are checked by comparing `Origin` with `Host`. With another `Host`, their `POST` requests fail with `CROSS_ORIGIN_REQUEST`.
-- **Allow your largest upload.** The proxy has a limit of its own, besides the [limits of the route](files.md#size-limits).
+<!-- source: docker/nginx.conf -->
+```nginx
+server {
+  listen 80;
+  # The largest upload. Without this line, it is 1 MB.
+  client_max_body_size 10m;
+
+  location / {
+    # The address of the app. Here, "app" is the name of its container.
+    proxy_pass http://app:3000;
+    # nginx before 1.29.7 uses HTTP/1.0 without this line.
+    proxy_http_version 1.1;
+    # With the port. $host would leave it out.
+    proxy_set_header Host $http_host;
+  }
+}
+```
+
+If nginx runs on the same machine as the app, and not in a container, use `http://127.0.0.1:3000`. HTTPS is not part of this example.
+
+These points apply to every proxy:
+
+- **Use HTTP/1.1 or later to reach Next.js.** With HTTP/1.0, a broken download [looks complete](files.md#when-a-download-fails).
+- **Do not buffer streams.** next-bridge sends `X-Accel-Buffering: no` and `Cache-Control: no-cache, no-transform`. nginx needs no setting for it. If chunks still arrive all at once, turn off buffering and compression for the route.
+- **Allow time for the first chunk.** The [signs of life](streaming.md#timeouts-and-proxies) of a stream start after it, every 15 seconds. The timeout of the proxy must be longer than that. In nginx, it is `proxy_read_timeout`, 60 seconds by default.
+- **Pass the `Host` header on, with its port.** Browsers that do not send `Sec-Fetch-Site` are checked by comparing `Origin` with `Host`. With another `Host`, their `POST` requests fail with `CROSS_ORIGIN_REQUEST`.
+- **Allow your largest upload.** The proxy has a limit of its own, besides the [limits of the route](files.md#size-limits). It refuses a larger upload itself, so the call fails with `INVALID_RESPONSE` or `NETWORK_ERROR` instead of `PAYLOAD_TOO_LARGE`.
 
 When `next start` is asked to stop, it waits for open streams, and [their handlers are not told](limitations.md#streaming).
 

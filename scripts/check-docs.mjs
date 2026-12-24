@@ -7,12 +7,16 @@
 //
 //     <!-- source: shared/examples/calls.ts#input -->
 //
+//   So is every dockerfile and nginx block, and every other block with such a line. Their files are in
+//   examples/docs/docker, and `pnpm test:docker` uses them. All of them must be on a page. For Alpine
+//   Linux, that test applies alpine.diff to the Dockerfile, so this script checks that it can.
 //   A block that is only a fragment says why: <!-- fragment: reason -->. `--write` updates the copies.
 // - Every relative link and image points to a file in Git, and every anchor to a heading.
 // - The skill names pages of the guide without a link, because they are in node_modules for its reader.
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
+import { docker, DOCKERFILES, withTarball } from "./docker/dockerfile.mjs";
 
 const root = join(import.meta.dirname, "..");
 const examples = join(root, "examples/docs");
@@ -27,15 +31,17 @@ const files = [
 ];
 const problems = [];
 const fragments = [];
+const used = new Set();
 let copies = 0;
 
 /** The text of a file or of a region in it, without the region markers and what they leave behind. */
 function readSource(reference) {
   const [path, region] = reference.split("#");
-  // The test only runs these folders.
-  if (!/^(shared|go|ts)\//.test(path)) throw new Error(`${path} is not in shared/, go/, or ts/ of examples/docs`);
+  // The tests only use these folders.
+  if (!/^(shared|go|ts|docker)\//.test(path)) throw new Error(`${path} is not in shared/, go/, ts/, or docker/ of examples/docs`);
   const file = join(examples, path);
   if (!existsSync(file)) throw new Error(`examples/docs/${path} does not exist`);
+  used.add(file);
 
   const lines = [];
   let current;
@@ -77,8 +83,8 @@ function checkBlocks(file, text) {
     }
     let content = lines.slice(start + 1, closing);
     i = closing;
-    if (/^(ts|tsx|typescript|js|jsx|mjs|javascript|go|golang)$/i.test(fence[3])) {
-      const marker = /^\s*<!-- (source|fragment): (.+?) -->$/.exec(lines[start - 1] ?? "");
+    const marker = /^\s*<!-- (source|fragment): (.+?) -->$/.exec(lines[start - 1] ?? "");
+    if (marker || /^(ts|tsx|typescript|js|jsx|mjs|javascript|go|golang|dockerfile|nginx)$/i.test(fence[3])) {
       if (!marker) {
         problems.push(`${at}: the line above the code block needs <!-- source: file#region --> or <!-- fragment: reason -->`);
       } else if (marker[1] === "fragment") {
@@ -141,6 +147,17 @@ for (const file of files) {
     console.log(`Updated ${relative(root, file)}`);
   }
   checkLinks(file, text);
+}
+
+for (const name of readdirSync(docker)) {
+  if (!used.has(join(docker, name))) problems.push(`examples/docs/docker/${name}: no page shows this file`);
+}
+for (const [system, dockerfile] of Object.entries(DOCKERFILES)) {
+  try {
+    withTarball(dockerfile(), "package.tgz");
+  } catch (error) {
+    problems.push(`The Dockerfile for ${system} cannot be made: ${error.message}`);
+  }
 }
 
 for (const [, page] of readFileSync(join(root, SKILL), "utf8").matchAll(/`([\w-]+\.md)`/g)) {

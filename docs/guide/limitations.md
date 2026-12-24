@@ -34,6 +34,9 @@ Read this page before you use next-bridge in a real project. next-bridge is in b
 - The name of a handler function is part of your API. If you rename it, its callers break.
 - The names of all your routes are in the JavaScript that the browser downloads. Do not put a secret in a name.
 - A `route.ts` must call `defineHandler`, `defineStream`, or `defineFile` itself. A route does not appear in `api` if the file only exports a handler from another file (`export { GET } from "./handlers"`), or uses `defineHandler` through a function of your own.
+- Only one route file can serve a URL. next-bridge reports two files with the same URL as `duplicate-route`, but not in these cases:
+  - `route.js` next to a `route.go` or `route.ts`, and `x/route.ts` together with `x/[[...id]]/route.ts`. Next.js rejects both.
+  - `x/[id]/a` together with `x/[slug]/b`. `next build` accepts it, but `next dev` stops. Use the same name for the parameter.
 - If two TypeScript handlers call each other through `api` and return the result, TypeScript reports a circular type. Write the return type of one of them.
 
 ## Requests
@@ -55,7 +58,7 @@ Read this page before you use next-bridge in a real project. next-bridge is in b
 
 ## Validation in Go
 
-- `Validate()` runs only on the request struct. It does not run on the type of `Body`, or on a struct inside it.
+- `Validate()` runs only on the request struct. It does not run on the type of `Body`, or on a struct inside it. next-bridge warns about such a method with `uncalled-validate-method`, but not if the request has a `Validate()` itself or gets one from an embedded struct.
 - `validate` tags on the items of a list or map run only if the field has `dive`.
 - If the key of a map contains `][` or a control character, or if its type has a `String()` or `Error()` method, the `path` of a broken rule can be different from the key.
 
@@ -100,7 +103,7 @@ Read this page before you use next-bridge in a real project. next-bridge is in b
 ## Setup and build
 
 - Yarn 2 and later need `nodeLinker: node-modules` in `.yarnrc.yml`. With their default, Plug'n'Play, and with the `pnpm` linker of Yarn, Turbopack in Next.js 16.5.3 cannot build an app, with or without next-bridge. Next.js [does not plan](https://nextjs.org/docs/app/api-reference/turbopack) to support Plug'n'Play there.
-- `go mod tidy` fails in an app with a folder such as `[id]`, because that is not a valid Go import path. Use `go get`. `go vet ./...` and `go list ./...` fail too.
+- `go mod tidy` fails in an app with a folder such as `[id]`, because that is not a valid Go import path. Use `go get`. `go vet ./...`, `go list ./...`, and `go test ./...` fail too, and so does `go test` with the path of such a folder. [Pass the files](testing.md) to `go test` instead.
 - With Cache Components, which `create-next-app` 16.5.3 turns on, a call in a Server Component must be inside [`<Suspense>`](calling-routes.md#suspense).
 - In a new clone, run `npx next typegen` before `npx tsc --noEmit`. It also generates the types of next-bridge. `npx next-go-bridge gen` alone does not create the types of Next.js, such as `LayoutProps`.
 - In `next dev`, each `route.go` is a process of its own, so routes in Go do not share variables. In production, they do.

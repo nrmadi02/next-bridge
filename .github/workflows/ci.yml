@@ -90,6 +90,29 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm test:fresh-app ${{ matrix.package-manager }}
 
+  docker:
+    name: Docker and nginx (${{ matrix.system }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        system: [debian, alpine]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: pnpm
+      # To set up the app. The image has a Go of its own.
+      - uses: actions/setup-go@v7
+        with:
+          go-version: 1.27.x
+          cache-dependency-path: packages/next-bridge/*/go.sum
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm test:docker ${{ matrix.system }}
+
   go:
     name: Go ${{ matrix.go }} (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
