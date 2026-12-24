@@ -61,7 +61,7 @@ The tests of this guide run its Go examples from such a build, in another folder
 ## Docker
 
 > [!NOTE]
-> This `Dockerfile` is an example. Its commands were run one by one on macOS, but the image itself was not built, and CI does not build it either. Test it before you depend on it.
+> The tests build this image on Linux (amd64) for a new Next.js app, and call its routes [through nginx](#behind-a-reverse-proxy). Test it with your own app before you depend on it.
 
 It needs `output: "standalone"`:
 
@@ -109,7 +109,7 @@ node_modules
 
 ### Alpine Linux
 
-For an image with Alpine Linux, replace these three lines of the `Dockerfile`. Both stages must use Alpine Linux, because Next.js installs other files for it. Alpine Linux is not tested.
+For an image with Alpine Linux, replace these three lines of the `Dockerfile`. Both stages must use Alpine Linux, because Next.js installs other files for it. The tests also build and call this image.
 
 <!-- source: docker/alpine.diff -->
 ```diff
@@ -124,7 +124,7 @@ For an image with Alpine Linux, replace these three lines of the `Dockerfile`. B
 
 ## Behind a reverse proxy
 
-No reverse proxy has been tested yet. This configuration for nginx follows from how next-bridge works:
+The tests call an app through nginx 1.30 with this configuration. They cover JSON, streams, uploads, and downloads:
 
 <!-- source: docker/nginx.conf -->
 ```nginx
@@ -146,7 +146,7 @@ server {
 
 If nginx runs on the same machine as the app, and not in a container, use `http://127.0.0.1:3000`. HTTPS is not part of this example.
 
-These points apply to every proxy:
+No other proxy is tested, but these points apply to every one:
 
 - **Use HTTP/1.1 or later to reach Next.js.** With HTTP/1.0, a broken download [looks complete](files.md#when-a-download-fails).
 - **Do not buffer streams.** next-bridge sends `X-Accel-Buffering: no` and `Cache-Control: no-cache, no-transform`. nginx needs no setting for it. If chunks still arrive all at once, turn off buffering and compression for the route.

@@ -17,8 +17,8 @@ Read this page before you use next-bridge in a real project. next-bridge is in b
 
 | | Tested | Not tested |
 |---|---|---|
-| Systems | macOS, and Linux (Ubuntu) | Windows. Alpine Linux and other systems with musl |
-| Hosting | `next start`, and `output: "standalone"` | Containers. Vercel and other managed platforms. Reverse proxies in front of Next.js |
+| Systems | macOS and Ubuntu. Containers with Debian and Alpine Linux, on amd64 | Windows. Containers on arm64 |
+| Hosting | `next start`, and `output: "standalone"`. In a container, [behind nginx](deployment.md#behind-a-reverse-proxy) 1.30 | Vercel and other managed platforms. Other reverse proxies, and HTTPS |
 | React Query and SWR | React Query 5.108 and SWR 2.5 | Older versions |
 | Browsers | Chromium | Firefox and Safari |
 | Editors | The Go language server, through its protocol | The Go extension of VS Code itself |

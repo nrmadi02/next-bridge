@@ -12,6 +12,7 @@ next-bridge is published on npm as `next-go-bridge`.
 - The option [`fetch`](docs/guide/calling-routes.md#one-function-for-all-requests) of `createClient`, to add a header or to handle a 401 in one place
 - A warning for a `Validate` method inside a Go request that next-bridge does not call
 - A page about [testing](docs/guide/testing.md)
+- The `Dockerfile` of the guide is now tested, with Debian and Alpine Linux, [behind nginx](docs/guide/deployment.md#behind-a-reverse-proxy)
 
 ### Changed
 
