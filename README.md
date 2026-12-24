@@ -222,7 +222,7 @@ The [website](https://nrmadi.my.id/en/library/next-go-bridge) shows a route chan
 | | Pages |
 |---|---|
 | **Start** | [Quick start](docs/guide/quick-start.md) · [Writing routes](docs/guide/writing-routes.md) · [Calling routes](docs/guide/calling-routes.md) · [AI agents](docs/guide/ai-agents.md) |
-| **Build** | [Validation](docs/guide/validation.md) · [Errors](docs/guide/errors.md) · [Authentication](docs/guide/authentication.md) · [Refresh tokens](docs/guide/refresh-tokens.md) · [Streaming](docs/guide/streaming.md) · [Uploads and downloads](docs/guide/files.md) · [React Query and SWR](docs/guide/react-query-and-swr.md) · [Direct calls](docs/guide/direct-calls.md) |
+| **Build** | [Validation](docs/guide/validation.md) · [Forms](docs/guide/forms.md) · [Errors](docs/guide/errors.md) · [Authentication](docs/guide/authentication.md) · [Refresh tokens](docs/guide/refresh-tokens.md) · [Streaming](docs/guide/streaming.md) · [Uploads and downloads](docs/guide/files.md) · [React Query and SWR](docs/guide/react-query-and-swr.md) · [Direct calls](docs/guide/direct-calls.md) |
 | **Ship** | [Testing](docs/guide/testing.md) · [Deployment](docs/guide/deployment.md) · [Limitations](docs/guide/limitations.md) |
 | **Decide** | [Go and TypeScript](docs/guide/go-and-typescript.md) · [Comparison with Morph](docs/guide/comparison-with-morph.md) |
 
@@ -231,7 +231,7 @@ The [website](https://nrmadi.my.id/en/library/next-go-bridge) shows a route chan
 - **next-go-bridge is in beta.** Version 1.1 will be the first stable version. More features are planned before it, and the API can still change.
 - **Routes in Go are experimental in Next.js.** They need `experimental.goRoutes`, which Next.js can change in any release. Routes in TypeScript do not depend on it.
 - **Next steps:** use it in real projects, follow the changes of Go routes in Next.js, and test managed platforms and more browsers.
-- **Planned for later betas:** forms, and an OpenAPI document.
+- **Planned for a later beta:** an OpenAPI document.
 - **Not planned at the moment:** general middleware, and WebSockets. If you need one of them, please [open an issue](https://github.com/nrmadi02/next-bridge/issues).
 
 The [limitations](docs/guide/limitations.md) list what does not work, and what is not tested.

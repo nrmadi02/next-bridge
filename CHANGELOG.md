@@ -2,6 +2,19 @@
 
 next-bridge is published on npm as `next-go-bridge`.
 
+## 1.1.0-beta.5
+
+You do not have to change your code.
+
+### Added
+
+- [`call.schema()`](docs/guide/forms.md) gives form libraries, such as React Hook Form and TanStack Form, the rules of a route in Go or TypeScript as a Standard Schema. It reports all problems at once, and with the option `message` you choose the texts for your users. It works only in the browser
+- A page about [forms](docs/guide/forms.md), with tested examples for both libraries, for uploads, and for a form without a library
+
+### Fixed
+
+- A path parameter with half of a surrogate pair now throws a `TypeError` that names the parameter, like other values that do not fit in a URL. Before, it was a `URIError` without a name
+
 ## 1.1.0-beta.4
 
 Most apps do not have to change their code. The exceptions are under "Changed". Version 1.1.0-beta.3 was never published, and its changes are part of this version.
