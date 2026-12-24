@@ -4,7 +4,7 @@ next-bridge is published on npm as `next-go-bridge`.
 
 ## 1.1.0-beta.4
 
-You do not have to change your code.
+Most apps do not have to change their code. The exceptions are under "Changed". Version 1.1.0-beta.3 was never published, and its changes are part of this version.
 
 ### Added
 
@@ -12,20 +12,6 @@ You do not have to change your code.
 - [`onInternalError`](docs/guide/errors.md#send-them-to-another-service), to send internal errors of TypeScript routes to another service
 - A tested recipe for [refresh tokens](docs/guide/refresh-tokens.md), in the browser and for Server Components
 - [`next-go-bridge routes`](docs/guide/authentication.md#find-routes-without-a-guard) lists all operations with their guards. With `--json`, a script can fail in CI if a new route has none
-
-### Changed
-
-- If the caller leaves and a handler of `defineHandler` stops because of that, it is no longer logged as an internal error. Streams and files already worked like this
-- In Go, an option that is wrapped in a conversion, such as `bridge.Option(bridge.WithErrors(ErrX))`, is now an error of the code generation. Before, its errors were missing in the types without a message
-
-### Fixed
-
-- The example that renews a session in [Calling routes](docs/guide/calling-routes.md#one-function-for-all-requests) did so once for each call that failed. If you copied it, and your refresh tokens can be used only once, use the new version
-
-## 1.1.0-beta.3
-
-### Added
-
 - `call.isError(error)` without a code tells you if an error is from this call, and gives it the types of all codes. The new `error.operation` is the name of the call that failed
 - The types [`InferInput`, `InferOutput`, and `InferError`](docs/guide/calling-routes.md#types-for-your-own-code), for example for the props of a component
 - `isTemporaryError`, for the `retry` of React Query and the `shouldRetryOnError` of SWR
@@ -36,6 +22,8 @@ You do not have to change your code.
 
 ### Changed
 
+- If the caller leaves and a handler of `defineHandler` stops because of that, it is no longer logged as an internal error. Streams and files already worked like this
+- In Go, an option that is wrapped in a conversion, such as `bridge.Option(bridge.WithErrors(ErrX))`, is now an error of the code generation. Before, its errors were missing in the types without a message
 - Two route files for the same URL are now an error of next-bridge that names both files, such as `route.go` next to `route.ts`, or `x/[id]` next to `x/[slug]`. Next.js already fails for nearly all of them. The exception is `route.ts` next to `route.tsx`, where Next.js ignores one of the two
 - In the log of internal errors in Go, `error` is now the error itself, and not its text. So a `slog` handler can use `errors.Is` and `errors.As`, and [send it to another service](docs/guide/errors.md#send-them-to-another-service). `slog.NewJSONHandler` writes an error that has `MarshalJSON` as that JSON
 - `init` names the command that installs the skill for AI agents
