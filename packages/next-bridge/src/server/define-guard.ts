@@ -1,6 +1,6 @@
 import type { NextRequest } from "next/server";
 import type { HandlerResponse } from "./response";
-import type { GuardFunction, GuardResult } from "./types";
+import type { GuardCheck, GuardFunction, GuardResult } from "./types";
 
 type Call = { res: HandlerResponse; results: Map<object, Promise<unknown>> };
 
@@ -28,13 +28,14 @@ const calls = new WeakMap<Request, Call>();
  * });
  * ```
  *
- * Without `await`, the call in the handler rejects nobody. Next.js then only logs an `unhandledRejection`.
+ * Do not forget the `await`, neither in the handler nor in a guard that calls another one. Without it, the
+ * call rejects nobody, and Next.js only logs an `unhandledRejection`.
  *
  * The check runs at most once per request, also if other guards call this one. An empty result, such as
  * `null` or `false`, becomes `INTERNAL_SERVER_ERROR`. Return `true` if there is no user. Do not read the
  * body of the request: it would be missing in the handler.
  */
-export function defineGuard<T extends GuardResult>(check: GuardFunction<T>): (request: NextRequest) => Promise<T> {
+export function defineGuard<T extends GuardResult>(check: GuardFunction<T> & GuardCheck<T>): (request: NextRequest) => Promise<T> {
   const key = {};
   return (request) => {
     const call = calls.get(request);
@@ -57,13 +58,17 @@ export function startCall(request: NextRequest, res: HandlerResponse): void {
   calls.set(request, { res, results: new Map() });
 }
 
-/** The types reject an empty result too, but not for a guard that is written in JavaScript or uses `any`. */
+/** The types reject most of these results too, but not for a guard that is written in JavaScript or uses `any`. */
 export async function runGuard<T>(check: GuardFunction<T>, request: NextRequest, res: HandlerResponse): Promise<T> {
   const result = await check(request, res);
-  if (!result) {
+  const problem = !result
+    ? result === "" ? "an empty string" : String(result)
+    : result instanceof Response ? "a Response"
+    : result instanceof Error ? "an error"
+    : undefined;
+  if (problem) {
     throw new TypeError(
-      `The guard returned ${result === "" ? "an empty string" : String(result)}. ` +
-        "Throw an error to reject the request, or return true if there is no user.",
+      `The guard returned ${problem}. Throw an error to reject the request, or return true if there is no user.`,
     );
   }
   return result;

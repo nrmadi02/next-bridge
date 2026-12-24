@@ -268,7 +268,7 @@ In `next dev`, each `route.go` is a process of its own, so a route without the i
 - If the caller has left, and the error is `context.Canceled`, the level is `DEBUG`, and this package does not send it.
 - `send` runs before the caller gets the answer, so it should not wait for the network.
 
-In TypeScript, next-bridge writes these errors with `console.error`, and also passes them to one function of yours. Set it in [`instrumentation.ts`](https://nextjs.org/docs/app/api-reference/file-conventions/instrumentation), next to the `app` folder. Next.js runs this file when the server starts, so one is enough for all routes. Here, `report` is your own code:
+In TypeScript, next-bridge writes these errors with `console.error`, and also passes them to one function of yours. Set it in [`instrumentation.ts`](https://nextjs.org/docs/app/api-reference/file-conventions/instrumentation), next to the `app` folder. Next.js runs this file when the server starts, so one is enough for all routes, except those with `runtime = "edge"`: the example skips that runtime, because most code for such services needs Node.js. Here, `report` is your own code:
 
 <!-- source: ts/instrumentation.ts -->
 ```ts

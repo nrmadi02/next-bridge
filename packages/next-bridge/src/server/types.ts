@@ -125,6 +125,14 @@ export type GuardResult = object | string | number | bigint | symbol | true;
 /** A function for the `before` option, or for `defineGuard`. It throws to reject the request. */
 export type GuardFunction<T = GuardResult> = (request: NextRequest, res: HandlerResponse) => Promise<T>;
 
+/** A guard that returns its rejection, instead of throwing it, would let everyone pass. */
+export type GuardCheck<T> =
+  IsAny<T> extends true
+    ? unknown
+    : [Extract<T, Response | Error>] extends [never]
+      ? unknown
+      : { "Error: a guard must throw to reject the request, not return this": Extract<T, Response | Error> };
+
 /** The options that `defineHandler`, `defineStream`, and `defineFile` have in common. */
 export type RequestOptions<P, Q, B, F, A extends readonly string[], E extends readonly ErrorDefinition[]> = {
   /**

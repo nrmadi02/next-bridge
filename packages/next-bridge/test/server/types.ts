@@ -333,6 +333,13 @@ const requireAccount = defineGuard(async (request, res) => {
 assert<Equal<ReturnType<typeof requireAccount>, Promise<Account>>>();
 assert<Equal<Parameters<typeof requireAccount>["length"], 1>>();
 
+// Like the content of a JWT.
+declare function claims(): Promise<{ sub?: string; [name: string]: unknown }>;
+declare function untyped(): Promise<any>;
+defineHandler({ before: defineGuard(claims), handler: async function inline() {} });
+defineHandler({ before: claims, handler: async function inline() {} });
+defineGuard(untyped);
+
 // `true` stays a literal, and is accepted without an annotation.
 const requireKey = defineGuard(async () => true);
 assert<Equal<ReturnType<typeof requireKey>, Promise<true>>>();
@@ -563,6 +570,10 @@ defineGuard(isSignedIn);
 defineGuard(async () => {});
 // @ts-expect-error the result may be undefined
 defineGuard(async () => session?.name);
+// @ts-expect-error a rejection must be thrown
+defineGuard(async () => Response.json({}, { status: 401 }));
+// @ts-expect-error a rejection must be thrown, also if the guard returns a user otherwise
+defineGuard(async () => session ?? ErrNotFound.new("Gone"));
 // @ts-expect-error a guard is async
 defineGuard(() => true);
 // @ts-expect-error the user cannot be null, so the handler needs no check

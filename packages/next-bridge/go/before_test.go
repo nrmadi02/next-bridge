@@ -217,6 +217,7 @@ func TestEmptyGuardResult(t *testing.T) {
 		"interface of nil":       {returning[any]((*user)(nil)), true},
 		"interface of false":     {returning[any](false), true},
 		"struct without fields":  {returning(struct{}{}), true},
+		"returned rejection":     {returning[any](Unauthorized("x")), true},
 		"nil guard":              {guardOf[user](nil), true},
 		"true":                   {returning(true), false},
 		"user":                   {returning(user{"ann"}), false},

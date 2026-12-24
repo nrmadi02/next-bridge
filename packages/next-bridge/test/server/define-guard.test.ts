@@ -164,6 +164,20 @@ describe.each(Object.entries(builders))("%s", (_name, build) => {
     expect((await call(build({ run: defineGuard(guard) as Run }), valid)).status).toBe(500);
   });
 
+  test.each([
+    ["a Response", () => Response.json({}, { status: 401 })],
+    ["a domain error", () => ErrUnauthorized.new("Sign in first")],
+  ])("%s that is returned instead of thrown is an internal error", async (_what, rejection) => {
+    const run = vi.fn();
+    const guard = (async () => rejection()) as GuardFunction;
+    for (const handler of [build({ before: guard, run }), build({ before: defineGuard(guard), run })]) {
+      expect((await call(handler, valid)).status).toBe(500);
+    }
+    expect(run).not.toHaveBeenCalled();
+    expect((await call(build({ run: defineGuard(guard) as Run }), valid)).status).toBe(500);
+    expect(log.mock.calls[0]![0]).toContain("Throw an error");
+  });
+
   test("true is enough for a guard without a user", async () => {
     expect((await call(build({ before: async () => true }), valid)).status).toBe(200);
     expect((await call(build({ before: defineGuard(async () => true) }), valid)).status).toBe(200);

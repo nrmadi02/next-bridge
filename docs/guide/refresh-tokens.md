@@ -551,6 +551,6 @@ Add only `GET` routes without a large body. Next.js [cuts off bodies after 10 MB
 
 ## What to know
 
-- If the answer to a refresh gets lost, for example because the network fails, the browser keeps the old token. After the grace period, the user must log in again.
+- If the answer to a refresh gets lost, the browser keeps the old token. After the grace period, the user must log in again. This happens if the network fails, but also if the visitor opens another page or closes the tab in the moment in which `proxy.ts` renews the tokens. A longer grace period does not help much, because the visitor may only come back after hours.
 - Someone who steals a refresh token can use it until the user's browser renews its own. Then one of the two uses a token that was replaced, and the login ends for both. If the user does not come back, nobody notices until the login ends.
 - If another service gives you the tokens, your refresh route sends the refresh token to that service. Check if it accepts a token twice for some seconds. If it does not, several tabs can log the user out.

@@ -48,10 +48,13 @@ func Before[T any](guard func(context.Context) (T, error)) Option {
 // If a route has no Before, the call in the handler still rejects the request. An empty result is an
 // error there too, as described at [Before]. A guard can call other guards.
 //
-// The function is safe for concurrent use. All callers get the same value, so do not change what it
-// points to. Because the result counts for the whole request, check gets the context of the request,
-// without the values and deadlines that a caller has added. The function panics if its ctx does not
-// come from a bridge handler.
+// The function is safe for concurrent use, but [ResponseMeta] is not: do not run several guards that
+// change the response at the same time. All callers get the same value, so do not change what it points
+// to. A guard that calls itself never returns.
+//
+// Because the result counts for the whole request, check gets the context of the request, without the
+// values and deadlines that a caller has added. The function panics if its ctx does not come from a
+// bridge handler.
 func DefineGuard[T any](check func(context.Context) (T, error)) func(context.Context) (T, error) {
 	key := &check // a different one for each guard, also if the functions are the same
 	return func(ctx context.Context) (T, error) {
@@ -83,6 +86,9 @@ func runGuard[T any](ctx context.Context, guard func(context.Context) (T, error)
 	result, err := guard(ctx)
 	if err != nil {
 		return none, err
+	}
+	if _, isError := any(result).(error); isError {
+		return none, errors.New("the guard returned an error as its result; return it as the error to reject the request")
 	}
 	if isEmptyResult(reflect.ValueOf(&result).Elem()) {
 		return none, fmt.Errorf("the guard returned an empty %s without an error; "+
