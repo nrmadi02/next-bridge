@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"reflect"
 	"runtime/debug"
+	"sync"
 	"time"
 )
 
@@ -18,6 +19,7 @@ func (f optionFunc) apply(c *config) { f(c) }
 type config struct {
 	maxBodySize int64 // 0 if it is not set
 	origins     *http.CrossOriginProtection
+	guards      []func(context.Context) error
 	errors      map[errorKey]bool
 	heartbeat   time.Duration // only for Stream
 }
@@ -30,18 +32,19 @@ func newConfig() config {
 // the response:
 //
 //  1. origin (403)
-//  2. body size (413)
-//  3. content type (415)
-//  4. JSON or form syntax (400 BAD_REQUEST), then required fields and types (400 VALIDATION_ERROR)
-//  5. `validate` tags (400 VALIDATION_ERROR)
-//  6. the method `Validate() error` of Req, if it has one with a value receiver
-//  7. fn
+//  2. the guards of [Before]
+//  3. body size (413)
+//  4. content type (415)
+//  5. JSON or form syntax (400 BAD_REQUEST), then required fields and types (400 VALIDATION_ERROR)
+//  6. `validate` tags (400 VALIDATION_ERROR)
+//  7. the method `Validate() error` of Req, if it has one with a value receiver
+//  8. fn
 //
-// Steps 2 to 4 only look at the body if Req has a field named Body, which is sent as JSON, or fields
+// Steps 3 to 5 only look at the body if Req has a field named Body, which is sent as JSON, or fields
 // with a `form` tag, which are sent as multipart/form-data. It cannot have both. Files of a form are
 // described at [Upload].
 //
-// An error from step 6 or 7 that is neither a built-in error nor registered with [WithErrors]
+// An error from step 2, 7, or 8 that is neither a built-in error nor registered with [WithErrors]
 // becomes INTERNAL_SERVER_ERROR, as does a panic. There is one exception: an ordinary error from
 // Validate becomes a VALIDATION_ERROR, and its text is sent to the client.
 func Handle[Req, Res any](fn func(context.Context, Req) (Res, error), opts ...Option) http.HandlerFunc {
@@ -68,7 +71,7 @@ func Handle[Req, Res any](fn func(context.Context, Req) (Res, error), opts ...Op
 	}
 }
 
-// prepare runs the steps 1 to 6 of [Handle]. The caller must remove the files, also after an error.
+// prepare runs the steps 1 to 7 of [Handle]. The caller must remove the files, also after an error.
 func prepare[Req any](r *http.Request, cfg *config, files *uploads, opts []Option) (req Req, e *exchange, err error) {
 	for _, opt := range opts {
 		opt.apply(cfg)
@@ -76,13 +79,19 @@ func prepare[Req any](r *http.Request, cfg *config, files *uploads, opts []Optio
 	if err := checkOrigin(cfg, r); err != nil {
 		return req, nil, err
 	}
+	e = &exchange{request: r, response: &ResponseMeta{header: http.Header{}}}
+	for _, guard := range cfg.guards {
+		if err := guard(e.context()); err != nil {
+			return req, nil, err
+		}
+	}
 	if err := bind(reflect.ValueOf(&req).Elem(), r, cfg, files); err != nil {
 		return req, nil, err
 	}
 	if err := validateRequest(&req); err != nil {
 		return req, nil, err
 	}
-	return req, &exchange{request: r, response: &ResponseMeta{header: http.Header{}}}, nil
+	return req, e, nil
 }
 
 // protect turns a panic into an error. [Handle] writes nothing before the whole response is known,
@@ -101,6 +110,7 @@ type exchangeKey struct{}
 type exchange struct {
 	request  *http.Request
 	response *ResponseMeta
+	guards   sync.Map // the results of DefineGuard: *func(context.Context) (T, error) -> *guardCall[T]
 }
 
 func (e *exchange) context() context.Context {
@@ -116,7 +126,8 @@ func exchangeFrom(ctx context.Context, caller string) *exchange {
 }
 
 // Request returns the HTTP request that is being handled, for example to read a header or cookie.
-// If the request type has a Body or fields with a `form` tag, the request body is already consumed.
+// If the request type has a Body or fields with a `form` tag, the request body is already consumed
+// when the handler runs.
 // Request panics if ctx does not come from a bridge handler.
 func Request(ctx context.Context) *http.Request { return exchangeFrom(ctx, "Request").request }
 
