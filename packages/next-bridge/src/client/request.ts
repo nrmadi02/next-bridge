@@ -116,6 +116,11 @@ function segmentText(reject: Reject, path: string, value: unknown): string | und
     reject(path, what, `must not be ${JSON.stringify(text)}`);
     return undefined;
   }
+  // encodeURIComponent throws a URIError for these.
+  if (text !== undefined && /\p{Surrogate}/u.test(text)) {
+    reject(path, what, "must not contain half of a surrogate pair");
+    return undefined;
+  }
   return text;
 }
 

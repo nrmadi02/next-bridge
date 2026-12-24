@@ -193,6 +193,14 @@ describe("values that cannot be sent", () => {
     expect(check(call, { ...valid, id: "" }).issues).toEqual([{ path: ["id"], message: 'must not be ""' }]);
   });
 
+  it.each(posts)("are found in a text that has no URL form (%s)", async (_, call) => {
+    expect(pathsOf(check(call, { id: "\ud800", body: { ...valid.body, title: "y" } }))).toEqual(["id", "body.title"]);
+    expect(pathsOf(check(call, { ...valid, id: "a\u{1f600}" }))).toEqual([]);
+    expect((await rejection(call.validate({ ...valid, id: "\ud800" }))).message).toBe(
+      'next-bridge: call: path parameter "id" must not contain half of a surrogate pair',
+    );
+  });
+
   it.each([
     ["Go", goClient({ segments: ["api", slug] }, { path: [{ name: "slug", type: { kind: "array", items: string }, rules: [min(1), { rule: "dive", rules: [min(2)] }] }] })],
     ["TS", tsClient({ segments: ["api", slug] }, { params: z.object({ slug: z.array(z.string().min(2)).min(1) }) })],
