@@ -7,6 +7,7 @@
 | [Direct calls](direct-calls.md) | Call a `route.ts` from the server without HTTP, and what to check first |
 | [Writing routes](writing-routes.md) | Folders and names, input, types, and responses, in Go and TypeScript |
 | [Validation](validation.md) | Required fields, rules, rules across fields, and checks in the browser |
+| [Forms](forms.md) | Use the rules of a route in React Hook Form, TanStack Form, or a form without a library |
 | [Errors](errors.md) | Your own typed errors, the built-in ones, and how to send errors to another service |
 | [Authentication](authentication.md) | Check who is calling before the input is read, log in and out, and why `proxy.ts` is not enough |
 | [Refresh tokens](refresh-tokens.md) | Renew tokens that expire after some minutes, in the browser and for Server Components |

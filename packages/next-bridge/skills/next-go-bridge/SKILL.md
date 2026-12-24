@@ -18,7 +18,8 @@ The guide for the installed version is in `node_modules/next-go-bridge/docs/`, i
 |---|---|
 | `quick-start.md` | Install next-bridge, or set it up |
 | `writing-routes.md` | Use query parameters, catch-all folders, cookies, headers, or route options, or need the table of Go and TypeScript types |
-| `validation.md` | Write rules, optional fields, or a form that checks its input in the browser |
+| `validation.md` | Write rules or optional fields, or check an input in the browser |
+| `forms.md` | Write a form, with React Hook Form, TanStack Form, or no library |
 | `calling-routes.md` | Call a route on the server, add a header or handle a 401 for all calls, use caching, or fix a call that fails in `next build` |
 | `errors.md` | Define an error, need the list of built-in codes, or send internal errors to another service |
 | `authentication.md` | Write a route that is not for everyone, a guard, or a login |
@@ -262,6 +263,8 @@ switch (result.error.code) {
 
 In a form, `safe` is enough. In the browser, it checks the input first, and returns the same `VALIDATION_ERROR` without a request. Find the issue of a field by its `path`, such as `body.title`, and write your own text for it, because `message` is for developers.
 
+If the app uses a form library, do not write a second schema. Pass `api.posts.update.schema({ message })` to `standardSchemaResolver` of React Hook Form, or to `validators.onChange` of TanStack Form. The values of the form are the whole input of the call, `{ id, body: { title } }`, and not only the body. Read `forms.md` first, because it shows how to handle numbers, files, and problems that only the server finds.
+
 `safe` still throws a `TypeError` for an input that does not fit in a URL, such as `NaN` or an empty path parameter. Check values from `searchParams` before the call.
 
 | Also | Result |
@@ -270,6 +273,7 @@ In a form, `safe` is enough. In the browser, it checks the input first, and retu
 | `call.isError(error, code)` | Whether it has this code |
 | `call.withMeta(input)` | `{ data, status, headers }` |
 | `call.validate(input)` | Checks the input without a request, for example while someone types. Only in the browser |
+| `call.schema({ message })` | The same check as a Standard Schema, for form libraries. `message` returns the text for an issue. Only in the browser |
 | `call.url(input)` | The URL of a `GET` route |
 | `call.queryOptions(input)`, `call.queryKey(input)`, `call.swr(input)`, `call.mutationOptions()` | For React Query and SWR. Use `isTemporaryError` from `next-go-bridge/client` to decide about a retry |
 | `call.stream(input)` | The chunks of a stream, for `for await` |

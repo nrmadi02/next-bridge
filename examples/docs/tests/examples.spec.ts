@@ -258,6 +258,7 @@ test("the examples have the results that the docs describe", async ({ page }) =>
     "streams.after": { words: ["this", "is"], end: "filtered: secret", status: 200 },
     "streams.invalid": "VALIDATION_ERROR",
     "streams.again": "TypeError",
+    "validation.emptyNumbers": [[["body", "price"]], [["limit"]]],
   });
 });
 

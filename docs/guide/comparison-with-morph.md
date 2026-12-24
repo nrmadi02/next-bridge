@@ -10,7 +10,7 @@ Both projects are MIT licensed, and both use the Go routes of Next.js, which are
 - **Middleware.** A Morph route folder can have a [`Middleware`](https://morphtools.dev/docs/middleware) function that runs before its routes. In next-bridge, each route names its [guard](authentication.md#write-a-guard), which can only check the caller.
 - **Checks of the response.** The client of Morph compares each response with the Go type, and reports a difference. next-bridge checks that the response is JSON, and trusts its content.
 - **More types.** Morph can turn integers into `bigint`, times into `Date`, and `[]byte` into `Uint8Array`. next-bridge offers `number` or `string`.
-- **Schemas for other libraries.** Each Morph route has a [Standard Schema](https://morphtools.dev/docs/standard-schema) of its input and result, for example for form libraries. next-bridge has `call.validate(input)`.
+- **Schemas for other libraries.** Each Morph route has a [Standard Schema](https://morphtools.dev/docs/standard-schema) of its input and result. next-bridge has [one for the input](forms.md), which works only in the browser.
 - **Tools.** Morph has commands that create, list, and check routes, with JSON output for scripts, and it writes rules for coding agents.
 - **Benchmarks.** Morph publishes [load tests](https://morphtools.dev/docs/benchmarks). next-bridge has no measurements of the speed of requests.
 

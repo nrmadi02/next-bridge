@@ -158,6 +158,8 @@ const titleError = issues.find((issue) => issue.path === "body.title")?.message;
 
 `validate` returns a promise. Its result is `{ ok: true }` or `{ ok: false, error }`, like the one of `safe`. If it is ok, the server can still find something that the browser does not check. The `message` of an issue is meant for developers. For your users, choose a text by its `path`.
 
+For React Hook Form, TanStack Form, and other libraries that accept a Standard Schema, use `api.posts.update.schema()`. [Forms](forms.md) has complete examples.
+
 This works if `lib/api.client.ts` passes the generated `validators`:
 
 <!-- source: shared/lib/api.client.ts -->
@@ -169,7 +171,7 @@ import { validators } from "../.next-bridge/generated/manifest.validators";
 export const api = createClient(manifest, { validators });
 ```
 
-`init` writes the file like this. If yours is from an older version, add the import and the option. Without them, only the server checks, there is no `validate`, and the rules and schemas are not part of the browser bundle.
+`init` writes the file like this. If yours is from an older version, add the import and the option. Without them, only the server checks, there is no `validate` and no `schema`, and the rules and schemas are not part of the browser bundle.
 
 ### Rules from Go
 

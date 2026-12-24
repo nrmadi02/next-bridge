@@ -13,9 +13,12 @@ const FAILED = "UNAUTHORIZED UNAUTHORIZED UNAUTHORIZED UNAUTHORIZED UNAUTHORIZED
 async function logIn(page: Page) {
   await page.goto("/account/login");
   await expect(async () => {
-    await page.getByLabel("Name").fill("ann");
-    await page.getByLabel("Password").fill("example-ann");
-    await page.getByRole("button", { name: "Log in" }).click({ timeout: 500 });
+    // On a busy machine, the page can change only after the previous attempt has given up.
+    if (new URL(page.url()).pathname !== "/account") {
+      await page.getByLabel("Name").fill("ann", { timeout: 500 });
+      await page.getByLabel("Password").fill("example-ann", { timeout: 500 });
+      await page.getByRole("button", { name: "Log in" }).click({ timeout: 500 });
+    }
     await page.waitForURL("**/account", { timeout: 1_000 });
   }).toPass();
   await expect(page.getByRole("heading")).toHaveText("ann");

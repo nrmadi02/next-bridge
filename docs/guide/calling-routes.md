@@ -132,9 +132,10 @@ A call returns the data, or throws a `BridgeError`. There are other forms:
 | `call.withMeta(input)` | `{ data, status, headers }` |
 | `call.isError(error)`, `call.isError(error, code)` | Whether a caught error is from this call, or has this code, see [Errors](errors.md#handle-errors) |
 | `call.validate(input)` | `{ ok: true }` or `{ ok: false, error }`, [without a request](validation.md#in-the-browser). Only in the browser |
+| `call.schema()` | The same check as a Standard Schema, for [form libraries](forms.md). Only in the browser |
 | `call.url(input)` | The URL. Only for `GET` routes |
 | `call.queryOptions(input)`, `call.queryKey(input)`, `call.swr(input)`, `call.mutationOptions()` | For [React Query and SWR](react-query-and-swr.md) |
-| `call.stream(input)` | The chunks of a [stream](streaming.md). A stream has only `stream`, `validate`, and `isError` |
+| `call.stream(input)` | The chunks of a [stream](streaming.md). A stream has only `stream`, `validate`, `schema`, and `isError` |
 
 A [download](files.md#download-a-file) returns `{ blob, filename, contentType }`, and has no `withMeta` and no members for React Query and SWR.
 

@@ -146,6 +146,8 @@ export function UploadForm() {
 }
 ```
 
+To show problems next to the inputs, use a [form library](forms.md#upload-a-file).
+
 ## Size limits
 
 The limit of a form is **10 MB**, for all of its files and fields together. Change it with `bridge.MaxBodySize` or `maxBodySize`, as above. A larger form fails with `PAYLOAD_TOO_LARGE`.

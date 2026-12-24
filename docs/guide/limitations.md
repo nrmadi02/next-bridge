@@ -20,6 +20,7 @@ Read this page before you use next-bridge in a real project. next-bridge is in b
 | Systems | macOS and Ubuntu. Containers with Debian and Alpine Linux, on amd64 | Windows. Containers on arm64 |
 | Hosting | `next start`, and `output: "standalone"`. In a container, [behind nginx](deployment.md#behind-a-reverse-proxy) 1.30 | Vercel and other managed platforms. Other reverse proxies, and HTTPS |
 | React Query and SWR | React Query 5.108 and SWR 2.5 | Older versions |
+| Form libraries | React Hook Form 7.93 with `@hookform/resolvers` 7.0, and TanStack Form 1.33 | Other versions and libraries |
 | Browsers | Chromium | Firefox and Safari |
 | Editors | The Go language server, through its protocol | The Go extension of VS Code itself |
 
@@ -71,6 +72,13 @@ Read this page before you use next-bridge in a real project. next-bridge is in b
 - The files with your schemas are part of the browser bundle. They must not contain secrets.
 - A page that was opened before a deployment still has the old rules. If you relax a rule, that page keeps rejecting the input until it is loaded again.
 - The rules are written for the version of `go-playground/validator` that next-bridge requires. If your `go.mod` has a newer one, its rules may differ.
+
+## Forms
+
+- [`call.schema()`](forms.md) checks the input of a call. There is no schema for its result, and none on the server.
+- A field that is only in the form, and not in the input of the route, is a [type error](forms.md#good-to-know). Keep it outside the form library.
+- With pnpm, React Hook Form needs `@standard-schema/spec` in your app. Without it, the input in `handleSubmit` has the type `unknown`.
+- If the key of a map contains a dot, its problem does not appear at the right field.
 
 ## Streaming
 

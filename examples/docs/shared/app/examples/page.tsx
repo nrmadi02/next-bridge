@@ -31,6 +31,7 @@ const examples: Record<string, () => unknown> = {
   "streams.invalid": () => streams.errors("").catch((error) => error.code),
   "streams.again": streams.again,
   "validation.check": () => Promise.all([validation.check("Hello"), validation.check("Hi")]),
+  "validation.emptyNumbers": validation.emptyNumbers,
   "validation.issuesOfEvent": validation.issuesOfEvent,
 };
 
