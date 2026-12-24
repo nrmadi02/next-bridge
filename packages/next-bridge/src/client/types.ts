@@ -50,6 +50,7 @@ type OperationClient<
   T extends HandlerTypes,
   Options,
 > = IsErrorMember<T> &
+  TypesMember<T, Kind extends "file" ? FileDownload : T["output"]> &
   (Kind extends "json" ? CallMembers<T, T["output"], Options> & MetaMember<T, Options> : unknown) &
   (Kind extends "json" ? (M extends "GET" ? QueryMembers<T, Options> : MutationMember<T, Options>) : unknown) &
   (Kind extends "file" ? CallMembers<T, FileDownload, Options> : unknown) &
@@ -119,11 +120,44 @@ type ValidateMember<T extends HandlerTypes> = [keyof Input<T>] extends [never]
     };
 
 interface IsErrorMember<T extends HandlerTypes> {
-  isError<Code extends ErrorCode<T["errors"]>>(
+  /**
+   * Whether this operation failed with `error`. Comparing `error.code` then narrows `error.data`. A newer server
+   * may send other codes, so give a `switch` a `default`. With `code`, only the code is compared, so an error of
+   * another operation matches too.
+   */
+  isError<Code extends ErrorCode<T["errors"]> = ErrorCode<T["errors"]>>(
     error: unknown,
-    code: Code,
+    code?: Code,
   ): error is ErrorsOf<T["errors"], Code>;
 }
+
+/**
+ * For the helper types. The property never exists at runtime. It has methods, because TypeScript compares those
+ * loosely: whether one operation can stand in for another depends on the members that really exist.
+ */
+interface TypesMember<T extends HandlerTypes, Output> {
+  readonly __types?: {
+    input(input: Input<T>): void;
+    output: Output;
+    error<Code extends ErrorCode<T["errors"]>>(code: Code): ErrorsOf<T["errors"], Code>;
+  };
+}
+
+type AnyOperation = { readonly __types?: { input(input: any): void; output: unknown; error(code: any): unknown } };
+type TypesOfOperation<Op extends AnyOperation> = NonNullable<Op["__types"]>;
+type InputOf<Op extends AnyOperation> = Parameters<TypesOfOperation<Op>["input"]>[0];
+
+/**
+ * The input of an operation as an object, or `undefined` if it has none:
+ * `InferInput<typeof api.posts.update>`.
+ */
+export type InferInput<Op extends AnyOperation> = [keyof InputOf<Op>] extends [never] ? undefined : InputOf<Op>;
+
+/** The data that an operation returns. For a stream, one chunk. */
+export type InferOutput<Op extends AnyOperation> = TypesOfOperation<Op>["output"];
+
+/** The errors of an operation, as `safe()` returns them and `isError(error)` recognizes them. */
+export type InferError<Op extends AnyOperation> = ReturnType<TypesOfOperation<Op>["error"]>;
 
 interface UrlMember<T extends HandlerTypes> {
   /** Relative URL, including `basePath` and the query. */

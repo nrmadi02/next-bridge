@@ -14,15 +14,24 @@ export type ClientOptions = {
    * with a `VALIDATION_ERROR` instead of sending a request that the server would reject.
    */
   validators?: Validators | undefined;
+  /**
+   * Sends the requests instead of the global `fetch`, for example to add a header or to handle a 401 in one
+   * place. The request is complete, and its headers can still be changed. An error that it throws becomes a
+   * `NETWORK_ERROR`.
+   */
+  fetch?: ((request: Request) => Promise<Response>) | undefined;
 };
 
 /** Client for the browser. For Server Components and Server Actions, use `createServerClient`. */
 export function createClient<Api>(
   manifest: Manifest<Api>,
-  options: { validators: Validators },
+  options: ClientOptions & { validators: Validators },
 ): Client<Api, CallOptions, true>;
 export function createClient<Api>(manifest: Manifest<Api>, options?: ClientOptions): Client<Api, CallOptions>;
-export function createClient<Api>(manifest: Manifest<Api>, { validators }: ClientOptions = {}): Client<Api, CallOptions> {
+export function createClient<Api>(
+  manifest: Manifest<Api>,
+  { validators, fetch: customFetch }: ClientOptions = {},
+): Client<Api, CallOptions> {
   const prepare: Prepare<CallOptions> = (_op, options) => {
     if (typeof location === "undefined") {
       throw new Error(
@@ -33,7 +42,9 @@ export function createClient<Api>(manifest: Manifest<Api>, { validators }: Clien
     return {
       resolve: (path) => new URL(path, location.href).href,
       headers: options?.headers,
-      transport: (_op, request) => fetch(request),
+      transport: (_op, request) =>
+        // The function may ignore the signal, or wait for something else first.
+        customFetch ? orAborted(options?.signal ?? null, () => customFetch(request)) : fetch(request),
     };
   };
   return buildClient(manifest, prepare, validators && createCheck(validators));
@@ -130,6 +141,7 @@ function buildOperation<Options extends CallOptions>(
           status,
           data: undefined,
           cause,
+          operation: op.id,
         });
       });
 
@@ -159,8 +171,9 @@ function buildOperation<Options extends CallOptions>(
     };
   };
 
-  const isError = (error: unknown, code: string): boolean =>
-    error instanceof BridgeError && error.code === code;
+  // A code that is given, but `undefined`, matches nothing. Otherwise the type of the error could be wrong.
+  const isError = (error: unknown, ...codes: [code?: string]): boolean =>
+    error instanceof BridgeError && (codes.length ? error.code === codes[0] : error.operation === op.id);
 
   const hasInput = op.input !== "none" || op.body || op.segments.some((segment) => typeof segment !== "string");
   const validate = async (input?: unknown): Promise<Result<undefined, InputError>> => {

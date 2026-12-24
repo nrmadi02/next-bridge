@@ -30,7 +30,11 @@ export function createCheck({ types, operations }: Validators): Check {
       issues = await checkTs(check, wire);
     }
     if (issues.length === 0) return undefined;
-    return new BridgeError("VALIDATION_ERROR", "The input is not valid", { status: undefined, data: { issues } });
+    return new BridgeError("VALIDATION_ERROR", "The input is not valid", {
+      status: undefined,
+      data: { issues },
+      operation: op.id,
+    });
   };
 }
 

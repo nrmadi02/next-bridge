@@ -1,7 +1,8 @@
 // Checked by `tsc` only.
 import { api as browser } from "../../lib/api.client";
 import { api as server } from "../../lib/api.server";
-import type { CallOptions, Client, FileDownload } from "next-go-bridge/client";
+import type { CallOptions, Client, FileDownload, InferError, InferInput, InferOutput } from "next-go-bridge/client";
+import type { InferInput as ServerInferInput } from "next-go-bridge/client/server";
 import type { Api } from "../../.next-bridge/generated/types";
 import type { Operations } from "../../lib/calls";
 
@@ -46,6 +47,22 @@ assert<Equal<Chunk<typeof browser.ts.chat.send>, { index: number; text: string }
 assert<Equal<Chunk<typeof browser.go.chat.send>, { index: number; text: string }>>();
 assert<Equal<Chunk<typeof server.ts.lab.events.play>["note"], string | null>>();
 assert<Equal<Chunk<typeof server.go.lab.events.play>["note"], string | null>>();
+
+// The helper types give the same for both runtimes and both clients.
+assert<Equal<InferInput<typeof browser.ts.posts.getById>, { id: string }>>();
+assert<Equal<InferInput<typeof browser.go.posts.getById>, { id: string }>>();
+assert<Equal<ServerInferInput<typeof server.go.posts.getById>, { id: string }>>();
+assert<Equal<InferInput<typeof browser.ts.session.logout>, undefined>>();
+assert<Equal<InferInput<typeof browser.go.session.logout>, undefined>>();
+assert<Equal<InferInput<typeof browser.ts.lab.upload.send>["file"], File | Blob>>();
+assert<Equal<InferInput<typeof browser.go.lab.upload.send>["file"], File | Blob>>();
+assert<Equal<InferOutput<typeof browser.ts.posts.getById>, Output<typeof browser.ts.posts.getById>>>();
+assert<Equal<InferOutput<typeof browser.go.posts.getById>, Output<typeof browser.go.posts.getById>>>();
+assert<Equal<InferOutput<typeof browser.ts.chat.send>, Chunk<typeof browser.ts.chat.send>>>();
+assert<Equal<InferOutput<typeof browser.go.chat.send>, Chunk<typeof browser.go.chat.send>>>();
+assert<Equal<InferOutput<typeof browser.go.lab.download.open>, FileDownload>>();
+assert<Equal<Extract<InferError<typeof browser.ts.chat.send>, { code: "CONTENT_FILTERED" }>["data"], { word: string }>>();
+assert<Equal<Extract<InferError<typeof browser.go.chat.send>, { code: "CONTENT_FILTERED" }>["data"], { word: string }>>();
 
 export function mistakes(error: unknown, file: File, list: FileList) {
   for (const api of [browser.go, browser.ts]) {

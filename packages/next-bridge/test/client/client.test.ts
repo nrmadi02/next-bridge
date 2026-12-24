@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { BridgeError, createClient } from "../../src/client";
+import { BridgeError, createClient, isTemporaryError } from "../../src/client";
 import { fixture, json, manifestOf, rejection, TestServer } from "./helpers";
 
 const server = new TestServer();
@@ -66,6 +66,8 @@ describe("calls", () => {
 describe("shape", () => {
   it("is not thenable, and unknown names are undefined", async () => {
     for (const value of [api, api.post, api.post.getById]) expect(value.then).toBeUndefined();
+    // Exists only in the types.
+    expect("__types" in api.post.getById).toBe(false);
     expect(await api).toBe(api);
     expect(api.nope).toBeUndefined();
     expect(api.post.nope).toBeUndefined();
@@ -144,6 +146,78 @@ describe("error responses", () => {
   it("keeps only the beginning of an invalid body", async () => {
     server.handle = (response) => response.writeHead(500).end("x".repeat(5000));
     expect((await rejection(get())).data.body).toHaveLength(200);
+  });
+});
+
+describe("isError without a code", () => {
+  const client: any = createClient(manifestOf({ "a.one": {}, "a.two": {}, "a.watch": { kind: "stream" }, "a.file": { kind: "file" } }));
+
+  it("accepts only the errors of the same operation", async () => {
+    server.handle = (response) => json(response, 409, { code: "LOCKED", message: "x" });
+    const error = await rejection(client.a.one());
+    expect(error.operation).toBe("a.one");
+    expect(client.a.one.isError(error)).toBe(true);
+    for (const other of [client.a.two, client.a.watch, client.a.file]) {
+      expect(other.isError(error)).toBe(false);
+      // With a code, only the code counts.
+      expect(other.isError(error, "LOCKED")).toBe(true);
+    }
+    const { error: result } = await client.a.two.safe();
+    expect(client.a.two.isError(result)).toBe(true);
+  });
+
+  it("rejects everything else", () => {
+    const own = new BridgeError("LOCKED", "x", { status: 409, data: undefined });
+    expect(own.operation).toBeUndefined();
+    for (const value of [own, new Error("x"), { operation: "a.one", code: "LOCKED" }, null, undefined, "a.one"]) {
+      expect(client.a.one.isError(value)).toBe(false);
+    }
+  });
+
+  it("does not treat a missing code as no code", () => {
+    const error = new BridgeError("LOCKED", "x", { status: 409, data: undefined, operation: "a.one" });
+    expect(client.a.one.isError(error)).toBe(true);
+    expect(client.a.one.isError(error, undefined)).toBe(false);
+  });
+
+  it.each([
+    ["an invalid response", (r: any) => r.writeHead(200).end("<p>")],
+    ["a lost connection", (r: any) => r.destroy()],
+    ["a redirect", (r: any) => r.writeHead(304).end()],
+    ["an unknown error format", (r: any) => json(r, 500, { error: "boom" })],
+    ["an empty body", (r: any) => r.writeHead(200).end()],
+  ])("knows the operation of %s", async (_name, handle) => {
+    server.handle = handle;
+    expect((await rejection(client.a.one())).operation).toBe("a.one");
+    expect((await rejection(client.a.file())).operation).toBe("a.file");
+    expect((await rejection(client.a.watch.stream()[Symbol.asyncIterator]().next())).operation).toBe("a.watch");
+  });
+});
+
+describe("isTemporaryError", () => {
+  it.each([
+    ["NETWORK_ERROR", undefined, true],
+    ["NETWORK_ERROR", 200, true], // the connection broke in the body
+    ["INTERNAL_SERVER_ERROR", 500, true],
+    ["INVALID_RESPONSE", 502, true],
+    ["MAINTENANCE", 503, true],
+    ["INVALID_RESPONSE", 200, false],
+    ["INVALID_RESPONSE", 404, false],
+    ["STREAM_TRUNCATED", 200, false],
+    ["VALIDATION_ERROR", undefined, false],
+    ["VALIDATION_ERROR", 400, false],
+    ["UNAUTHORIZED", 401, false],
+    ["TOO_MANY_REQUESTS", 429, false],
+    ["LOCKED", 499, false],
+  ])("%s with status %s: %s", (code, status, expected) => {
+    expect(isTemporaryError(new BridgeError(code, "x", { status, data: undefined }))).toBe(expected);
+  });
+
+  it("is false for anything but a BridgeError", () => {
+    const aborted = new DOMException("x", "AbortError");
+    for (const value of [new TypeError("x"), aborted, { code: "NETWORK_ERROR", status: 500 }, null, undefined]) {
+      expect(isTemporaryError(value)).toBe(false);
+    }
   });
 });
 

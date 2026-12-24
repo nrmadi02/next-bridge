@@ -145,7 +145,7 @@ describe("response", () => {
     const { call } = client({ GET }, { input: "query" });
     const { data, status, headers } = await call.withMeta({ mode: "ok" });
     expect([data, status, headers.get("x-a")]).toEqual([{ at: "1970-01-01T00:00:00.000Z" }, 201, "b"]);
-    expect(await call.safe({ mode: "locked" })).toMatchObject({ error: { code: "LOCKED", status: 423, data: { by: "x" } } });
+    expect(await call.safe({ mode: "locked" })).toMatchObject({ error: { code: "LOCKED", status: 423, data: { by: "x" }, operation: "call" } });
     expect(await call.safe()).toMatchObject({ error: { code: "VALIDATION_ERROR", status: 400 } });
   });
 
@@ -245,7 +245,7 @@ describe("abort", () => {
       signal = request.signal;
       return new Response(new ReadableStream({ cancel }), { status: 307 });
     });
-    expect(await call.safe()).toMatchObject({ error: { code: "INVALID_RESPONSE", status: 307 } });
+    expect(await call.safe()).toMatchObject({ error: { code: "INVALID_RESPONSE", status: 307, operation: "call" } });
     expect(signal.aborted).toBe(true);
     expect(cancel).toHaveBeenCalledOnce();
   });

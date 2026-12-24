@@ -20,7 +20,7 @@ export function parseResponse(op: OpMeta, response: Response, text: string): unk
 /** Turns the JSON of an error response, or of an `error` event, into a `BridgeError`. */
 export function toError(op: OpMeta, response: Response, text: string, json: unknown): BridgeError {
   if (!isErrorBody(json)) return invalidResponse(op, response, text, "an unknown error format");
-  return new BridgeError(json.code, json.message, { status: response.status, data: json.data });
+  return new BridgeError(json.code, json.message, { status: response.status, data: json.data, operation: op.id });
 }
 
 function isErrorBody(json: unknown): json is { code: string; message: string; data?: unknown } {
@@ -41,6 +41,6 @@ export function invalidResponse(
   return new BridgeError(
     "INVALID_RESPONSE",
     `${op.id}: expected a next-bridge response, got ${got} (status ${response.status})`,
-    { status: response.status, data: { body: text.slice(0, 200) }, cause },
+    { status: response.status, data: { body: text.slice(0, 200) }, cause, operation: op.id },
   );
 }

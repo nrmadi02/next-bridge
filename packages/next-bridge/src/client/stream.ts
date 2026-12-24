@@ -67,6 +67,7 @@ async function* readChunks(
       new BridgeError("STREAM_TRUNCATED", `${op.id}: the stream ended before it was complete`, {
         status: response.status,
         data: undefined,
+        operation: op.id,
         ...options,
       });
     const parser = new SseParser();

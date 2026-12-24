@@ -1,7 +1,27 @@
 // Checked by `pnpm typecheck`. Never executed.
-import { BridgeError, type CallOptions, type Client, createClient, type FileDownload, type Result, type ValidationIssue } from "../../src/client";
-import { createServerClient, type DirectRoutes, type FileDownload as ServerFileDownload } from "../../src/client/server";
-import type { Manifest, Operation, Validators } from "../../src/codegen/ir";
+import {
+  BridgeError,
+  type BuiltInErrors,
+  type CallOptions,
+  type Client,
+  createClient,
+  type FileDownload,
+  type InferError,
+  type InferInput,
+  type InferOutput,
+  isTemporaryError,
+  type Result,
+  type ValidationIssue,
+} from "../../src/client";
+import {
+  createServerClient,
+  type DirectRoutes,
+  type FileDownload as ServerFileDownload,
+  type InferError as ServerInferError,
+  type InferInput as ServerInferInput,
+  type InferOutput as ServerInferOutput,
+} from "../../src/client/server";
+import type { HandlerTypes, Manifest, Operation, Validators } from "../../src/codegen/ir";
 import type { Types } from "./helpers";
 
 type Equal<A, B> = (<T>() => T extends A ? 1 : 2) extends <T>() => T extends B ? 1 : 2 ? true : false;
@@ -351,4 +371,123 @@ export async function validation() {
   // @ts-expect-error no validators
   const missing: Client<Api, CallOptions, true> = api;
   void missing;
+}
+
+export async function anyErrorOfAnOperation() {
+  const { getById } = api.post;
+  if (getById.isError(error)) {
+    assert<Equal<typeof error, InferError<typeof getById>>>();
+    assert<Equal<typeof error.operation, string | undefined>>();
+    switch (error.code) {
+      case "NO_STOCK":
+        assert<Equal<typeof error.data, { available: number }>>();
+        break;
+      case "LOCKED":
+        assert<Equal<typeof error.data, undefined>>();
+        break;
+      case "VALIDATION_ERROR":
+        assert<Equal<typeof error.data, { issues: ValidationIssue[] }>>();
+        break;
+      // @ts-expect-error unknown code
+      case "NOPE":
+        break;
+      default:
+        assert<Equal<typeof error.message, string>>();
+    }
+  }
+  if (api.media.watch.isError(error) && error.code === "LOCKED") assert<Equal<typeof error.data, undefined>>();
+  if (server.media.download.isError(error)) assert<Equal<typeof error, InferError<typeof api.media.download>>>();
+  // @ts-expect-error the index of filter() is not a code
+  [error].filter(getById.isError);
+
+  assert<Equal<ReturnType<typeof isTemporaryError>, boolean>>();
+  isTemporaryError(error);
+}
+
+export async function helperTypes() {
+  // JSON
+  assert<Equal<InferInput<typeof api.post.getById>, { id: string }>>();
+  assert<Equal<InferInput<typeof api.post.preview>, { id: number; draft?: boolean }>>();
+  assert<Equal<InferInput<typeof api.post.update>, { id: string; body: { title: string } }>>();
+  assert<Equal<InferInput<typeof api.post.touch>, { id: string; body?: { note: string } | undefined }>>();
+  assert<Equal<InferInput<typeof api.post.list>, { page?: number; tags?: string[] }>>();
+  assert<Equal<InferInput<typeof api.loose.any>, { body: any }>>();
+  assert<Equal<InferInput<typeof api.loose.unknown>, { id: unknown }>>();
+  assert<Equal<InferOutput<typeof api.post.getById>, Post>>();
+  assert<Equal<InferOutput<typeof api.post.touch>, undefined>>();
+  // The same as the error of safe().
+  type SafeError = Extract<Awaited<ReturnType<typeof api.post.getById.safe>>, { ok: false }>["error"];
+  assert<Equal<InferError<typeof api.post.getById>, SafeError>>();
+  assert<Equal<InferError<typeof api.post.getById>["code"], "LOCKED" | "NO_STOCK" | keyof BuiltInErrors>>();
+  // Without input
+  assert<Equal<InferInput<typeof api.health.ping>, undefined>>();
+  assert<Equal<InferInput<typeof api.media.ticks>, undefined>>();
+  assert<Equal<InferOutput<typeof api.health.ping>, "ok">>();
+  // Files
+  assert<Equal<InferInput<typeof api.media.download>, { id: string }>>();
+  assert<Equal<InferInput<typeof api.media.avatar>, { id: string; avatar: File | Blob; album?: string }>>();
+  assert<Equal<InferOutput<typeof api.media.download>, FileDownload>>();
+  assert<Equal<InferError<typeof api.media.download>["code"], "LOCKED" | keyof BuiltInErrors>>();
+  // Streams
+  assert<Equal<InferInput<typeof api.media.watch>, { id: string }>>();
+  assert<Equal<InferOutput<typeof api.media.watch>, { text: string }>>();
+  assert<Equal<InferError<typeof api.media.watch>["code"], "LOCKED" | keyof BuiltInErrors>>();
+  // The other clients
+  assert<Equal<InferInput<typeof checked.post.update>, InferInput<typeof api.post.update>>>();
+  assert<Equal<InferError<typeof checked.media.watch>, InferError<typeof api.media.watch>>>();
+  assert<Equal<ServerInferInput<typeof server.post.update>, InferInput<typeof api.post.update>>>();
+  assert<Equal<ServerInferOutput<typeof server.media.watch>, { text: string }>>();
+  assert<Equal<ServerInferError<typeof server.media.watch>, InferError<typeof api.media.watch>>>();
+
+  // What they give fits the operation.
+  const input: InferInput<typeof api.post.update> = { id: "1", body: { title: "x" } };
+  const output: InferOutput<typeof api.post.getById> = await api.post.getById("1");
+  void [api.post.update(input), output];
+  // @ts-expect-error not the short form
+  const short: InferInput<typeof api.post.getById> = "1";
+  void short;
+  // @ts-expect-error a namespace is not an operation
+  type Namespace = InferInput<typeof api.post>;
+}
+
+export function fetchOption() {
+  assert<Equal<ReturnType<typeof createClient<Api>>, typeof api>>();
+  createClient(manifest, { fetch });
+  createClient(manifest, { fetch: undefined });
+  createClient(manifest, { fetch: async (request) => new Response(request.url) });
+  createClient(manifest, { validators, fetch: (request) => fetch(request) }).post.getById.validate("1");
+  // @ts-expect-error no validators
+  createClient(manifest, { fetch }).post.getById.validate;
+  // @ts-expect-error must return the response
+  createClient(manifest, { fetch: async () => {} });
+  // @ts-expect-error only in the browser
+  createServerClient(manifest, { fetch });
+}
+
+/** Code that was valid before `operation`, `isError(error)`, and the helper types. */
+export function compatibility() {
+  const own = new BridgeError("NO_STOCK", "Sold out", { status: 409, data: { available: 1 } });
+  assert<Equal<typeof own, BridgeError<"NO_STOCK", { available: number }>>>();
+  new BridgeError("X", "x", { status: undefined, data: undefined, cause: error });
+  const literal: BridgeError<"X", undefined> = { name: "BridgeError", message: "", code: "X", status: 409, data: undefined };
+  let saved: BridgeError<"NO_STOCK", { available: number }> | undefined = own;
+  if (api.post.getById.isError(error, "NO_STOCK")) saved = error;
+  void [literal, saved];
+
+  type Watch<Errors extends object> = Client<
+    { watch: Operation<"stream", "GET", Types<{ output: number; errors: Errors }>> },
+    CallOptions
+  >;
+  const locked = null as unknown as Watch<{ LOCKED: undefined }>;
+  const other: Watch<{ NO_STOCK: { available: number } }> = locked;
+  const none: Watch<{}> = other;
+  void none;
+
+  type Get<T extends HandlerTypes> = Client<{ get: Operation<"json", "GET", T> }, CallOptions>;
+  type Id = { id: string };
+  const byId = null as unknown as Get<Types<{ params: Id }>>;
+  // An operation that needs less can be used where more is given.
+  const optional: Get<Types<{ params: Id; query: { page?: number } }>> = byId;
+  const required: Get<Types<{ params: Id; query: { q: number } }>>[] = [byId];
+  void [optional, required];
 }

@@ -10,7 +10,7 @@ import type { Client, ServerCallOptions } from "./types";
 export type { DirectRoutes } from "../codegen/ir";
 export { BridgeError } from "./errors";
 export type { BuiltInErrors, ValidationIssue } from "./errors";
-export type { Client, FileDownload, Result, ServerCallOptions, WithMeta } from "./types";
+export type { Client, FileDownload, InferError, InferInput, InferOutput, Result, ServerCallOptions, WithMeta } from "./types";
 
 const FORWARDED_HEADERS = ["cookie", "authorization", "x-request-id", "accept-language"];
 

@@ -263,7 +263,7 @@ describe("errors", () => {
     reply(`${data(1)}event: data\ndata: 2\n`);
     const ended = await collect(watch());
     expect(ended.chunks).toEqual([1]);
-    expect(ended.error).toMatchObject({ code: "STREAM_TRUNCATED", status: 200, data: undefined });
+    expect(ended.error).toMatchObject({ code: "STREAM_TRUNCATED", status: 200, data: undefined, operation: "chat.watch" });
 
     server.handle = (response) => {
       start(response, data(1));

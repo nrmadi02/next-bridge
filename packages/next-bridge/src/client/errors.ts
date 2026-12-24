@@ -26,16 +26,27 @@ export class BridgeError<Code extends string = string, Data = unknown> extends E
   /** HTTP status, or `undefined` if there was no response. */
   readonly status: number | undefined;
   readonly data: Data;
+  /** ID of the operation that failed, such as "posts.create". `undefined` if you made the error yourself. */
+  readonly operation?: string | undefined;
 
   constructor(
     code: Code,
     message: string,
-    options: { status: number | undefined; data: Data; cause?: unknown },
+    options: { status: number | undefined; data: Data; cause?: unknown; operation?: string | undefined },
   ) {
     super(message, "cause" in options ? { cause: options.cause } : undefined);
     this.name = "BridgeError";
     this.code = code;
     this.status = options.status;
     this.data = options.data;
+    this.operation = options.operation;
   }
+}
+
+/**
+ * Whether the same request may work later: the server could not be reached, or it failed. For `retry` of
+ * React Query and `shouldRetryOnError` of SWR. False for `TOO_MANY_REQUESTS`, because a quick retry makes it worse.
+ */
+export function isTemporaryError(error: unknown): boolean {
+  return error instanceof BridgeError && (error.code === "NETWORK_ERROR" || (error.status ?? 0) >= 500);
 }
