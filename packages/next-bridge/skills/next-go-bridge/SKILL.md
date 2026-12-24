@@ -22,6 +22,7 @@ The guide for the installed version is in `node_modules/next-go-bridge/docs/`, i
 | `calling-routes.md` | Call a route on the server, add a header or handle a 401 for all calls, use caching, or fix a call that fails in `next build` |
 | `errors.md` | Define an error, need the list of built-in codes, or send internal errors to another service |
 | `authentication.md` | Write a route that is not for everyone, a guard, or a login |
+| `refresh-tokens.md` | Renew tokens that expire after some minutes. Copy the recipe, and do not write your own |
 | `react-query-and-swr.md` | Use React Query or SWR |
 | `streaming.md` | Send or read a response in chunks |
 | `files.md` | Receive or send files |

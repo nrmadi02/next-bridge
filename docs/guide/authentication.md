@@ -325,6 +325,8 @@ export const DELETE = defineHandler({
 
 If you call the login from a Client Component, the browser stores the cookie. If you call it from a Server Action, next-bridge [passes the cookie on](calling-routes.md#cookies-and-headers) to the browser.
 
+This is enough for most apps. If your login gives you a token that is valid only for some minutes, see [Refresh tokens](refresh-tokens.md).
+
 ### Keep active users logged in
 
 The session above ends after a fixed time, also for a user who is active. This guard starts the time again. In Go:
@@ -412,7 +414,7 @@ Any call can fail with `UNAUTHORIZED`, for example because the session has expir
 
 A `proxy.ts` can send visitors without a cookie to the login page, before your app renders anything:
 
-<!-- source: shared/proxy.ts -->
+<!-- source: shared/proxy.ts#session -->
 ```ts
 import { type NextRequest, NextResponse } from "next/server";
 
@@ -422,7 +424,11 @@ export function proxy(request: NextRequest) {
   return NextResponse.redirect(new URL("/login", request.url));
 }
 
-export const config = { matcher: ["/notes"] };
+export const config = {
+  matcher: [
+    "/notes",
+  ],
+};
 ```
 
 This is good for the visitor, but it protects nothing:

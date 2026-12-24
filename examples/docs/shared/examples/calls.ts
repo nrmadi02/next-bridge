@@ -1,5 +1,4 @@
 import { api } from "@/lib/api.client";
-import { api as renewingApi } from "@/lib/api.renew";
 
 export async function input() {
   // #region input
@@ -72,9 +71,4 @@ export function url() {
   // "/api/posts?tags=go&tags=web&limit=10"
   // #endregion
   return url;
-}
-
-/** Without a login, so the first request gets a 401. */
-export async function renew() {
-  return (await renewingApi.notes.create({ body: { text: "sent twice" } })).text;
 }

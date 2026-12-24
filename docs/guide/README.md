@@ -9,6 +9,7 @@
 | [Validation](validation.md) | Required fields, rules, rules across fields, and checks in the browser |
 | [Errors](errors.md) | Your own typed errors, the built-in ones, and how to send errors to another service |
 | [Authentication](authentication.md) | Check who is calling before the input is read, log in and out, and why `proxy.ts` is not enough |
+| [Refresh tokens](refresh-tokens.md) | Renew tokens that expire after some minutes, in the browser and for Server Components |
 | [React Query and SWR](react-query-and-swr.md) | Keys, changes, data from the server, errors, and retries |
 | [Streaming](streaming.md) | Send a response in chunks, stop it, and handle its errors |
 | [Uploads and downloads](files.md) | Receive files in a form, send a file, and the size limits |

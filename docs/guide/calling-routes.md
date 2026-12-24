@@ -88,25 +88,36 @@ export const api = createClient(manifest, {
 - If your function throws, the call fails with a `NETWORK_ERROR`, and your error is its `cause`.
 - If you cancel a call, it ends at once, also if your function does not use the `signal`.
 
-To send a request again, copy it before the first `fetch`. Here, `renewSession` is your own code:
+To send a request again, copy it before the first `fetch`. This client gets a new session after a 401. `renew` is your own function. It adds 1 to `renewals` if it succeeds, and returns `false` if the user has to log in again:
 
 <!-- source: shared/lib/api.renew.ts#client -->
 ```ts
+let renewal: Promise<boolean> | undefined;
+let renewals = 0;
+
 export const api = createClient(manifest, {
   validators,
   fetch: async (request) => {
+    const before = renewals;
     const copy = request.clone(); // the body of a request can be read only once
     const response = await fetch(request);
-    if (response.status !== 401) return response;
-    try {
-      await renewSession();
-    } catch {
-      return response; // so the call fails with UNAUTHORIZED
+    if (response.status !== 401 || isAuth(request)) return response;
+
+    // If the tokens are new since the request was sent, it only has to be sent again.
+    if (before === renewals) {
+      // Calls that fail at the same time wait for the same renewal.
+      renewal ??= renew().finally(() => (renewal = undefined));
+      if (!(await renewal)) return response; // so the call fails with UNAUTHORIZED
     }
     return fetch(copy);
   },
 });
 ```
+
+- Without the shared `renewal`, five calls that fail together would renew the session five times.
+- `isAuth` is true for the requests to log in and to renew. For these, a 401 has another reason.
+
+[Refresh tokens](refresh-tokens.md#in-the-browser) has the whole file, and the routes for it.
 
 `createServerClient` does not have this option. It already [forwards the cookies and headers](#cookies-and-headers) of the visitor.
 

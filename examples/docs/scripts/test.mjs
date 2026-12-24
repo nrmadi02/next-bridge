@@ -83,14 +83,16 @@ async function test(runtime) {
 
   const port = await freePort();
   const url = `http://127.0.0.1:${port}`;
+  // For tests/tokens.spec.ts, which waits until these are over.
+  const lifetimes = { DOCS_ACCESS_SECONDS: "3", DOCS_GRACE_SECONDS: "3" };
   // In a process group, so that stopping it also stops the processes that Next starts.
   let server;
   if (standalone) {
     // An empty PATH, so that nothing can use Go.
-    const serverEnv = { NODE_ENV: "production", PATH: "", TMPDIR: tmpdir(), HOSTNAME: "127.0.0.1", PORT: String(port) };
+    const serverEnv = { NODE_ENV: "production", PATH: "", TMPDIR: tmpdir(), HOSTNAME: "127.0.0.1", PORT: String(port), ...lifetimes };
     server = start(process.execPath, ["server.js"], { cwd: copyStandalone(cwd), env: serverEnv, detached: true });
   } else {
-    server = start("next", ["start", "-p", String(port), "-H", "127.0.0.1"], { cwd, env, detached: true });
+    server = start("next", ["start", "-p", String(port), "-H", "127.0.0.1"], { cwd, env: { ...env, ...lifetimes }, detached: true });
   }
   servers.add(server);
   for (const deadline = Date.now() + 60_000; !(await fetch(url).then(({ ok }) => ok, () => false)); await sleep(200)) {
