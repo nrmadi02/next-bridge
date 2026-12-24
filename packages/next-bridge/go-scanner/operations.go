@@ -171,7 +171,7 @@ func (s *routeScanner) scanFunc(decl *ast.FuncDecl) {
 		response := signature.Results().At(0).Type()
 		route.Go.Response = s.output(response, fmt.Sprintf("The response of %s", handler.Name()), at)
 	}
-	route.Go.Errors = s.errors(calls[0], builder)
+	route.Go.Errors, route.Guard = s.options(calls[0], builder)
 	s.routes = append(s.routes, route)
 }
 
@@ -256,57 +256,158 @@ func isSDKFunc(obj types.Object, name string) bool {
 	return ok && f.Name() == name && f.Pkg() != nil && f.Pkg().Path() == sdkPath && f.Signature().Recv() == nil
 }
 
-// errors returns the domain errors registered in a call of a builder.
-func (s *routeScanner) errors(build *ast.CallExpr, builder string) []ErrorIR {
-	found := []ErrorIR{}
+// options returns the domain errors and the names of the guards in a call of a builder.
+func (s *routeScanner) options(build *ast.CallExpr, builder string) (errors []ErrorIR, guard string) {
+	errors = []ErrorIR{}
+	unclear := func(option ast.Expr, message string) {
+		s.report(s.at(option.Pos()), "error", "unresolved-error", message,
+			"Write each option in the call of bridge."+builder+", such as bridge.Before(auth.RequireUser) or bridge.WithErrors(ErrX), "+
+				"or as a package variable that has this value from the start and is never changed.")
+	}
+	if build.Ellipsis != token.NoPos {
+		unclear(build.Args[len(build.Args)-1], "The options of bridge."+builder+" cannot be read from a slice.")
+		return errors, ""
+	}
+	var guards []string
+	seen := map[errorKey]bool{}
+	for _, option := range build.Args[1:] {
+		pkg, expr := s.initialValue(s.self, option)
+		call, ok := expr.(*ast.CallExpr)
+		if !ok {
+			unclear(option, "It is not clear what this option does.")
+			continue
+		}
+		// Not a conversion such as bridge.Option(x), which would hide the option in it.
+		f, ok := objectOf(pkg.info, call.Fun).(*types.Func)
+		switch {
+		case !ok || !isSDK(f):
+			unclear(option, "It is not clear what this option does.")
+		case isSDKFunc(f, "WithErrors"):
+			for _, def := range s.errors(pkg, call, option) {
+				if id := (errorKey{def.Source, def.Code}); !seen[id] {
+					seen[id] = true
+					errors = append(errors, def)
+				}
+			}
+		case isSDKFunc(f, "Before"):
+			// Naming a guard that does not run is worse than an error.
+			if s.changes(option) {
+				unclear(option, fmt.Sprintf("The option %s is changed later, so it is not clear which guard runs.", types.ExprString(option)))
+				continue
+			}
+			guards = append(guards, s.guardName(pkg, call.Args[0]))
+		}
+	}
+	return errors, strings.Join(guards, ", ")
+}
+
+type errorKey struct {
+	SourceLocation
+	code string
+}
+
+// errors returns the domain errors in call, a call of bridge.WithErrors in pkg that option refers to.
+func (s *routeScanner) errors(pkg *sourcePackage, call *ast.CallExpr, option ast.Expr) []ErrorIR {
+	var found []ErrorIR
 	unresolved := func(expr ast.Expr, message string) {
 		s.report(s.at(expr.Pos()), "error", "unresolved-error", message,
 			"Declare the error as a package variable, var ErrX = bridge.DefineError[T](\"X\", 409) with constant arguments, and list it in bridge.WithErrors.")
 	}
-	if build.Ellipsis != token.NoPos {
-		unresolved(build.Args[len(build.Args)-1], "The options of bridge."+builder+" cannot be read from a slice.")
-		return found
+	if call.Ellipsis != token.NoPos {
+		unresolved(option, "The arguments of bridge.WithErrors cannot be read from a slice.")
+		return nil
 	}
-	type key struct {
-		SourceLocation
-		code string
-	}
-	seen := map[key]bool{}
-	for _, option := range build.Args[1:] {
-		pkg, expr := s.initialValue(s.self, option)
-		call, ok := expr.(*ast.CallExpr)
-		if !ok || !isSDK(objectOf(pkg.info, call.Fun)) {
-			unresolved(option, "It is not clear which errors this option registers.")
+	for _, arg := range call.Args {
+		at := arg
+		if pkg != s.self {
+			at = option
+		}
+		def, ok := s.errorDef(pkg, arg)
+		if !ok {
+			unresolved(at, fmt.Sprintf("The code, status, or data type of %s cannot be determined.", types.ExprString(arg)))
 			continue
 		}
-		if !isSDKFunc(objectOf(pkg.info, call.Fun), "WithErrors") {
-			continue // another option
-		}
-		if call.Ellipsis != token.NoPos {
-			unresolved(option, "The arguments of bridge.WithErrors cannot be read from a slice.")
+		if def.Code == "" || def.Status < 400 || def.Status > 599 {
+			s.report(s.at(at.Pos()), "error", "invalid-handler",
+				fmt.Sprintf("The error %s has the code %q and the status %d.", types.ExprString(arg), def.Code, def.Status),
+				"Use a code that is not empty and a status between 400 and 599.")
 			continue
 		}
-		for _, arg := range call.Args {
-			at := arg
-			if pkg != s.self {
-				at = option
-			}
-			def, ok := s.errorDef(pkg, arg)
-			if !ok {
-				unresolved(at, fmt.Sprintf("The code, status, or data type of %s cannot be determined.", types.ExprString(arg)))
-				continue
-			}
-			if def.Code == "" || def.Status < 400 || def.Status > 599 {
-				s.report(s.at(at.Pos()), "error", "invalid-handler",
-					fmt.Sprintf("The error %s has the code %q and the status %d.", types.ExprString(arg), def.Code, def.Status),
-					"Use a code that is not empty and a status between 400 and 599.")
-				continue
-			}
-			if id := (key{def.Source, def.Code}); !seen[id] {
-				seen[id] = true
-				found = append(found, def)
+		found = append(found, def)
+	}
+	return found
+}
+
+const inlineGuard = "(inline)"
+
+// guardName returns the name of a guard as other files of the app would write it: auth.RequireUser, or
+// requireUser if it is declared in the route package. Everything that has no such name, also a local
+// variable, is "(inline)".
+func (s *routeScanner) guardName(pkg *sourcePackage, expr ast.Expr) string {
+	expr = ast.Unparen(expr)
+	switch e := expr.(type) {
+	case *ast.IndexExpr, *ast.IndexListExpr:
+		// A generic function with type arguments, and not an element of a slice.
+		if f, ok := objectOf(pkg.info, e).(*types.Func); !ok || f.Signature().TypeParams().Len() == 0 {
+			return inlineGuard
+		}
+	case *ast.SelectorExpr:
+		if id, ok := e.X.(*ast.Ident); ok {
+			if _, ok := pkg.info.Uses[id].(*types.PkgName); ok {
+				break
 			}
 		}
+		// A method or a field of a package variable.
+		if owner := s.guardName(pkg, e.X); owner != inlineGuard {
+			return owner + "." + e.Sel.Name
+		}
+		return inlineGuard
+	case *ast.Ident:
+	default:
+		return inlineGuard
+	}
+	obj := objectOf(pkg.info, expr)
+	if obj == nil || obj.Pkg() == nil || obj.Parent() != obj.Pkg().Scope() {
+		return inlineGuard
+	}
+	if obj.Pkg() == s.self.types {
+		return obj.Name()
+	}
+	return obj.Pkg().Name() + "." + obj.Name()
+}
+
+// changes reports whether a package variable behind option gets another value, as far as the package
+// of the variable and the route package show it.
+func (s *routeScanner) changes(option ast.Expr) bool {
+	changed := false
+	s.followVariables(s.self, option, func(owner *sourcePackage, v *types.Var) {
+		changed = changed || assigns(s.self, v) || owner != s.self && assigns(owner, v)
+	})
+	return changed
+}
+
+// assigns reports whether pkg assigns to the package variable v or takes its address.
+func assigns(pkg *sourcePackage, v *types.Var) bool {
+	is := func(expr ast.Expr) bool {
+		if obj := objectOf(pkg.info, expr); obj != nil {
+			// Not the same object if one of the packages comes from export data.
+			return obj.Name() == v.Name() && obj.Pkg() != nil && obj.Pkg().Path() == v.Pkg().Path() && obj.Parent() == obj.Pkg().Scope()
+		}
+		// The functions of other packages are not type-checked, so only the name is known.
+		id, ok := ast.Unparen(expr).(*ast.Ident)
+		return ok && id.Name == v.Name() && pkg.types.Path() == v.Pkg().Path()
+	}
+	found := false
+	for _, file := range pkg.files {
+		ast.Inspect(file, func(n ast.Node) bool {
+			switch n := n.(type) {
+			case *ast.AssignStmt:
+				found = found || n.Tok != token.DEFINE && slices.ContainsFunc(n.Lhs, is)
+			case *ast.UnaryExpr:
+				found = found || n.Op == token.AND && is(n.X)
+			}
+			return !found
+		})
 	}
 	return found
 }
@@ -339,6 +440,11 @@ func (s *routeScanner) errorDef(pkg *sourcePackage, expr ast.Expr) (ErrorIR, boo
 // initialValue follows package variables, also into other packages, to the expression that
 // initializes them. It returns expr itself if that is not a package variable.
 func (s *routeScanner) initialValue(pkg *sourcePackage, expr ast.Expr) (*sourcePackage, ast.Expr) {
+	return s.followVariables(pkg, expr, func(*sourcePackage, *types.Var) {})
+}
+
+// followVariables is initialValue, and calls visit for each variable, with the package that declares it.
+func (s *routeScanner) followVariables(pkg *sourcePackage, expr ast.Expr, visit func(*sourcePackage, *types.Var)) (*sourcePackage, ast.Expr) {
 	for range 10 { // enough for aliases of aliases, and ends if the code is cyclic
 		expr = ast.Unparen(expr)
 		v, ok := objectOf(pkg.info, expr).(*types.Var)
@@ -355,6 +461,7 @@ func (s *routeScanner) initialValue(pkg *sourcePackage, expr ast.Expr) (*sourceP
 		if value == nil {
 			break
 		}
+		visit(owner, v)
 		pkg, expr = owner, value
 	}
 	return pkg, expr

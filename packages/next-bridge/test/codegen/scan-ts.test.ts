@@ -411,6 +411,73 @@ describe("defineStream", () => {
   });
 });
 
+describe("before", () => {
+  const imports = [
+    `import { requireUser, allowAll as requireAdmin, default as fromDefault } from "@/lib/auth";`,
+    `import requireSession from "@/lib/session";`,
+    `import * as auth from "@/lib/auth";`,
+    `import { defineGuard } from "next-go-bridge/server";`,
+    `const local = defineGuard(async () => true);`,
+    `const guards = { user: requireUser };`,
+    `const { owner } = guards;`,
+    `async function check() { return true as const; }`,
+  ];
+  const withOption = (option: string) => [...imports, `export const GET = defineHandler({`, `  ${option}`, `  handler: function list() {},`, `});`];
+
+  it.each([
+    ["an import", `before: requireUser,`, "requireUser"],
+    ["an import with another name, by its real name", `before: requireAdmin,`, "allowAll"],
+    ["a default import", `before: requireSession,`, "requireSession"],
+    ["a default import in braces", `before: fromDefault,`, "fromDefault"],
+    ["a namespace", `before: auth.requireUser,`, "auth.requireUser"],
+    ["a key in quotes", `"before": auth["requireUser"],`, "auth.requireUser"],
+    ["a guard in this file", `before: local,`, "local"],
+    ["a property", `before: guards.user,`, "guards.user"],
+    ["a destructured name", `before: owner,`, "owner"],
+    ["a function in this file", `before: check,`, "check"],
+    ["an assertion", `before: (requireUser as never)!,`, "requireUser"],
+    ["an arrow function", `before: async () => true as const,`, "(inline)"],
+    ["a function with a name", `before: async function requireUser() { return true as const; },`, "(inline)"],
+    ["a method", `async before() { return true as const; },`, "(inline)"],
+    ["a call", `before: defineGuard(check),`, "(inline)"],
+    ["a condition", `before: flag ? requireUser : check,`, "(inline)"],
+    ["a computed property", `before: guards[name],`, "(inline)"],
+    ["the last of two options", `before: check, before: requireUser,`, "requireUser"],
+  ])("reads %s", (_, option, guard) => {
+    expect(route(...withOption(option)).guard).toBe(guard);
+  });
+
+  it("reads the shorthand", () => {
+    expect(route(`import { before } from "@/lib/auth";`, ...withOption(`before,`)).guard).toBe("before");
+    expect(route(`import { requireUser as before } from "@/lib/guards";`, ...withOption(`before,`)).guard).toBe("requireUser");
+  });
+
+  it("works for streams and files", () => {
+    const code = `import { defineFile, defineStream } from "next-go-bridge/server"; import { requireUser } from "@/lib/auth";
+      export const GET = defineStream({ before: requireUser, handler: async function* a() {} });
+      export const POST = defineFile({ before: requireUser, handler: async function b() { return { body: "" }; } });`;
+    expect(scanTsSource(file, code).routes.map(({ kind, guard }) => [kind, guard])).toEqual([
+      ["stream", "requireUser"],
+      ["file", "requireUser"],
+    ]);
+  });
+
+  it("has no key without the option", () => {
+    expect(route(...withOption(``))).not.toHaveProperty("guard");
+  });
+
+  // These fail when Next loads the route.
+  it.each([`undefined`, `null`, `true`, `missing`, `missing.requireUser`])("reports before: %s", (value) => {
+    const { line, code, message } = problem(...withOption(`before: ${value},`));
+    expect({ line, code }).toEqual({ line: imports.length + 3, code: "invalid-handler" });
+    expect(message).toContain(`"before"`);
+  });
+
+  it("reports a spread, which could hide a guard", () => {
+    expect(problem(...withOption(`...shared,`)).code).toBe("invalid-handler");
+  });
+});
+
 describe("defineFile", () => {
   const sdk = `import { defineFile } from "next-go-bridge/server";`;
   const scan = (...lines: string[]) => scanTsSource(file, [sdk, ...lines].join("\n"));

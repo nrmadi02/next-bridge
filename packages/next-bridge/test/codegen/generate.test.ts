@@ -3,6 +3,7 @@ import { dirname, join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import { emit } from "../../src/codegen/emit";
 import { generate } from "../../src/codegen/index";
+import type { ScanResult } from "../../src/codegen/ir";
 import { copyApp, edit, goldenText, loadScan, removeTemporaryFolders, tsc, writeTsconfig } from "./helpers";
 
 const generated = ".next-bridge/generated";
@@ -41,6 +42,35 @@ describe("generate", { timeout: 120_000 }, () => {
     const changed = await modified(root);
     expect(changed.filter((time, index) => time !== before[index])).toHaveLength(1);
     expect((await readGenerated(root))["manifest.client.ts"]).toContain('basePath: "/docs",\n  trailingSlash: true,');
+  });
+
+  it("keeps the names of guards out of the generated files", async () => {
+    const root = await copyApp();
+    await generate({ root });
+    const files = await readGenerated(root);
+
+    const goRoute = "app/api/go/posts/[id]/route.go";
+    await edit(root, "../go-sdk/bridge.go", "func Handle[", "func Before[T any](guard func(context.Context) (T, error)) Option { panic(\"stub\") }\n\nfunc Handle[");
+    await writeFile(
+      join(root, "app/api/go/posts/[id]/guard.go"),
+      `package route\n\nimport "context"\n\nfunc secretGoGuard(context.Context) (bool, error) { return true, nil }\n`,
+    );
+    await writeFile(join(root, "lib/auth.ts"), `export const secretTsGuard = async () => true as const;\n`);
+    const go = await readFile(join(root, goRoute), "utf8");
+    await writeFile(join(root, goRoute), go.replace(/(bridge\.Handle\(\w+)/g, "$1, bridge.Before(secretGoGuard)"));
+    const ts = await readFile(join(root, tsPost), "utf8");
+    await writeFile(
+      join(root, tsPost),
+      `import { secretTsGuard } from "@/lib/auth";\n${ts.replaceAll("defineHandler({", "defineHandler({ before: secretTsGuard,")}`,
+    );
+
+    const scans = new Map<string, ScanResult>();
+    expect((await generate({ root, scans })).diagnostics).toEqual([]);
+    const guards = [goRoute, tsPost].map((file) => scans.get(file)!.routes.map(({ guard }) => guard));
+    expect(new Set(guards[0])).toEqual(new Set(["secretGoGuard"]));
+    expect(new Set(guards[1])).toEqual(new Set(["secretTsGuard"]));
+    // Also not under another name or as a flag: nothing in the files depends on a guard.
+    expect(await readGenerated(root)).toEqual(files);
   });
 
   it("allows a route to use a client whose direct calls include the route itself", async () => {

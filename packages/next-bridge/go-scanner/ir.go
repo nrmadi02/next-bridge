@@ -20,6 +20,7 @@ type RouteIR struct {
 	Params    []RouteParam   `json:"params"`
 	Input     string         `json:"input"`
 	Body      bool           `json:"body"`
+	Guard     string         `json:"guard,omitempty"`
 	Source    SourceLocation `json:"source"`
 	Go        GoTypes        `json:"go"`
 }

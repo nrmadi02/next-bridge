@@ -437,6 +437,7 @@ func TestStreams(t *testing.T) {
 	for _, route := range scanApp(t).Routes {
 		if route.Path != "/api/streams/chunks" {
 			if route.Kind != "json" && !strings.HasPrefix(route.Path, "/api/files/") && !strings.HasPrefix(route.Path, "/api/builders/") &&
+				route.Path != "/api/guards/names" &&
 				route.Path != "/api/uploads/invalid" {
 				t.Errorf("%s %s has the kind %s", route.Method, route.Path, route.Kind)
 			}
@@ -478,6 +479,42 @@ func TestFiles(t *testing.T) {
 	}
 	if !slices.Equal(got, want) {
 		t.Errorf("got %q, want %q", got, want)
+	}
+}
+
+func TestGuards(t *testing.T) {
+	t.Parallel()
+	for name, want := range map[string]string{
+		"guardNone": "", "guardOther": "auth.RequireUser", "guardSame": "requireUser", "guardFunc": "check",
+		"guardSeveral": "auth.RequireUser, check",
+		"guardMethod":  "auth.Default.Require", "guardField": "service.Admin", "guardLiteral": "(inline)",
+		"guardCall": "(inline), (inline)", "guardLocal": "(inline)",
+		"guardVariable": "auth.RequireUser", "guardAlias": "auth.RequireUser", "guardElement": "(inline)", "guardGeneric": "auth.Allow",
+	} {
+		if got := operation(t, name).Guard; got != want {
+			t.Errorf("%s: got %q, want %q", name, got, want)
+		}
+	}
+	// A result without a guard has no such key.
+	if data, err := json.Marshal(operation(t, "guardNone")); err != nil || strings.Contains(string(data), "guard\"") {
+		t.Errorf("got %s, %v", data, err)
+	}
+}
+
+// The advice has to fit guards too, not only errors.
+func TestUnclearOptions(t *testing.T) {
+	t.Parallel()
+	found := 0
+	for _, d := range scanApp(t).Diagnostics {
+		if d.File == "app/api/guards/unclear/route.go" {
+			found++
+			if !strings.Contains(d.Hint, "bridge.Before") || !strings.Contains(d.Hint, "bridge.WithErrors") {
+				t.Errorf("line %d: got the hint %q", d.Line, d.Hint)
+			}
+		}
+	}
+	if found != 5 {
+		t.Errorf("got %d diagnostics", found)
 	}
 }
 
@@ -621,7 +658,7 @@ func TestOperations(t *testing.T) {
 
 func TestWatch(t *testing.T) {
 	t.Parallel()
-	want := []string{"../shared/money", "../shared/rules", "internal/broken", "internal/codes", "internal/domain", "internal/handlers", "other/internal/hidden"}
+	want := []string{"../shared/money", "../shared/rules", "internal/auth", "internal/broken", "internal/codes", "internal/domain", "internal/handlers", "other/internal/hidden"}
 	if got := scanApp(t).Watch; !slices.Equal(got, want) {
 		t.Errorf("got %q, want %q", got, want)
 	}

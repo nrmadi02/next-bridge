@@ -53,6 +53,13 @@ export type RouteIR = {
   /** "form" if both are present, which is reported as `query-with-form`. */
   input: "none" | "query" | "form";
   body: boolean;
+  /**
+   * The guard that runs before the input is read, for `next-go-bridge routes`: "auth.RequireUser" in Go,
+   * and "requireUser" in TS. "(inline)" if it has no name. Several guards in Go are separated by ", ".
+   * A missing key means there is none, which does not mean that the handler does not check the caller.
+   * It must not reach the generated files, because the browser gets the manifest.
+   */
+  guard?: string;
   /** The exported HTTP function: `func GET(` in Go, `export const GET` in TS. */
   source: SourceLocation;
   /** Present if and only if `runtime` is "go". `response` is one chunk if `kind` is "stream". */
@@ -269,7 +276,7 @@ export type DiagnosticCode =
   | "unsupported-type" // 9
   | "unknown-validate-rule" // 10
   | "invalid-validate-method" // 11
-  /** The code, status, or data type of an error cannot be determined statically. */
+  /** The code, status, or data type of an error, or an option, cannot be determined statically. */
   | "unresolved-error"
   // Errors reported by both scanners
   | "anonymous-handler"

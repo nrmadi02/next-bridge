@@ -201,6 +201,18 @@ export function scanTsSource(file: string, code: string): Pick<ScanResult, "rout
       continue;
     }
 
+    const before = properties.get("before");
+    const guard = before && readGuard(before, bindings);
+    if (before && guard === undefined) {
+      report(
+        "invalid-handler",
+        lineOf(before),
+        `The option "before" of ${method} is not a function or the name of one.`,
+        `Set "before" to a guard that is declared in or imported into this file, or remove it.`,
+      );
+      continue;
+    }
+
     const schemas: NonNullable<RouteIR["ts"]>["schemas"] = {};
     for (const option of ["params", "query", "body", "form"] as const) {
       const property = properties.get(option);
@@ -217,6 +229,7 @@ export function scanTsSource(file: string, code: string): Pick<ScanResult, "rout
       name,
       input: schemas.form ? "form" : schemas.query ? "query" : "none",
       body: schemas.body !== undefined,
+      ...(guard !== undefined && { guard }),
       source: { file, line },
       ts: { schemas, ...(names && { arrays: names }) },
     });
@@ -419,6 +432,28 @@ function readHandlerName(property: t.ObjectProperty | t.ObjectMethod, bindings: 
   // it is the only name of a default import, and it lets the user resolve a collision here.
   if (t.isIdentifier(value) && bindings.has(value.name)) return value.name;
   return undefined;
+}
+
+/** `guard` as described in ir.ts, or undefined if the value cannot be a guard. */
+function readGuard(property: t.ObjectProperty | t.ObjectMethod, bindings: Bindings): string | undefined {
+  const inline = "(inline)";
+  if (t.isObjectMethod(property)) return inline;
+  const members: string[] = [];
+  let value = unwrap(property.value);
+  while (t.isMemberExpression(value)) {
+    const key = keyOf(value.property, value.computed);
+    if (key === undefined) return inline;
+    members.unshift(key);
+    value = unwrap(value.object);
+  }
+  if (t.isLiteral(resolve(value, bindings))) return undefined;
+  if (!t.isIdentifier(value)) return inline;
+  const binding = bindings.get(value.name);
+  if (!binding) return undefined;
+  // Unlike for a handler, the name in the other file counts: `import { allowAll as requireUser }`
+  // must not look like a check. Only a default import has no other name.
+  const name = binding.kind === "import" && binding.name !== null && binding.name !== "default" ? binding.name : value.name;
+  return [name, ...members].join(".");
 }
 
 /** The function behind a handler, or undefined if it is not in this file. */

@@ -26,6 +26,12 @@ func WithErrors(errs ...DomainError) Option { panic("stub") }
 
 func MaxBodySize(bytes int64) Option { panic("stub") }
 
+func Before[T any](guard func(context.Context) (T, error)) Option { panic("stub") }
+
+func DefineGuard[T any](check func(context.Context) (T, error)) func(context.Context) (T, error) {
+	panic("stub")
+}
+
 func Request(ctx context.Context) *http.Request { panic("stub") }
 
 func Handle[Req, Res any](fn func(context.Context, Req) (Res, error), opts ...Option) http.HandlerFunc {
