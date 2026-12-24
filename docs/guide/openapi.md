@@ -31,7 +31,9 @@ npx next-go-bridge openapi
 git diff --exit-code openapi.json
 ```
 
-The order of everything in the file is fixed, so it only changes if your API, its comments, your Next.js config, or the name or version in `package.json` change.
+The order of everything in the file is fixed, so it only changes if your API, its comments, your Next.js config, or the name or version in `package.json` change. Exclude the file from formatters such as Prettier, because the command writes it in its own format.
+
+After a merge conflict in the file, delete it and run the command again. It does not overwrite a file that it cannot read.
 
 ## What is in it
 
@@ -49,7 +51,7 @@ The order of everything in the file is fixed, so it only changes if your API, it
 - **The rules of a schema in TypeScript are not included**, only its types. `z.string().max(20)` is a string.
 - A [stream](streaming.md) is `text/event-stream`. The schema describes the data of one event.
 - A [file](files.md) is `application/octet-stream`, because the handler chooses the content type when it runs.
-- A type that JSON Schema cannot describe becomes `{}`, which allows everything. The command tells you about it.
+- A type that JSON Schema cannot describe becomes `{}`, which allows everything. The command tells you about it, also if an input in TypeScript has the type `unknown`. This happens with `z.coerce.number()`, so [write](validation.md#in-typescript) `z.coerce.number<number>()`. The result of a handler can be `unknown`, `any` in Go, or `json.RawMessage` on purpose, so there is no note about those.
 
 ## Descriptions
 
@@ -159,15 +161,15 @@ import { redirect } from "next/navigation";
 import { api } from "@/lib/api.server";
 
 /** Sends visitors without a session to the login page. */
-export async function requireLogin() {
+export async function requireLogin(loginUrl = "/login") {
   const session = await api.session.current.safe();
   if (session.ok) return session.data;
-  if (session.error.code === "UNAUTHORIZED") redirect("/login");
+  if (session.error.code === "UNAUTHORIZED") redirect(loginUrl);
   throw session.error;
 }
 ```
 
-If your app has a `basePath`, write it in front of the URLs in the examples below, such as `/blog/openapi.json`.
+If your app has a `basePath` such as `/blog`, write it in front of the URLs in the examples below, as in `/blog/openapi.json`. The route for Scalar also needs `requireLogin("/blog/login")`, because Next.js only adds the `basePath` to a `redirect` in a page, and not in a route. We have not tested the tools with a `basePath`.
 
 ### Swagger UI
 
@@ -316,6 +318,10 @@ Our tests call routes in both languages with these two clients: JSON, lists in t
 - How to log in is not in the document. [Add it yourself](#serve-it).
 - Handlers without next-bridge are not in the document.
 - All operations are in one document. You cannot leave some out.
+- A result can differ from the document where it also differs from the type of `api`:
+  - A Go type with constants is an `enum`, but an empty value is sent as `""`.
+  - In TypeScript, getters of a class and the properties of a `Uint8Array` are in the type, but not in the JSON. Return a plain object, and a string instead of bytes.
+- An input with a fallback, such as `z.string().catch("a")`, is required in the document, although the server also accepts a request without it.
 - The data of an error in TypeScript with the type `T | undefined` is described as `T`.
 - `format`, such as `email`, is only a note in JSON Schema. A tool that checks it can be stricter than the server.
 - Some generators fail if the name of a form field contains a quote or a line break.
