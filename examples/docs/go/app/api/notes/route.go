@@ -27,7 +27,7 @@ func list(ctx context.Context, req ListReq) (ListRes, error) {
 }
 
 func GET(w http.ResponseWriter, r *http.Request) {
-	bridge.Handle(list)(w, r)
+	bridge.Handle(list, bridge.Before(auth.RequireUser))(w, r)
 }
 
 // #endregion
@@ -39,7 +39,7 @@ type CreateReq struct {
 }
 
 func create(ctx context.Context, req CreateReq) (notes.Note, error) {
-	user, err := auth.RequireUser(ctx)
+	user, err := auth.KeepSession(ctx)
 	if err != nil {
 		return notes.Note{}, err
 	}
@@ -47,5 +47,5 @@ func create(ctx context.Context, req CreateReq) (notes.Note, error) {
 }
 
 func POST(w http.ResponseWriter, r *http.Request) {
-	bridge.Handle(create)(w, r)
+	bridge.Handle(create, bridge.Before(auth.KeepSession))(w, r)
 }

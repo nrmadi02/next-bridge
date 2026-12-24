@@ -1,3 +1,5 @@
+// #region user
+
 // Package auth finds out who sent a request.
 package auth
 
@@ -8,7 +10,9 @@ import (
 )
 
 // RequireUser returns the user who sent the request, or an UNAUTHORIZED error.
-func RequireUser(ctx context.Context) (User, error) {
+var RequireUser = bridge.DefineGuard(requireUser)
+
+func requireUser(ctx context.Context) (User, error) {
 	cookie, err := bridge.Request(ctx).Cookie("session")
 	if err != nil {
 		return User{}, bridge.Unauthorized("You are not logged in")
@@ -22,3 +26,22 @@ func RequireUser(ctx context.Context) (User, error) {
 	}
 	return user, nil
 }
+
+// #endregion
+
+// #region admin
+// RequireAdmin returns the user, and rejects everyone who is not an admin.
+var RequireAdmin = bridge.DefineGuard(requireAdmin)
+
+func requireAdmin(ctx context.Context) (User, error) {
+	user, err := RequireUser(ctx)
+	if err != nil {
+		return User{}, err
+	}
+	if user.Role != "admin" {
+		return User{}, bridge.Forbidden("Only an admin can do this")
+	}
+	return user, nil
+}
+
+// #endregion

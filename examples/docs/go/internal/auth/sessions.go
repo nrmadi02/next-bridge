@@ -47,6 +47,17 @@ func FindSession(_ context.Context, id string) (User, bool, error) {
 	return found.user, true, nil
 }
 
+// ExtendSession does nothing if the session has ended in the meantime.
+func ExtendSession(_ context.Context, id string) error {
+	mu.Lock()
+	defer mu.Unlock()
+	if found, ok := sessions[id]; ok {
+		found.expires = time.Now().Add(SessionLifetime)
+		sessions[id] = found
+	}
+	return nil
+}
+
 func EndSession(_ context.Context, id string) error {
 	mu.Lock()
 	defer mu.Unlock()

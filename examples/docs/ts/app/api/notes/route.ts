@@ -4,11 +4,13 @@ import { z } from "zod";
 import { requireUser } from "@/lib/auth";
 import { addNote, notes } from "@/lib/notes";
 // #endregion
+import { keepSession } from "@/lib/session-cookie";
 import { createBody } from "./schema";
 
 // #region list
 
 export const GET = defineHandler({
+  before: requireUser,
   query: z.object({ search: z.string().max(100).optional() }),
   handler: async function list({ request, query: { search = "" } }) {
     const user = await requireUser(request);
@@ -19,9 +21,10 @@ export const GET = defineHandler({
 // #endregion
 
 export const POST = defineHandler({
+  before: keepSession,
   body: createBody,
   handler: async function create({ request, body }) {
-    const user = await requireUser(request);
+    const user = await keepSession(request);
     return addNote(user.name, body.text);
   },
 });

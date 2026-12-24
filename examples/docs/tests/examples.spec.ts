@@ -1,5 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { expect, type Page, test } from "@playwright/test";
 
 test("a Client Component calls a route", async ({ page }) => {
@@ -74,6 +76,56 @@ test("only the owner of a note and an admin can use it", async ({ page, request 
   expect((await page.request.delete(`/api/notes/${first}`)).status()).toBe(204);
   await logIn(page);
   expect((await page.request.delete(`/api/notes/${second}`)).status()).toBe(204);
+});
+
+test("a guard runs before the input is checked", async ({ page, request }) => {
+  const wrong = { data: { text: "" } };
+  expect((await request.post("/api/notes", wrong)).status()).toBe(401);
+  expect((await request.get(`/api/notes?search=${"x".repeat(200)}`)).status()).toBe(401);
+  expect((await request.delete(`/api/notes/${"x".repeat(200)}`)).status()).toBe(401);
+  // Also for a caller from another site, which is rejected first.
+  expect((await request.post("/api/notes", { ...wrong, headers: { Origin: "https://other.example.com" } })).status()).toBe(403);
+  await logIn(page);
+  expect((await page.request.post("/api/notes", wrong)).status()).toBe(400);
+});
+
+test("only an admin sees the notes of all users", async ({ page, request }) => {
+  const get = async (from = page.request) => {
+    const response = await from.get("/api/admin/notes");
+    return [response.status(), await response.text()] as const;
+  };
+  expect((await get(request))[0]).toBe(401);
+  await logIn(page);
+  const text = unique("for the admin");
+  await addNote(page, text);
+  expect((await get())[0]).toBe(403);
+  await logIn(page, "eve");
+  expect(await get()).toEqual([200, expect.stringContaining(text)]);
+});
+
+test("a guard renews the session cookie", async ({ page, context }) => {
+  await logIn(page);
+  const [first] = await context.cookies();
+  await page.waitForTimeout(1_500);
+  await page.request.get("/api/notes");
+  expect((await context.cookies())[0]).toEqual(first);
+  await page.request.post("/api/notes", { data: { text: "" } }); // fails, so the cookie is not sent
+  expect((await context.cookies())[0]).toEqual(first);
+  await addNote(page, "Hello");
+  const [second] = await context.cookies();
+  expect(second).toMatchObject({ value: first.value, httpOnly: true, secure: true, sameSite: "Lax", path: "/" });
+  expect(second.expires).toBeGreaterThan(first.expires + 1);
+});
+
+test("instrumentation.ts sends internal errors to another service", async ({ request }) => {
+  test.skip(process.env.DOCS_RUNTIME !== "ts", "errorlog_test.go tests the same for Go");
+  const [bug, wrongInput] = [randomUUID(), randomUUID()];
+  expect((await request.post("/api/crash", { data: { message: bug } })).status()).toBe(500);
+  expect((await request.post("/api/crash", { data: { text: wrongInput } })).status()).toBe(400);
+  const log = () => readFile(join(tmpdir(), "next-bridge-docs-errors.log"), "utf8").catch(() => "");
+  await expect.poll(log).toContain(JSON.stringify({ error: `Error: ${bug}`, method: "POST", path: "/api/crash" }));
+  expect((await log()).split(bug)).toHaveLength(2); // once
+  expect(await log()).not.toContain(wrongInput);
 });
 
 test("after a logout, the old session ID does not work", async ({ page, context, request }) => {

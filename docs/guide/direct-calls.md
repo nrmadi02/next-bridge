@@ -7,11 +7,11 @@ A direct call runs the handler of a `route.ts` inside the server, without an HTT
 
 The input checks, the results, the errors, the streams, and the way to cancel a call stay the same, except for the [differences](#differences-from-http) below. Calls to a `route.go` still use HTTP.
 
-## Check the caller in the handler
+## Check the caller in the route
 
-Call one helper first in every handler, as in [Authentication](authentication.md#write-one-helper). It reads the session cookie from `request`, and throws `UNAUTHORIZED` if there is no valid session.
+Use a guard in every route that is not for everyone, as in [Authentication](authentication.md#write-a-guard). It also runs in a direct call. It reads the session cookie from `request`, and throws `UNAUTHORIZED` if there is no valid session.
 
-Do not use `cookies()`, `headers()`, or `draftMode()` from `next/headers` in the handler. In a direct call, they belong to the page that the visitor opened, and not to the request that the call sends. With `forward: false`, the handler would still see who the visitor is. `request` is right in both cases: it has the [forwarded headers](calling-routes.md#cookies-and-headers) and those of the `headers` option, and no cookies of the visitor with `forward: false`. The calls that a handler makes with the server client also forward the cookies and headers of `request`.
+Do not use `cookies()`, `headers()`, or `draftMode()` from `next/headers` in the guard or in the handler. In a direct call, they belong to the page that the visitor opened, and not to the request that the call sends. With `forward: false`, the handler would still see who the visitor is. `request` is right in both cases: it has the [forwarded headers](calling-routes.md#cookies-and-headers) and those of the `headers` option, and no cookies of the visitor with `forward: false`. The calls that a handler makes with the server client also forward the cookies and headers of `request`.
 
 ## Turn it on
 

@@ -3,7 +3,7 @@ package route
 import (
 	"context"
 	"net/http"
-	"os"
+	"time"
 
 	"example.com/docs/internal/auth"
 	bridge "github.com/nrmadi02/next-bridge/go"
@@ -22,7 +22,7 @@ func current(ctx context.Context, _ bridge.Empty) (Session, error) {
 }
 
 func GET(w http.ResponseWriter, r *http.Request) {
-	bridge.Handle(current)(w, r)
+	bridge.Handle(current, bridge.Before(auth.RequireUser))(w, r)
 }
 
 // #region session
@@ -45,7 +45,7 @@ func login(ctx context.Context, req LoginReq) (bridge.Empty, error) {
 	if err != nil {
 		return bridge.Empty{}, err
 	}
-	setSession(ctx, id, int(auth.SessionLifetime.Seconds()))
+	auth.SetSessionCookie(ctx, id, auth.SessionLifetime)
 	return bridge.Empty{}, nil
 }
 
@@ -55,19 +55,8 @@ func logout(ctx context.Context, _ bridge.Empty) (bridge.Empty, error) {
 			return bridge.Empty{}, err
 		}
 	}
-	setSession(ctx, "", -1) // the browser deletes the cookie
+	auth.SetSessionCookie(ctx, "", -time.Second) // the browser deletes the cookie
 	return bridge.Empty{}, nil
-}
-
-func setSession(ctx context.Context, id string, maxAge int) {
-	bridge.Response(ctx).SetCookie(&http.Cookie{
-		Name:     "session",
-		Value:    id,
-		MaxAge:   maxAge,
-		HttpOnly: true,
-		SameSite: http.SameSiteLaxMode,
-		Secure:   os.Getenv("NODE_ENV") != "development",
-	})
 }
 
 // #endregion

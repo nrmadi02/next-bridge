@@ -1,13 +1,13 @@
 # Comparison with Morph
 
-[Morph](https://github.com/morphtools/morph) also gives Next.js routes in Go a typed TypeScript client. This page compares next-bridge 1.1.0-beta.3 with Morph 0.2.0, which was released on 2026-12-22. It was checked on 2026-12-23, in the documentation and the source of that version. Morph changes quickly, so check its [current documentation](https://morphtools.dev/docs) too.
+[Morph](https://github.com/morphtools/morph) also gives Next.js routes in Go a typed TypeScript client. This page compares next-bridge 1.1.0-beta.4 with Morph 0.2.0, which was released on 2026-12-22. It was checked on 2026-12-23, in the documentation and the source of that version. Morph changes quickly, so check its [current documentation](https://morphtools.dev/docs) too.
 
 Both projects are MIT licensed, and both use the Go routes of Next.js, which are experimental.
 
 ## Where Morph is ahead
 
 - **OpenAPI.** Morph can write an [OpenAPI 3.1 document](https://morphtools.dev/docs/openapi) of your routes, for API references and clients in other languages. next-bridge cannot.
-- **Middleware.** A Morph route folder can have a [`Middleware`](https://morphtools.dev/docs/middleware) function that runs before its routes. In next-bridge, each handler calls a helper.
+- **Middleware.** A Morph route folder can have a [`Middleware`](https://morphtools.dev/docs/middleware) function that runs before its routes. In next-bridge, each route names its [guard](authentication.md#write-a-guard), which can only check the caller.
 - **Checks of the response.** The client of Morph compares each response with the Go type, and reports a difference. next-bridge checks that the response is JSON, and trusts its content.
 - **More types.** Morph can turn integers into `bigint`, times into `Date`, and `[]byte` into `Uint8Array`. next-bridge offers `number` or `string`.
 - **Schemas for other libraries.** Each Morph route has a [Standard Schema](https://morphtools.dev/docs/standard-schema) of its input and result, for example for form libraries. next-bridge has `call.validate(input)`.
@@ -26,7 +26,7 @@ Both projects are MIT licensed, and both use the Go routes of Next.js, which are
 
 ## Details
 
-| | Morph 0.2.0 | next-bridge 1.1.0-beta.3 |
+| | Morph 0.2.0 | next-bridge 1.1.0-beta.4 |
 |---|---|---|
 | Routes in `route.go` | Yes | Yes |
 | Routes in `route.ts` | No | Yes |
@@ -34,7 +34,7 @@ Both projects are MIT licensed, and both use the Go routes of Next.js, which are
 | Uploads and downloads | No | Yes |
 | React Query and SWR | Yes, with a package for each | Yes |
 | OpenAPI | Yes | No |
-| Middleware | Yes, for each folder | No |
+| Middleware | Yes, for each folder | Only [guards](authentication.md#write-a-guard), for each route |
 | The `route.go` file | Generated from functions with a `// morph:GET` comment | Written by you, and never changed |
 | Generated client | In `morph/`, which you commit | In `.next-bridge/`, which Git ignores |
 | Data in an error | `code`, `message`, and sometimes `field` | `code`, `message`, and typed `data` |

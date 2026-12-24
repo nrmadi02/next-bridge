@@ -20,8 +20,8 @@ The guide for the installed version is in `node_modules/next-go-bridge/docs/`, i
 | `writing-routes.md` | Use query parameters, catch-all folders, cookies, headers, or route options, or need the table of Go and TypeScript types |
 | `validation.md` | Write rules, optional fields, or a form that checks its input in the browser |
 | `calling-routes.md` | Call a route on the server, add a header or handle a 401 for all calls, use caching, or fix a call that fails in `next build` |
-| `errors.md` | Define an error, need the list of built-in codes, or send the errors of Go routes to another service |
-| `authentication.md` | Write a route that is not for everyone, or a login |
+| `errors.md` | Define an error, need the list of built-in codes, or send internal errors to another service |
+| `authentication.md` | Write a route that is not for everyone, a guard, or a login |
 | `react-query-and-swr.md` | Use React Query or SWR |
 | `streaming.md` | Send or read a response in chunks |
 | `files.md` | Receive or send files |
@@ -106,6 +106,7 @@ func PATCH(w http.ResponseWriter, r *http.Request) {
 - For a fixed set of values, use a named type with `const`s, and repeat the values in `oneof`: `type Status string`, `const StatusDraft Status = "draft"`, and `` Status Status `json:"status" validate:"oneof=draft published"` ``. The caller gets a union. The `const`s alone do not check the input on the server. Use the same type in the result.
 - Give every field of a result a `json` tag. That name is what the caller sees.
 - Return errors, do not panic. `bridge.NotFound("...")` reaches the caller as the code `NOT_FOUND`, `bridge.Unauthorized("...")` as `UNAUTHORIZED`, and so on. These are always in the types. List only your own errors, from `bridge.DefineError`, in `bridge.WithErrors`. Any other error becomes `INTERNAL_SERVER_ERROR`, and its text goes to the log.
+- If the route is not for everyone, name its guard, and call the guard in the handler to get the user: `bridge.Handle(create, bridge.Before(auth.RequireUser))(w, r)`, and `user, err := auth.RequireUser(ctx)`. The guard is made with `bridge.DefineGuard`. It runs before the input is read, and once per request.
 - `bridge.Request(ctx)` is the HTTP request. `bridge.Response(ctx)` sets the status, headers, and cookies.
 - Code that several routes share goes in a package such as `internal/notes`. Import it with the name of the module in `go.mod`, as in `example.com/app/internal/notes`.
 - Do not keep data in a variable. In `next dev`, each `route.go` is a process of its own, so routes do not share variables or a `sync.Mutex`. Use a database.
@@ -152,6 +153,7 @@ export const PATCH = defineHandler({
 - Name the fields of `query` and `form` that are lists: `arrays: ["tags"]`.
 - **Put every schema that a form uses in a file next to the route**, such as `schema.ts`, and import it. The browser then checks the input before it sends it. A schema inside `route.ts`, as above, only runs on the server. The file must not import code or secrets of the server.
 - Throw errors: `ErrNotFound.new("...")` for the code `NOT_FOUND`, `ErrUnauthorized.new("...")` for `UNAUTHORIZED`, and others from `next-go-bridge/server`. List only your own in `errors`.
+- If the route is not for everyone, add `before: requireUser`, and get the user in the handler with `const user = await requireUser(request)`. The guard is made with `defineGuard`. It runs before the input is read, and once per request. Do not forget the `await`.
 - The handler gets `request` for the HTTP request, and `res` for the status, headers, and cookies.
 
 ## Files and streams
@@ -275,11 +277,11 @@ Do not write a type for the props of a component by hand. Use `InferOutput<typeo
 
 ## Rules
 
-- **A route is a public URL.** If it is not for everyone, check in the handler who is calling, and whether the data belongs to them. A check in `proxy.ts` or in a page is not enough.
+- **A route is a public URL.** If it is not for everyone, it needs a guard that checks who is calling. Use the one that the app has. Check in the handler whether the data belongs to the caller. A check in `proxy.ts` or in a page is not enough.
 - A `GET` handler must not change data. next-bridge stops requests from other sites only for the other methods.
 - Do not edit or commit `.next-bridge/`. Do not change `lib/api.client.ts` or `lib/api.server.ts` for a new route, because they already have all of them.
 - The name of a handler is part of the API, and is used once per namespace. If you rename it, change its callers.
 - Do not use `redirect()` in a handler that `api` calls. Send `UNAUTHORIZED`, and let the caller redirect.
 - Calls on the server forward the cookies of the visitor and are not cached. A cache needs `forward: false`.
-- Do not turn on `direct` unless you are asked to, and every handler checks the caller.
+- Do not turn on `direct` unless you are asked to, and every route that is not for everyone has a guard.
 - Next.js must use Turbopack. Do not add `--webpack`.

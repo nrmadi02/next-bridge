@@ -268,4 +268,21 @@ In `next dev`, each `route.go` is a process of its own, so a route without the i
 - If the caller has left, and the error is `context.Canceled`, the level is `DEBUG`, and this package does not send it.
 - `send` runs before the caller gets the answer, so it should not wait for the network.
 
-In TypeScript, the errors only go to `console.error`. next-bridge has no hook for them.
+In TypeScript, next-bridge writes these errors with `console.error`, and also passes them to one function of yours. Set it in [`instrumentation.ts`](https://nextjs.org/docs/app/api-reference/file-conventions/instrumentation), next to the `app` folder. Next.js runs this file when the server starts, so one is enough for all routes. Here, `report` is your own code:
+
+<!-- source: ts/instrumentation.ts -->
+```ts
+export async function register() {
+  if (process.env.NEXT_RUNTIME === "edge") return;
+  const { onInternalError } = await import("next-go-bridge/server");
+  const { report } = await import("./lib/error-service");
+  onInternalError((error, request) => report(error, { method: request.method, path: request.nextUrl.pathname }));
+}
+```
+
+- `error` is the value that your handler threw. `request` is the request that the handler got. Its body may have been read.
+- Do not send all headers of the request, because the cookies are in them.
+- The function also gets errors of [direct calls](direct-calls.md), and errors after a stream or a file has started. It does not get errors that the route lists, the built-in ones, or a caller that left.
+- The caller does not wait for the function. If the function fails, that error goes to `console.error`.
+- There is only one function. If you call `onInternalError` again, it replaces the first.
+- The `onRequestError` of Next.js does not get these errors, because next-bridge has already turned them into responses. Keep it for your pages.

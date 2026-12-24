@@ -1,17 +1,17 @@
 # Authentication
 
-next-bridge has no login of its own. You check the caller in your handlers, and next-bridge turns the answer into a typed error. This page uses a session cookie: a random ID in the browser, and the session itself on the server.
+next-bridge has no login of its own. You write the check, next-bridge runs it before it reads the input, and the caller gets a typed error. This page uses a session cookie: a random ID in the browser, and the session itself on the server.
 
 > [!IMPORTANT]
-> A route is a public URL. Anyone can call it, also without your pages. **Check the caller in every handler that is not for everyone.** A check in `proxy.ts` or in a page [is not enough](#proxyts-is-not-enough).
+> A route is a public URL. Anyone can call it, also without your pages. **Check the caller in every route that is not for everyone.** A check in `proxy.ts` or in a page [is not enough](#proxyts-is-not-enough).
 
-## Write one helper
+## Write a guard
 
-Put the check in one function, and call it first in each handler. It must fail closed: without a valid session, it returns an error, and never an empty user.
+A guard is a function that finds out who is calling. Write one, and use it in every route that is not for everyone. It must fail closed: without a valid session, it returns an error, and never an empty user.
 
 In Go, for example in `internal/auth/auth.go`:
 
-<!-- source: go/internal/auth/auth.go -->
+<!-- source: go/internal/auth/auth.go#user -->
 ```go
 // Package auth finds out who sent a request.
 package auth
@@ -23,7 +23,9 @@ import (
 )
 
 // RequireUser returns the user who sent the request, or an UNAUTHORIZED error.
-func RequireUser(ctx context.Context) (User, error) {
+var RequireUser = bridge.DefineGuard(requireUser)
+
+func requireUser(ctx context.Context) (User, error) {
 	cookie, err := bridge.Request(ctx).Cookie("session")
 	if err != nil {
 		return User{}, bridge.Unauthorized("You are not logged in")
@@ -41,19 +43,18 @@ func RequireUser(ctx context.Context) (User, error) {
 
 In TypeScript, for example in `lib/auth.ts`:
 
-<!-- source: ts/lib/auth.ts -->
+<!-- source: ts/lib/auth.ts#user -->
 ```ts
-import type { NextRequest } from "next/server";
-import { ErrUnauthorized } from "next-go-bridge/server";
+import { defineGuard, ErrForbidden, ErrUnauthorized } from "next-go-bridge/server";
 import { findSession } from "./sessions";
 
 /** Returns the user who sent the request, or throws an UNAUTHORIZED error. */
-export async function requireUser(request: NextRequest) {
+export const requireUser = defineGuard(async (request) => {
   const id = request.cookies.get("session")?.value;
   const session = id && (await findSession(id)); // if it throws, the caller gets INTERNAL_SERVER_ERROR
   if (!session) throw ErrUnauthorized.new("You are not logged in");
   return session.user;
-}
+});
 ```
 
 `FindSession` and `findSession` are your own code. They look for the ID in your database, and also check if the session has expired. If the database does not answer, the caller gets an `INTERNAL_SERVER_ERROR`, and the handler does not go on.
@@ -62,9 +63,70 @@ Do not keep sessions in a variable. In `next dev`, each `route.go` is a process 
 
 A token in the `Authorization` header works in the same way. Read it from `bridge.Request(ctx)` or `request`.
 
+## Use the guard in a route
+
+Name the guard in the route, and call it in the handler to get the user. In Go:
+
+<!-- source: go/app/api/notes/route.go#list -->
+```go
+type ListReq struct {
+	Search string `query:"search,omitempty" validate:"max=100"`
+}
+
+type ListRes struct {
+	Items []notes.Note `json:"items"`
+}
+
+func list(ctx context.Context, req ListReq) (ListRes, error) {
+	user, err := auth.RequireUser(ctx)
+	if err != nil {
+		return ListRes{}, err
+	}
+	return ListRes{Items: notes.List(user.Name, req.Search)}, nil
+}
+
+func GET(w http.ResponseWriter, r *http.Request) {
+	bridge.Handle(list, bridge.Before(auth.RequireUser))(w, r)
+}
+```
+
+In TypeScript:
+
+<!-- source: ts/app/api/notes/route.ts#list -->
+```ts
+import { defineHandler } from "next-go-bridge/server";
+import { z } from "zod";
+import { requireUser } from "@/lib/auth";
+import { addNote, notes } from "@/lib/notes";
+
+export const GET = defineHandler({
+  before: requireUser,
+  query: z.object({ search: z.string().max(100).optional() }),
+  handler: async function list({ request, query: { search = "" } }) {
+    const user = await requireUser(request);
+    const items = [...notes.values()].filter((note) => note.owner === user.name && note.text.includes(search));
+    return { items };
+  },
+});
+```
+
+- **With `Before` or `before`, the guard runs before the input is read.** A caller without a session gets `UNAUTHORIZED`, also if the input is wrong. An upload from such a caller is not parsed or stored.
+- **The call in the handler returns the same result.** The session is looked up once per request, no matter how often you call the guard. If you forget the option, the call still rejects the request, only later.
+- In TypeScript, do not forget the `await`. Without it, the call in the handler rejects nobody, and Next.js only logs an `unhandledRejection`. With `before`, the request is still rejected.
+- The guard works in the same way for a [stream](streaming.md) and a [file](files.md).
+
+A guard that is written wrongly rejects everyone:
+
+- An empty result without an error, such as `nil`, `false`, or a struct with only zero values, becomes an `INTERNAL_SERVER_ERROR`. In TypeScript, a guard that can return `null`, `undefined`, or `false` does not compile.
+- If there is no user, for example because you check an API key, return `true`. In Go, `bridge.Empty` works too. In TypeScript, a function that you write outside of `defineGuard` needs the return type `Promise<true>` for that.
+
+A guard gets no input, and it must not read the body, because the handler would then find it empty. In Go, all callers in a request get the same value, so do not change what a pointer in it points to.
+
+next-bridge has no guard for all routes at once, so nothing reminds you of a missing one. Write a [test](testing.md) that calls each private route without a cookie and expects status 401.
+
 ## Check what the user can do
 
-A valid session only says who is calling. These handlers also check if the note belongs to the user. In Go:
+A guard only says who is calling. If a permission depends on the data, check it in the handler. These handlers check if the note belongs to the user. In Go:
 
 <!-- source: go/app/api/notes/[id]/route.go#remove -->
 ```go
@@ -89,7 +151,7 @@ func remove(ctx context.Context, req RemoveReq) (bridge.Empty, error) {
 }
 
 func DELETE(w http.ResponseWriter, r *http.Request) {
-	bridge.Handle(remove)(w, r)
+	bridge.Handle(remove, bridge.Before(auth.RequireUser))(w, r)
 }
 ```
 
@@ -103,6 +165,7 @@ import { requireUser } from "@/lib/auth";
 import { notes } from "@/lib/notes";
 
 export const DELETE = defineHandler({
+  before: requireUser,
   params: z.object({ id: z.string().max(64) }),
   handler: async function remove({ request, params }) {
     const user = await requireUser(request);
@@ -124,9 +187,40 @@ export const DELETE = defineHandler({
 
 These [errors are built in](errors.md#built-in-errors), so you do not list them in the route.
 
-- next-bridge has no middleware, so nothing reminds you of a missing check. Write a [test](testing.md) that calls each private route without a cookie and expects status 401.
-- The input is checked before your handler runs. A caller without a session can therefore get a `VALIDATION_ERROR`.
-- In a [stream](streaming.md), check before the first chunk. The caller then gets a normal error with its status.
+### A guard for a role
+
+If a permission depends only on the user, it can be a guard too. It can call the first guard, and the session is still looked up once. In Go:
+
+<!-- source: go/internal/auth/auth.go#admin -->
+```go
+// RequireAdmin returns the user, and rejects everyone who is not an admin.
+var RequireAdmin = bridge.DefineGuard(requireAdmin)
+
+func requireAdmin(ctx context.Context) (User, error) {
+	user, err := RequireUser(ctx)
+	if err != nil {
+		return User{}, err
+	}
+	if user.Role != "admin" {
+		return User{}, bridge.Forbidden("Only an admin can do this")
+	}
+	return user, nil
+}
+```
+
+In TypeScript:
+
+<!-- source: ts/lib/auth.ts#admin -->
+```ts
+/** Returns the user, and rejects everyone who is not an admin. */
+export const requireAdmin = defineGuard(async (request) => {
+  const user = await requireUser(request);
+  if (user.role !== "admin") throw ErrForbidden.new("Only an admin can do this");
+  return user;
+});
+```
+
+Use it like the first one, with `bridge.Before(auth.RequireAdmin)` or `before: requireAdmin`. If the user is not an admin, the caller gets `FORBIDDEN`. An error of your own must be [listed in the route](errors.md#define-an-error), as for a handler.
 
 ## Log in and out
 
@@ -153,7 +247,7 @@ func login(ctx context.Context, req LoginReq) (bridge.Empty, error) {
 	if err != nil {
 		return bridge.Empty{}, err
 	}
-	setSession(ctx, id, int(auth.SessionLifetime.Seconds()))
+	auth.SetSessionCookie(ctx, id, auth.SessionLifetime)
 	return bridge.Empty{}, nil
 }
 
@@ -163,15 +257,21 @@ func logout(ctx context.Context, _ bridge.Empty) (bridge.Empty, error) {
 			return bridge.Empty{}, err
 		}
 	}
-	setSession(ctx, "", -1) // the browser deletes the cookie
+	auth.SetSessionCookie(ctx, "", -time.Second) // the browser deletes the cookie
 	return bridge.Empty{}, nil
 }
+```
 
-func setSession(ctx context.Context, id string, maxAge int) {
+`SetSessionCookie` is in the package `auth`, because [another function](#keep-active-users-logged-in) needs it too:
+
+<!-- source: go/internal/auth/cookie.go#set -->
+```go
+// SetSessionCookie sends the ID to the browser. With a negative lifetime, the browser deletes the cookie.
+func SetSessionCookie(ctx context.Context, id string, lifetime time.Duration) {
 	bridge.Response(ctx).SetCookie(&http.Cookie{
 		Name:     "session",
 		Value:    id,
-		MaxAge:   maxAge,
+		MaxAge:   int(lifetime.Seconds()),
 		HttpOnly: true,
 		SameSite: http.SameSiteLaxMode,
 		Secure:   os.Getenv("NODE_ENV") != "development",
@@ -179,27 +279,33 @@ func setSession(ctx context.Context, id string, maxAge int) {
 }
 ```
 
-In TypeScript:
+In TypeScript, with the options of the cookie in `lib/session-cookie.ts`:
+
+<!-- source: ts/lib/session-cookie.ts#cookie -->
+```ts
+/** The options of the session cookie. */
+export const cookieOptions = {
+  httpOnly: true,
+  sameSite: "lax",
+  secure: process.env.NODE_ENV !== "development",
+  maxAge: sessionLifetime,
+} as const;
+```
 
 <!-- source: ts/app/api/session/route.ts#session -->
 ```ts
 import { defineHandler, ErrUnauthorized } from "next-go-bridge/server";
 import { z } from "zod";
-import { endSession, newSession, sessionLifetime } from "@/lib/sessions";
+import { cookieOptions } from "@/lib/session-cookie";
+import { endSession, newSession } from "@/lib/sessions";
 import { checkPassword } from "@/lib/users";
-
-const options = {
-  httpOnly: true,
-  sameSite: "lax",
-  secure: process.env.NODE_ENV !== "development",
-} as const;
 
 export const POST = defineHandler({
   body: z.object({ user: z.string().max(100), password: z.string().max(100) }),
   handler: async function login({ body, res }) {
     const user = await checkPassword(body.user, body.password);
     if (!user) throw ErrUnauthorized.new("The name or the password is wrong");
-    res.setCookie("session", await newSession(user), { ...options, maxAge: sessionLifetime });
+    res.setCookie("session", await newSession(user), cookieOptions);
   },
 });
 
@@ -207,7 +313,7 @@ export const DELETE = defineHandler({
   handler: async function logout({ request, res }) {
     const id = request.cookies.get("session")?.value;
     if (id) await endSession(id);
-    res.setCookie("session", "", { ...options, maxAge: 0 }); // the browser deletes the cookie
+    res.setCookie("session", "", { ...cookieOptions, maxAge: 0 }); // the browser deletes the cookie
   },
 });
 ```
@@ -218,6 +324,52 @@ export const DELETE = defineHandler({
 - next-bridge already rejects `POST`, `PUT`, `PATCH`, and `DELETE` [from other sites](writing-routes.md#requests-from-other-sites). It does not reject `GET`, so a `GET` handler must not change data.
 
 If you call the login from a Client Component, the browser stores the cookie. If you call it from a Server Action, next-bridge [passes the cookie on](calling-routes.md#cookies-and-headers) to the browser.
+
+### Keep active users logged in
+
+The session above ends after a fixed time, also for a user who is active. This guard starts the time again. In Go:
+
+<!-- source: go/internal/auth/cookie.go#keep -->
+```go
+// KeepSession does the same as RequireUser, and the session starts its lifetime again.
+var KeepSession = bridge.DefineGuard(keepSession)
+
+func keepSession(ctx context.Context) (User, error) {
+	user, err := RequireUser(ctx)
+	if err != nil {
+		return User{}, err
+	}
+	cookie, err := bridge.Request(ctx).Cookie("session")
+	if err != nil {
+		return User{}, err
+	}
+	if err := ExtendSession(ctx, cookie.Value); err != nil {
+		return User{}, err
+	}
+	SetSessionCookie(ctx, cookie.Value, SessionLifetime)
+	return user, nil
+}
+```
+
+In TypeScript:
+
+<!-- source: ts/lib/session-cookie.ts#keep -->
+```ts
+/** Does the same as requireUser, and the session starts its lifetime again. */
+export const keepSession = defineGuard(async (request, res) => {
+  const user = await requireUser(request);
+  const id = request.cookies.get("session")!.value; // requireUser has read it
+  await extendSession(id);
+  res.setCookie("session", id, cookieOptions);
+  return user;
+});
+```
+
+In these examples, the route that creates a note uses it instead of the first guard. Each new note then keeps its user logged in.
+
+- `ExtendSession` and `extendSession` are your own code. They must not bring back a session that has ended.
+- The cookie is only sent if the handler succeeds.
+- Use this guard in routes that the browser calls. A Server Component [cannot change cookies](calling-routes.md#cookies-and-headers), so the session would live longer, but not the cookie.
 
 ## Use it in a Server Component
 

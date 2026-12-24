@@ -26,6 +26,12 @@ export async function findSession(id: string): Promise<Session | undefined> {
   return session && session.expires > Date.now() ? session : undefined;
 }
 
+/** Does nothing if the session has ended in the meantime. */
+export async function extendSession(id: string): Promise<void> {
+  const session = sessions.get(id);
+  if (session) session.expires = Date.now() + sessionLifetime * 1000;
+}
+
 export async function endSession(id: string): Promise<void> {
   sessions.delete(id);
 }

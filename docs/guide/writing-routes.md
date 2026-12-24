@@ -262,12 +262,13 @@ export const PUT = defineHandler({
 });
 ```
 
-A route is a public URL. Check in each handler who is calling, and what that user can do. [Authentication](authentication.md) shows how, with a session cookie, and [Testing](testing.md) how to test it.
+A route is a public URL. Check who is calling, and what that user can do. [Authentication](authentication.md) shows how, with a guard and a session cookie, and [Testing](testing.md) how to test it.
 
 ## Options
 
 | Go | TypeScript | Meaning |
 |---|---|---|
+| `bridge.Before(guard)` | `before` | A [guard](authentication.md#write-a-guard) that checks the caller before the input is read |
 | `bridge.WithErrors(...)` | `errors` | The [errors](errors.md) of this route |
 | `bridge.MaxBodySize(bytes)` | `maxBodySize` | The largest body. The default is 1 MB for JSON, and [10 MB for a form](files.md#size-limits) |
 | `bridge.TrustedOrigins(...)` | `trustedOrigins` | Other sites that can send `POST`, `PUT`, `PATCH`, and `DELETE`. It does not set CORS headers |

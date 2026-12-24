@@ -5,6 +5,7 @@ import { requireUser } from "@/lib/auth";
 import { notes } from "@/lib/notes";
 
 export const DELETE = defineHandler({
+  before: requireUser,
   params: z.object({ id: z.string().max(64) }),
   handler: async function remove({ request, params }) {
     const user = await requireUser(request);

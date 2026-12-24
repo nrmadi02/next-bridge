@@ -31,7 +31,7 @@ func remove(ctx context.Context, req RemoveReq) (bridge.Empty, error) {
 }
 
 func DELETE(w http.ResponseWriter, r *http.Request) {
-	bridge.Handle(remove)(w, r)
+	bridge.Handle(remove, bridge.Before(auth.RequireUser))(w, r)
 }
 
 // #endregion

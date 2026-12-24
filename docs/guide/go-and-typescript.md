@@ -6,7 +6,7 @@ A route can move from `route.ts` to `route.go`, or back, and its callers do not 
 
 - The name of the call, its input, and its result
 - The status codes, the error codes, and the `path` of each validation issue
-- The order of the checks: origin, size, body, required fields, rules, your handler
+- The order of the checks: origin, [guard](authentication.md#write-a-guard), size, body, required fields, rules, your handler
 - The events of a stream, and what happens when the caller leaves
 - The headers of a file, and that a failed download breaks the connection
 
@@ -23,6 +23,7 @@ The [demo app](../../examples/demo) has the same routes in both languages. CI se
 | Rules across fields | `Validate() error` | For example `refine` in Zod |
 | Error | `bridge.DefineError[Data](code, status)` | `defineError<Data>()(code, status)` |
 | Send an error | `return result, ErrX.New(data, message)` | `throw ErrX.new(data, message)` |
+| Guard | `bridge.DefineGuard(check)`, `bridge.Before(guard)` | `defineGuard(check)`, `before: guard` |
 | Request | `bridge.Request(ctx)` | `request` |
 | Status, headers, cookies | `bridge.Response(ctx)` | `res` |
 | The caller left | `ctx.Done()` | `signal`, in streams. In files, `body` is cancelled |
@@ -44,7 +45,7 @@ The callers do not change. That includes React Query and SWR, because the keys s
 
 **Who can call it**
 
-- The Go handler [checks the session](authentication.md) too. The `route.ts` had this check, or used a helper in TypeScript, and neither moves by itself.
+- The Go route has a [guard](authentication.md) too. The guard in TypeScript does not move by itself.
 - Both languages must find the same sessions, so keep them in a database and not in a variable.
 - Options such as `trustedOrigins` and `maxBodySize` are repeated in Go: `bridge.TrustedOrigins(...)` and `bridge.MaxBodySize(...)`.
 
@@ -102,7 +103,7 @@ These are known, and stay as they are:
 | Invalid Unicode (a lone surrogate) | Becomes `U+FFFD` | Is kept |
 | An uploaded file without a content type | `ContentType` is `""` | `type` is `text/plain` |
 | Files of a form | 1 MB in memory, the rest in a temporary file | In memory |
-| Details of internal errors | In the log of `slog`, which can [send them on](errors.md#send-them-to-another-service) | In `console.error` |
+| Details of internal errors | In the log of `slog`, which can [send them on](errors.md#send-them-to-another-service) | In `console.error`, and in [`onInternalError`](errors.md#send-them-to-another-service) |
 | Variables in `next dev` | Each `route.go` is a process of its own, so routes do not share variables | |
 | [Direct calls](direct-calls.md) | Not available. The server client always uses HTTP | Can be turned on |
 | `GET` during `next build` | Never runs | With Cache Components, Next.js can run a handler that reads nothing from the request, and store its result. Call `await connection()` from `next/server` first to prevent it |

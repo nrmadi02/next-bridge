@@ -31,6 +31,13 @@ func List(owner, search string) []Note {
 	return found
 }
 
+// All returns the notes of all users.
+func All() []Note {
+	mu.Lock()
+	defer mu.Unlock()
+	return slices.Clone(notes)
+}
+
 func Add(owner, text string) Note {
 	mu.Lock()
 	defer mu.Unlock()
