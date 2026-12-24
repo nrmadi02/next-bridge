@@ -49,7 +49,7 @@ export function buildDocument({ routes, schemas, info, basePath, trailingSlash }
       const first = patterns.get(pattern) ?? path;
       if (first !== path) {
         // For OpenAPI, "/{id}" and "/{slug}" are the same path. Next.js sends one segment to "[id]", and
-        // clients encode the slashes between several.
+        // generated clients encode the slashes between several, so they would never reach this operation.
         warnings.push(`${id} is not in the document as ${path}, because OpenAPI cannot tell it apart from ${first}`);
         return;
       }
