@@ -21,6 +21,7 @@
 </p>
 
 <p align="center">
+  <a href="https://nrmadi.my.id/en/library/next-go-bridge">Website</a> ·
   <a href="#quick-start">Quick start</a> ·
   <a href="docs/guide/README.md">Guide</a> ·
   <a href="docs/guide/ai-agents.md">AI agents</a> ·
@@ -214,6 +215,8 @@ The Go SDK is part of the npm package. `init` points `go.mod` to it, so both alw
 | Operating system | macOS or Linux. Windows is not tested |
 
 ## Documentation
+
+The [website](https://nrmadi.my.id/en/library/next-go-bridge) shows a route change reach its caller, and has a guide in [English](https://nrmadi.my.id/en/library/next-go-bridge/guide) and [Indonesian](https://nrmadi.my.id/library/next-go-bridge/guide). The pages below are in this repository:
 
 | | Pages |
 |---|---|
