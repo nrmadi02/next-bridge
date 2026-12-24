@@ -27,7 +27,9 @@ type commentReq struct {
 		First, Second string
 		//nolint
 		Lint string `json:"lint"`
+		//#region mixed
 		// Mixed has directives.
+		// #endregion
 		//nolint:errcheck // because
 		//go:generate echo
 		Mixed    string `json:"mixed"`
@@ -42,6 +44,7 @@ type commentReq struct {
 	}
 }
 
+// #region handler
 // comment saves a note.
 //
 //nolint:unused

@@ -1,6 +1,6 @@
 # Comparison with Morph
 
-[Morph](https://github.com/morphtools/morph) also gives Next.js routes in Go a typed TypeScript client. This page compares next-bridge 1.1.0-beta.6 with Morph 0.2.0, which was released on 2026-12-22. It was checked on 2026-12-25, in the documentation and the source of that version. Morph changes quickly, so check its [current documentation](https://morphtools.dev/docs) too.
+[Morph](https://github.com/morphtools/morph) also gives Next.js routes in Go a typed TypeScript client. This page compares next-bridge 1.1.0-beta.6 with Morph 0.2.0, which was released on 2026-12-22. It was checked on 2026-12-23, and the parts about OpenAPI on 2026-12-25, in the documentation and the source of that version. Morph changes quickly, so check its [current documentation](https://morphtools.dev/docs) too.
 
 Both projects are MIT licensed, and both use the Go routes of Next.js, which are experimental.
 

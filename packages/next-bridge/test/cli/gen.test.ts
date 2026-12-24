@@ -375,12 +375,14 @@ describe("openapi", { timeout: 120_000 }, () => {
       // A route can use the generated types.
       "app/api/other/route.ts": `import { defineHandler } from "next-go-bridge/server";
 import type { Api } from "@/.next-bridge/generated/types";
-export const POST = defineHandler({ handler: async function check(): Promise<{ kind: Api["post"]["list"]["kind"]; more: any }> { throw new Error(); } });
+import { z } from "zod";
+export const POST = defineHandler({ body: z.object({ id: z.string() }), handler: async function check(): Promise<{ kind: Api["post"]["list"]["kind"]; more: any }> { throw new Error(); } });
 `,
     });
     const { code, stdout, stderr } = await cli(root, ["openapi"]);
     expect(code).toBe(0);
     expect(stdout).toMatch(/^(loaded\n)+Generated \.next-bridge\/generated\nGenerated openapi\.json\n$/);
+    // Without the notes of `gen` about the client, such as a schema that the browser cannot use.
     expect(stderr).toBe('info: other.check output.more has the type "any", so the document accepts every value\n');
     expect(await readDocument(root)).toMatchObject({
       ...generated,

@@ -17,15 +17,15 @@ type fieldKey struct {
 	name string
 }
 
-// linterDirective matches what CommentGroup.Text keeps: a directive without a colon.
-var linterDirective = regexp.MustCompile(`^//\s*nolint\b`)
+// directive matches what CommentGroup.Text keeps: a directive without a colon, and the foldable regions of editors.
+var directive = regexp.MustCompile(`^//\s*(nolint|#(end)?region)\b`)
 
 // commentText returns a doc comment without its markers and directives.
 func commentText(doc *ast.CommentGroup) string {
 	if doc == nil {
 		return ""
 	}
-	list := slices.DeleteFunc(slices.Clone(doc.List), func(c *ast.Comment) bool { return linterDirective.MatchString(c.Text) })
+	list := slices.DeleteFunc(slices.Clone(doc.List), func(c *ast.Comment) bool { return directive.MatchString(c.Text) })
 	return strings.TrimSpace((&ast.CommentGroup{List: list}).Text())
 }
 

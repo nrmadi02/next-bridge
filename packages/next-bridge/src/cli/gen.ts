@@ -12,7 +12,10 @@ export async function gen(root: string): Promise<boolean> {
   return (await generateApp(root)) !== undefined;
 }
 
-/** Does the work of `gen`. Returns next.config, or undefined if the scanned code has errors. Fills `scans`. */
+/**
+ * Does the work of `gen`. Returns next.config, or undefined if the scanned code has errors. With
+ * `scans`, which it fills, the code is only a step for another command. Then it leaves out the notes about the client.
+ */
 export async function generateApp(root: string, scans?: Map<string, ScanResult>): Promise<NextConfigComplete | undefined> {
   checkFolder(root);
   const { config, turbopackRoot } = await loadNextConfig(root);
@@ -21,8 +24,9 @@ export async function generateApp(root: string, scans?: Map<string, ScanResult>)
   const { changed, warnings } = await syncGoModule({ root, turbopackRoot, download: false });
   for (const file of changed) console.log(`next-bridge: updated ${file}`);
   for (const warning of warnings) console.warn(warning);
-  const result = await generate({ root, basePath, trailingSlash, tsconfigPath: typescript.tsconfigPath, scans });
-  return printResult(result) ? config : undefined;
+  const { diagnostics } = await generate({ root, basePath, trailingSlash, tsconfigPath: typescript.tsconfigPath, scans });
+  const shown = scans ? diagnostics.filter(({ severity }) => severity !== "info") : diagnostics;
+  return printResult({ diagnostics: shown }) ? config : undefined;
 }
 
 /** Throws if `root` is not the folder of an app. */
