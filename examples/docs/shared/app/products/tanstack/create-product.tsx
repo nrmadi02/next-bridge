@@ -5,10 +5,9 @@ import type { InferInput } from "next-go-bridge/client";
 import { useState } from "react";
 import { api } from "@/lib/api.client";
 import { Field } from "../field";
-import { messageOf } from "../messages";
+import { hasInput, messageOf } from "../messages";
 
 type Input = InferInput<typeof api.products.create>;
-type Problems = { form?: string; fields: Record<string, { message: string }> };
 
 const defaultValues = {
   body: { name: "", code: "", price: NaN, stock: null, status: "draft", tags: [] },
@@ -16,28 +15,37 @@ const defaultValues = {
 
 export function CreateProduct() {
   const [id, setId] = useState<string>();
+  // The problems that the server has found, by the path of their issue. "" is for those without an input.
+  const [problems, setProblems] = useState<Record<string, string>>({});
   const form = useForm({
     defaultValues,
-    validators: {
-      onChange: api.products.create.schema({ message: messageOf }),
-      // Runs on submit, if the schema has found nothing. The form shows what it returns.
-      onSubmitAsync: async ({ value }): Promise<Problems | undefined> => {
-        const result = await api.products.create.safe(value);
-        if (result.ok) {
-          setId(result.data.id);
-          return undefined;
-        }
-        switch (result.error.code) {
-          case "VALIDATION_ERROR":
-            return problemsOf(result.error.data.issues);
-          case "NAME_TAKEN":
-            return { fields: { "body.name": { message: "This name is taken" } } };
-          default:
-            return { form: "The product was not saved", fields: {} };
-        }
-      },
+    validators: { onChange: api.products.create.schema({ message: messageOf }) },
+    listeners: { onChange: () => setProblems({}) },
+    // Runs if the schema has found nothing.
+    onSubmit: async ({ value }) => {
+      setId(undefined);
+      setProblems({});
+      const result = await api.products.create.safe(value);
+      if (result.ok) return setId(result.data.id);
+      switch (result.error.code) {
+        case "VALIDATION_ERROR":
+          return setProblems(
+            Object.fromEntries(
+              result.error.data.issues.map((issue) => [hasInput(issue.path) ? issue.path : "", messageOf(issue) ?? issue.message]),
+            ),
+          );
+        case "NAME_TAKEN":
+          return setProblems({ "body.name": "This name is taken" });
+        default:
+          return setProblems({ "": "The product was not saved" });
+      }
     },
   });
+
+  /** The schema reports the problems of all fields. Show them only where someone has typed, or after a submit. */
+  function problemOf(path: string, { isTouched, errors }: { isTouched: boolean; errors: ({ message: string } | undefined)[] }) {
+    return (isTouched ? errors[0]?.message : undefined) ?? problems[path];
+  }
 
   return (
     <form
@@ -51,7 +59,7 @@ export function CreateProduct() {
         {({ state: { value, meta }, handleChange }) => (
           <Field
             label="Name"
-            problem={problemOf(meta)}
+            problem={problemOf("body.name", meta)}
             value={value}
             onChange={(event) => handleChange(event.target.value)}
           />
@@ -61,7 +69,7 @@ export function CreateProduct() {
         {({ state: { value, meta }, handleChange }) => (
           <Field
             label="Code"
-            problem={problemOf(meta)}
+            problem={problemOf("body.code", meta)}
             value={value}
             onChange={(event) => handleChange(event.target.value)}
           />
@@ -72,7 +80,7 @@ export function CreateProduct() {
           <Field
             label="Price"
             type="number"
-            problem={problemOf(meta)}
+            problem={problemOf("body.price", meta)}
             value={Number.isNaN(value) ? "" : value}
             onChange={(event) => handleChange(event.target.valueAsNumber)}
           />
@@ -83,7 +91,7 @@ export function CreateProduct() {
           <Field
             label="Stock"
             type="number"
-            problem={problemOf(meta)}
+            problem={problemOf("body.stock", meta)}
             value={value ?? ""}
             onChange={(event) => handleChange(event.target.value === "" ? null : event.target.valueAsNumber)}
           />
@@ -109,7 +117,7 @@ export function CreateProduct() {
                 {({ state: { value, meta }, handleChange }) => (
                   <Field
                     label={`Tag ${i + 1}`}
-                    problem={problemOf(meta)}
+                    problem={problemOf(`body.tags.${i}`, meta)}
                     value={value}
                     onChange={(event) => handleChange(event.target.value)}
                   />
@@ -119,36 +127,20 @@ export function CreateProduct() {
             <button type="button" onClick={() => tags.pushValue("")}>
               Add a tag
             </button>
-            <p>{tags.state.meta.errors[0]?.message}</p>
+            <p>{problemOf("body.tags", tags.state.meta)}</p>
           </>
         )}
       </form.Field>
       <form.Subscribe selector={({ errorMap, isSubmitting }) => ({ errorMap, isSubmitting })}>
-        {({ errorMap: { onChange, onSubmit }, isSubmitting }) => (
+        {({ errorMap: { onChange }, isSubmitting }) => (
           <>
             <button disabled={isSubmitting}>Create</button>
             {/* Problems without a field. The path of a rule across fields is "" or "body". */}
-            <p role="alert">{(onChange?.[""] ?? onChange?.body)?.[0]?.message ?? onSubmit}</p>
+            <p role="alert">{(onChange?.[""] ?? onChange?.body)?.[0]?.message ?? problems[""]}</p>
           </>
         )}
       </form.Subscribe>
       {id && <p>Created {id}</p>}
     </form>
   );
-}
-
-/** The schema reports the problems of all fields. Show them only where someone has typed, or after a submit. */
-function problemOf({ isTouched, errors }: { isTouched: boolean; errors: ({ message: string } | undefined)[] }) {
-  return isTouched ? errors[0]?.message : undefined;
-}
-
-/** The fields of the form have names such as `body.tags[0]`, and the path of an issue is `body.tags.0`. */
-function problemsOf(issues: { path: string; message: string }[]): Problems {
-  const problems: Problems = { fields: {} };
-  for (const issue of issues) {
-    const message = messageOf(issue) ?? issue.message;
-    if (issue.path.startsWith("body.")) problems.fields[issue.path.replace(/\.(\d+)/g, "[$1]")] = { message };
-    else problems.form = message;
-  }
-  return problems;
 }

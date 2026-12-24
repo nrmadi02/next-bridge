@@ -66,7 +66,7 @@ import type { InferInput, InferOutput } from "next-go-bridge/client";
 import { type FieldPath, useForm } from "react-hook-form";
 import { api } from "@/lib/api.client";
 import { Field } from "../field";
-import { messageOf } from "../messages";
+import { hasInput, messageOf } from "../messages";
 
 type Product = InferOutput<typeof api.products.getById>;
 type Input = InferInput<typeof api.products.update>;
@@ -86,7 +86,7 @@ export function EditProduct({ product }: { product: Product }) {
     if (result.ok) return;
     if (result.error.code !== "VALIDATION_ERROR") return setError("root", { message: "The product was not saved" });
     for (const issue of result.error.data.issues) {
-      const name = (issue.path || "root") as FieldPath<Input>;
+      const name = hasInput(issue.path) ? (issue.path as FieldPath<Input>) : "root";
       setError(name, { message: messageOf(issue) ?? issue.message });
     }
   });
@@ -109,7 +109,7 @@ export function EditProduct({ product }: { product: Product }) {
 
 - The resolver checks the input before your function runs. It finds all problems at once, and sends nothing. With `mode: "onChange"`, it also runs while someone types.
 - The server can find [more problems](validation.md#rules-from-go). `setError` shows them at the same fields.
-- An issue without a `path` belongs to no field. The resolver puts it in `errors.root`, so always show that too.
+- Some issues have no input to show them: those without a `path`, and those about a value such as `id`. `hasInput` finds them, and the form shows them in `errors.root`. The resolver uses it for an issue without a `path`, too.
 - Disable the button while `isSubmitting` is true, so that a second click does not send the form again.
 - Use `noValidate`. Otherwise the browser can stop the form with its own message before the resolver runs, for example for `1.5` in a number input.
 
@@ -155,7 +155,12 @@ const messages: Record<string, string | undefined> = {
 
 /** The text for an issue. `undefined` keeps the original one. */
 export function messageOf({ path }: { path: string }) {
-  return messages[path.replace(/\.\d+/g, ".*")];
+  return messages[path.replace(/\.\d+(?=\.|$)/g, ".*")];
+}
+
+/** Whether the forms show a problem with this value next to an input. They show the others at the end. */
+export function hasInput(path: string) {
+  return /^body\.(name|code|price|stock|tags)(\.|$)/.test(path);
 }
 ```
 
@@ -219,7 +224,7 @@ import { useState } from "react";
 import { type FieldPath, useForm, useWatch } from "react-hook-form";
 import { api } from "@/lib/api.client";
 import { Field } from "../field";
-import { messageOf } from "../messages";
+import { hasInput, messageOf } from "../messages";
 
 type Input = InferInput<typeof api.products.create>;
 
@@ -236,12 +241,13 @@ export function CreateProduct() {
   const tags = useWatch({ control, name: "body.tags" });
 
   const create = handleSubmit(async (input) => {
+    setId(undefined);
     const result = await api.products.create.safe(input);
     if (result.ok) return setId(result.data.id);
     switch (result.error.code) {
       case "VALIDATION_ERROR":
         for (const issue of result.error.data.issues) {
-          const name = (issue.path || "root") as FieldPath<Input>;
+          const name = hasInput(issue.path) ? (issue.path as FieldPath<Input>) : "root";
           setError(name, { message: messageOf(issue) ?? issue.message });
         }
         break;
@@ -331,6 +337,7 @@ export function UploadDocument() {
   const { errors, isSubmitting } = formState;
 
   const upload = handleSubmit(async (input) => {
+    setSize(undefined);
     const result = await api.documents.upload.safe(input);
     if (result.ok) return setSize(result.data.size);
     if (result.error.code !== "VALIDATION_ERROR") return setError("root", { message: "The file was not uploaded" });
@@ -383,10 +390,9 @@ import type { InferInput } from "next-go-bridge/client";
 import { useState } from "react";
 import { api } from "@/lib/api.client";
 import { Field } from "../field";
-import { messageOf } from "../messages";
+import { hasInput, messageOf } from "../messages";
 
 type Input = InferInput<typeof api.products.create>;
-type Problems = { form?: string; fields: Record<string, { message: string }> };
 
 const defaultValues = {
   body: { name: "", code: "", price: NaN, stock: null, status: "draft", tags: [] },
@@ -394,28 +400,37 @@ const defaultValues = {
 
 export function CreateProduct() {
   const [id, setId] = useState<string>();
+  // The problems that the server has found, by the path of their issue. "" is for those without an input.
+  const [problems, setProblems] = useState<Record<string, string>>({});
   const form = useForm({
     defaultValues,
-    validators: {
-      onChange: api.products.create.schema({ message: messageOf }),
-      // Runs on submit, if the schema has found nothing. The form shows what it returns.
-      onSubmitAsync: async ({ value }): Promise<Problems | undefined> => {
-        const result = await api.products.create.safe(value);
-        if (result.ok) {
-          setId(result.data.id);
-          return undefined;
-        }
-        switch (result.error.code) {
-          case "VALIDATION_ERROR":
-            return problemsOf(result.error.data.issues);
-          case "NAME_TAKEN":
-            return { fields: { "body.name": { message: "This name is taken" } } };
-          default:
-            return { form: "The product was not saved", fields: {} };
-        }
-      },
+    validators: { onChange: api.products.create.schema({ message: messageOf }) },
+    listeners: { onChange: () => setProblems({}) },
+    // Runs if the schema has found nothing.
+    onSubmit: async ({ value }) => {
+      setId(undefined);
+      setProblems({});
+      const result = await api.products.create.safe(value);
+      if (result.ok) return setId(result.data.id);
+      switch (result.error.code) {
+        case "VALIDATION_ERROR":
+          return setProblems(
+            Object.fromEntries(
+              result.error.data.issues.map((issue) => [hasInput(issue.path) ? issue.path : "", messageOf(issue) ?? issue.message]),
+            ),
+          );
+        case "NAME_TAKEN":
+          return setProblems({ "body.name": "This name is taken" });
+        default:
+          return setProblems({ "": "The product was not saved" });
+      }
     },
   });
+
+  /** The schema reports the problems of all fields. Show them only where someone has typed, or after a submit. */
+  function problemOf(path: string, { isTouched, errors }: { isTouched: boolean; errors: ({ message: string } | undefined)[] }) {
+    return (isTouched ? errors[0]?.message : undefined) ?? problems[path];
+  }
 
   return (
     <form
@@ -429,7 +444,7 @@ export function CreateProduct() {
         {({ state: { value, meta }, handleChange }) => (
           <Field
             label="Name"
-            problem={problemOf(meta)}
+            problem={problemOf("body.name", meta)}
             value={value}
             onChange={(event) => handleChange(event.target.value)}
           />
@@ -439,7 +454,7 @@ export function CreateProduct() {
         {({ state: { value, meta }, handleChange }) => (
           <Field
             label="Code"
-            problem={problemOf(meta)}
+            problem={problemOf("body.code", meta)}
             value={value}
             onChange={(event) => handleChange(event.target.value)}
           />
@@ -450,7 +465,7 @@ export function CreateProduct() {
           <Field
             label="Price"
             type="number"
-            problem={problemOf(meta)}
+            problem={problemOf("body.price", meta)}
             value={Number.isNaN(value) ? "" : value}
             onChange={(event) => handleChange(event.target.valueAsNumber)}
           />
@@ -461,7 +476,7 @@ export function CreateProduct() {
           <Field
             label="Stock"
             type="number"
-            problem={problemOf(meta)}
+            problem={problemOf("body.stock", meta)}
             value={value ?? ""}
             onChange={(event) => handleChange(event.target.value === "" ? null : event.target.valueAsNumber)}
           />
@@ -487,7 +502,7 @@ export function CreateProduct() {
                 {({ state: { value, meta }, handleChange }) => (
                   <Field
                     label={`Tag ${i + 1}`}
-                    problem={problemOf(meta)}
+                    problem={problemOf(`body.tags.${i}`, meta)}
                     value={value}
                     onChange={(event) => handleChange(event.target.value)}
                   />
@@ -497,16 +512,16 @@ export function CreateProduct() {
             <button type="button" onClick={() => tags.pushValue("")}>
               Add a tag
             </button>
-            <p>{tags.state.meta.errors[0]?.message}</p>
+            <p>{problemOf("body.tags", tags.state.meta)}</p>
           </>
         )}
       </form.Field>
       <form.Subscribe selector={({ errorMap, isSubmitting }) => ({ errorMap, isSubmitting })}>
-        {({ errorMap: { onChange, onSubmit }, isSubmitting }) => (
+        {({ errorMap: { onChange }, isSubmitting }) => (
           <>
             <button disabled={isSubmitting}>Create</button>
             {/* Problems without a field. The path of a rule across fields is "" or "body". */}
-            <p role="alert">{(onChange?.[""] ?? onChange?.body)?.[0]?.message ?? onSubmit}</p>
+            <p role="alert">{(onChange?.[""] ?? onChange?.body)?.[0]?.message ?? problems[""]}</p>
           </>
         )}
       </form.Subscribe>
@@ -514,30 +529,13 @@ export function CreateProduct() {
     </form>
   );
 }
-
-/** The schema reports the problems of all fields. Show them only where someone has typed, or after a submit. */
-function problemOf({ isTouched, errors }: { isTouched: boolean; errors: ({ message: string } | undefined)[] }) {
-  return isTouched ? errors[0]?.message : undefined;
-}
-
-/** The fields of the form have names such as `body.tags[0]`, and the path of an issue is `body.tags.0`. */
-function problemsOf(issues: { path: string; message: string }[]): Problems {
-  const problems: Problems = { fields: {} };
-  for (const issue of issues) {
-    const message = messageOf(issue) ?? issue.message;
-    if (issue.path.startsWith("body.")) problems.fields[issue.path.replace(/\.(\d+)/g, "[$1]")] = { message };
-    else problems.form = message;
-  }
-  return problems;
-}
 ```
 
 - `defaultValues` needs `as InferInput<typeof call>`. Without it, TypeScript reads `"draft"` as any `string`.
 - `onChange` checks all fields after each change, and also on submit. `isTouched` hides the problems of fields that nobody has used yet.
-- Send the request in `onSubmitAsync`. It runs only if `onChange` has found nothing, and the form shows the problems that it returns.
-- The name of a list item is `body.tags[0]`. TanStack Form changes the paths of the schema by itself. For issues from the server, `problemsOf` does it.
-- Return a problem in `fields` only if the form has a field with that name. Otherwise nobody sees it, and it can block the form. Return the others in `form`.
-- If a schema in TypeScript is asynchronous, for example because of an `async` function in `refine`, use `onChangeAsync` instead of `onChange`. A synchronous validator of TanStack Form throws an error for it. Rules from Go are always synchronous.
+- Keep the problems from the server in a `useState`, as here. If a validator such as `onSubmitAsync` returns a problem for a field, TanStack Form keeps it until that field changes, and does not send the form again before.
+- The name of a list item is `body.tags[0]`, but the path of its issue is `body.tags.0`. TanStack Form changes the paths of the schema by itself.
+- If a schema in TypeScript is asynchronous, for example because of an `async` function in `refine`, use `onChangeAsync` instead of `onChange`. A synchronous validator of TanStack Form throws an error for it. An older check that takes longer can then replace the result of a newer one, so prefer a synchronous schema. Rules from Go are always synchronous.
 
 ## Without a library
 
@@ -548,7 +546,7 @@ function problemsOf(issues: { path: string; message: string }[]): Problems {
 "use client";
 
 import type { InferOutput } from "next-go-bridge/client";
-import { type FormEvent, useState } from "react";
+import { type FormEvent, useRef, useState } from "react";
 import { api } from "@/lib/api.client";
 import { Field } from "../field";
 import { messageOf } from "../messages";
@@ -559,33 +557,53 @@ export function RenameProduct({ product }: { product: Product }) {
   const [name, setName] = useState(product.name);
   const [problem, setProblem] = useState<string>();
   const [status, setStatus] = useState("");
+  const [isSaving, setIsSaving] = useState(false);
+  const latest = useRef(name);
   const inputWith = (name: string) => ({ id: product.id, body: { name, price: product.price } });
 
   async function change(name: string) {
+    latest.current = name;
     setName(name);
+    setStatus("");
     const result = await api.products.update.validate(inputWith(name));
-    setProblem(result.ok ? undefined : result.error.data.issues.map(messageOf)[0]);
+    if (latest.current !== name) return; // someone has typed on
+    const issue = result.ok ? undefined : result.error.data.issues.find(({ path }) => path === "body.name");
+    setProblem(issue && (messageOf(issue) ?? issue.message));
   }
 
   async function save(event: FormEvent) {
     event.preventDefault();
+    setIsSaving(true);
+    setStatus("");
+    setProblem(undefined);
     const result = await api.products.update.safe(inputWith(name)); // checks the input first
-    if (result.ok) setStatus("Saved");
-    else if (result.error.code === "VALIDATION_ERROR") setProblem(result.error.data.issues.map(messageOf)[0]);
-    else setStatus("The product was not saved");
+    setIsSaving(false);
+    if (result.ok) return setStatus("Saved");
+    if (result.error.code !== "VALIDATION_ERROR") return setStatus("The product was not saved");
+    for (const issue of result.error.data.issues) {
+      const text = messageOf(issue) ?? issue.message;
+      if (issue.path === "body.name") setProblem(text);
+      else setStatus(text);
+    }
   }
 
   return (
     <form onSubmit={save}>
-      <Field label="Name" problem={problem} value={name} onChange={(event) => change(event.target.value)} />
-      <button>Save</button>
+      <Field
+        label="Name"
+        problem={problem}
+        value={name}
+        readOnly={isSaving}
+        onChange={(event) => change(event.target.value)}
+      />
+      <button disabled={isSaving}>Save</button>
       <p role="status">{status}</p>
     </form>
   );
 }
 ```
 
-`validate` stops at the same point as the server: in Go, the rules do not run while a field is missing or has the wrong type. `schema()` reports these problems together with the broken rules.
+`validate` returns a promise, so `change` ignores the result for an older text. It stops at the same point as the server: in Go, the rules do not run while a field is missing or has the wrong type. `schema()` reports these problems together with the broken rules.
 
 ## Good to know
 

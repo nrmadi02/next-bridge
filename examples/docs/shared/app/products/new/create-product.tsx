@@ -6,7 +6,7 @@ import { useState } from "react";
 import { type FieldPath, useForm, useWatch } from "react-hook-form";
 import { api } from "@/lib/api.client";
 import { Field } from "../field";
-import { messageOf } from "../messages";
+import { hasInput, messageOf } from "../messages";
 
 type Input = InferInput<typeof api.products.create>;
 
@@ -23,12 +23,13 @@ export function CreateProduct() {
   const tags = useWatch({ control, name: "body.tags" });
 
   const create = handleSubmit(async (input) => {
+    setId(undefined);
     const result = await api.products.create.safe(input);
     if (result.ok) return setId(result.data.id);
     switch (result.error.code) {
       case "VALIDATION_ERROR":
         for (const issue of result.error.data.issues) {
-          const name = (issue.path || "root") as FieldPath<Input>;
+          const name = hasInput(issue.path) ? (issue.path as FieldPath<Input>) : "root";
           setError(name, { message: messageOf(issue) ?? issue.message });
         }
         break;

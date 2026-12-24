@@ -22,6 +22,10 @@ function requestsOf(page: Page) {
   return requests;
 }
 
+/** Answers the next request instead of the server. */
+const answerOnce = (page: Page, url: string, status: number, error: object) =>
+  page.route(url, (route) => route.fulfill({ status, json: error }), { times: 1 });
+
 const hasProblem = (field: Locator, text: string) => expect(field).toHaveAccessibleDescription(text);
 
 /** Types until React handles the input, which is a moment after the page appears. */
@@ -152,6 +156,28 @@ for (const [library, path] of [["React Hook Form", "/products/new"], ["TanStack 
       await expect(page.getByText("Created 43")).toBeVisible();
     });
 
+    test("can be sent again without a change", async ({ page }) => {
+      await page.goto(path);
+      await fill(page);
+      // The server rejects the form once, for reasons that are gone a moment later.
+      const issues = ["body.name", "body.tags", "body.status", "body.color"].map((path) => ({ path, message: `bad ${path}` }));
+      await answerOnce(page, "**/api/products", 400, { code: "VALIDATION_ERROR", message: "The input is not valid", data: { issues } });
+      await create(page);
+      await hasProblem(page.getByLabel("Name"), texts.name);
+      await expect(page.getByText(texts.tags)).toBeVisible();
+      await expect(page.getByRole("alert").filter({ hasText: "bad body.color" })).toBeVisible(); // has no input
+      await create(page);
+      await expect(page.getByText("Created 43")).toBeVisible();
+      await hasProblem(page.getByLabel("Name"), "");
+      await expect(page.getByText("bad body.color")).toBeHidden();
+
+      // The result of the last attempt goes away with the next one.
+      await answerOnce(page, "**/api/products", 500, { code: "INTERNAL_SERVER_ERROR", message: "Internal server error", data: {} });
+      await create(page);
+      await expect(page.getByText("The product was not saved")).toBeVisible();
+      await expect(page.getByText("Created 43")).toBeHidden();
+    });
+
     test("shows a problem that belongs to no field", async ({ page }) => {
       const requests = requestsOf(page);
       await page.goto(path);
@@ -209,6 +235,51 @@ test("a form without a library checks its input", async ({ page }) => {
   await page.getByRole("button", { name: "Save" }).click();
   await expect(page.getByText("Saved")).toBeVisible();
   expect(requests).toEqual([{ url: "/api/products/1", body: { name: "Big lamp", price: 20 } }]);
+});
+
+test("a form without a library shows only the last result", async ({ page }) => {
+  const requests = requestsOf(page);
+  const name = page.getByLabel("Name");
+  const save = page.getByRole("button", { name: "Save" });
+  await page.goto("/products/rename");
+  await typeUntil(name, "La", texts.name);
+  await name.fill("Big lamp");
+  await page.route("**/api/products/1", async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    await route.continue();
+  });
+  await save.dblclick();
+  await expect(page.getByText("Saved")).toBeVisible();
+  expect(requests).toHaveLength(1);
+  await page.unroute("**/api/products/1");
+
+  await name.fill("La");
+  await save.click();
+  await hasProblem(name, texts.name);
+  await expect(page.getByText("Saved")).toBeHidden();
+  await name.fill("Big lamp");
+
+  // A problem that is not about the name is not shown as one.
+  const issues = [{ path: "id", message: "bad id" }];
+  await answerOnce(page, "**/api/products/1", 400, { code: "VALIDATION_ERROR", message: "The input is not valid", data: { issues } });
+  await save.click();
+  await expect(page.getByText("bad id")).toBeVisible();
+  await hasProblem(name, "");
+  await save.click();
+  await expect(page.getByText("Saved")).toBeVisible();
+  await expect(page.getByText("bad id")).toBeHidden();
+});
+
+test("a form shows a problem with a value that has no input", async ({ page }) => {
+  await page.goto("/products/edit");
+  await typeUntil(page.getByLabel("Name"), "La", texts.name);
+  await page.getByLabel("Name").fill("Big lamp");
+  const issues = [{ path: "id", message: "bad id" }];
+  await answerOnce(page, "**/api/products/1", 400, { code: "VALIDATION_ERROR", message: "The input is not valid", data: { issues } });
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByText("bad id")).toBeVisible();
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByText("Saved")).toBeVisible();
 });
 
 test("a form uploads a file with a Controller", async ({ page }) => {

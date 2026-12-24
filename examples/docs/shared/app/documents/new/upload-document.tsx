@@ -18,6 +18,7 @@ export function UploadDocument() {
   const { errors, isSubmitting } = formState;
 
   const upload = handleSubmit(async (input) => {
+    setSize(undefined);
     const result = await api.documents.upload.safe(input);
     if (result.ok) return setSize(result.data.size);
     if (result.error.code !== "VALIDATION_ERROR") return setError("root", { message: "The file was not uploaded" });

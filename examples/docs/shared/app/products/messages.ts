@@ -12,5 +12,10 @@ const messages: Record<string, string | undefined> = {
 
 /** The text for an issue. `undefined` keeps the original one. */
 export function messageOf({ path }: { path: string }) {
-  return messages[path.replace(/\.\d+/g, ".*")];
+  return messages[path.replace(/\.\d+(?=\.|$)/g, ".*")];
+}
+
+/** Whether the forms show a problem with this value next to an input. They show the others at the end. */
+export function hasInput(path: string) {
+  return /^body\.(name|code|price|stock|tags)(\.|$)/.test(path);
 }

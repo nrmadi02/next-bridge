@@ -5,7 +5,7 @@ import type { InferInput, InferOutput } from "next-go-bridge/client";
 import { type FieldPath, useForm } from "react-hook-form";
 import { api } from "@/lib/api.client";
 import { Field } from "../field";
-import { messageOf } from "../messages";
+import { hasInput, messageOf } from "../messages";
 
 type Product = InferOutput<typeof api.products.getById>;
 type Input = InferInput<typeof api.products.update>;
@@ -25,7 +25,7 @@ export function EditProduct({ product }: { product: Product }) {
     if (result.ok) return;
     if (result.error.code !== "VALIDATION_ERROR") return setError("root", { message: "The product was not saved" });
     for (const issue of result.error.data.issues) {
-      const name = (issue.path || "root") as FieldPath<Input>;
+      const name = hasInput(issue.path) ? (issue.path as FieldPath<Input>) : "root";
       setError(name, { message: messageOf(issue) ?? issue.message });
     }
   });
