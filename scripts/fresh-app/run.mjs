@@ -364,6 +364,17 @@ async function testApp(name, tarball) {
     await runWith("init at the end", init);
     assertUnchanged("The last init");
 
+    // The way to TypeScript is different with every package manager. There are no generated types yet.
+    cleanClone();
+    await runWith("openapi", [...manager.exec, "next-go-bridge", "openapi"]);
+    const { paths, components } = JSON.parse(readFileSync(join(app, "openapi.json"), "utf8"));
+    assert.deepEqual(Object.keys(paths), ["/api/go/count", "/api/go/people/{id}", "/api/ts/count", "/api/ts/people/{id}"]);
+    const nameOf = (runtime) => {
+      const { schema } = paths[`/api/${runtime}/people/{id}`].get.responses["2XX"].content["application/json"];
+      return (schema.$ref ? components.schemas[schema.$ref.split("/").at(-1)] : schema).properties.name;
+    };
+    assert.deepEqual([nameOf("go"), nameOf("ts")], [{ type: "string" }, { type: "string" }]);
+
     assert.ok(proxy.requests.length > 0, "no Go module was downloaded, so the module cache was not empty");
     const wrong = proxy.requests.filter((path) => path.includes("next-bridge"));
     assert.deepEqual(wrong, [], "the Go SDK was requested from the module proxy");
