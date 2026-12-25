@@ -78,7 +78,8 @@ async function test(runtime) {
   const cwd = assemble(runtime);
   const env = { ...process.env, NEXT_TELEMETRY_DISABLED: "1", NEXT_BRIDGE_URL: "", DOCS_OUTPUT: standalone ? "standalone" : "" };
   // There is no openapi.json yet, although a route imports it.
-  await run("next-go-bridge", ["openapi"], { cwd, env });
+  // pnpm only links the command `next-go-bridge` if the package was built before the installation, which CI does not do.
+  await run(process.execPath, [join(root, "node_modules/next-go-bridge/dist/cli/index.js"), "openapi"], { cwd, env });
   // This also checks the types.
   await run("next", ["build"], { cwd, env });
   if (runtime === "go") {
