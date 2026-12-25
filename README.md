@@ -1,15 +1,15 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset=".github/assets/banner-dark.webp">
-    <img src=".github/assets/banner-light.webp" alt="A route in Go and the same route in TypeScript, joined by next-go-bridge to one typed caller" width="100%">
+    <img src=".github/assets/banner-light.webp" alt="next-go-bridge. Go and TypeScript routes. One way to call them. The same route in Go and in TypeScript gives one typed call." width="100%">
   </picture>
 </p>
 
 <h1 align="center">next-go-bridge</h1>
 
 <p align="center">
-  <strong>Move from TypeScript to Go. Keep every caller.</strong><br>
-  Call Next.js Route Handlers as typed functions, whether they are written in Go or TypeScript.
+  <strong>Go and TypeScript routes. One way to call them.</strong><br>
+  Call your Next.js Route Handlers as typed functions. Use Go, TypeScript, or both in one app.
 </p>
 
 <p align="center">
@@ -54,7 +54,7 @@ There is no schema file to write, and no second copy of the types to maintain.
 
 ## Features
 
-- **One contract, two languages.** Routes in Go and TypeScript have the same calls, status codes, and error format. One set of tests runs against both.
+- **The same in Go and TypeScript.** You write the route differently in each language. The call, the status codes, and the error format stay the same. One set of tests runs against both.
 - **[Streaming](docs/guide/streaming.md).** Read the chunks of a handler with `for await`. If the caller stops, the handler stops too.
 - **[Uploads and downloads](docs/guide/files.md).** Send and receive files with the same typed calls.
 - **[Validation](docs/guide/validation.md), also in the browser.** The server checks every request, and the browser does not send an input that breaks a rule it knows. Use struct tags in Go, and Zod, Valibot, or any other [Standard Schema](https://standardschema.dev) library in TypeScript.
@@ -217,7 +217,7 @@ The Go SDK is part of the npm package. `init` points `go.mod` to it, so both alw
 
 ## Documentation
 
-The [website](https://nrmadi.my.id/en/library/next-go-bridge) shows a route change reach its caller, and has a guide in [English](https://nrmadi.my.id/en/library/next-go-bridge/guide) and [Indonesian](https://nrmadi.my.id/library/next-go-bridge/guide). The pages below are in this repository:
+The [website](https://nrmadi.my.id/en/library/next-go-bridge) shows how a change in a route updates the types in the code that calls it, and has a guide in [English](https://nrmadi.my.id/en/library/next-go-bridge/guide) and [Indonesian](https://nrmadi.my.id/library/next-go-bridge/guide). The pages below are in this repository:
 
 | | Pages |
 |---|---|
