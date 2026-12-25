@@ -1,0 +1,4 @@
+example.com {
+	# The address of the app. Here, "app" is the name of its container.
+	reverse_proxy app:3000
+}

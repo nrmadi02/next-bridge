@@ -267,4 +267,6 @@ const { blob, filename, contentType } = await api.documents.download(id);
 The connection breaks on purpose. Otherwise, half a file would look like a complete one. The error is in the log of the server. Next.js adds lines of its own, such as `failed to pipe response` or `net/http: abort Handler`.
 
 > [!WARNING]
-> A reverse proxy in front of Next.js must use HTTP/1.1 or later to reach it. In HTTP/1.0, a broken connection looks like the end of the file, so half a file looks complete. For nginx, set `proxy_http_version 1.1`.
+> A reverse proxy in front of Next.js must use HTTP/1.1 or later to reach it. In HTTP/1.0, a broken connection looks like the end of the file, so half a file looks complete. For nginx, set `proxy_http_version 1.1`. Caddy uses HTTP/1.1 by default.
+>
+> If a download fails at once, a proxy can answer with an error of its own, such as an empty 502. The `api` call then fails with `INVALID_RESPONSE` instead of `NETWORK_ERROR`.

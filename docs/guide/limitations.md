@@ -17,7 +17,7 @@ Read this page before you use next-bridge in a real project. next-bridge is in b
 | | Tested | Not tested |
 |---|---|---|
 | Systems | macOS and Ubuntu. Containers with Debian and Alpine Linux, on amd64 | Windows. Containers on arm64 |
-| Hosting | `next start`, and `output: "standalone"`. In a container, [behind nginx](deployment.md#behind-a-reverse-proxy) 1.30 | Vercel and other managed platforms. Other reverse proxies, and HTTPS |
+| Hosting | `next start`, and `output: "standalone"`. In a container, [behind](deployment.md#behind-a-reverse-proxy) nginx 1.30 with HTTP, and Caddy 2.11 with HTTPS | Vercel and other managed platforms. Other reverse proxies, and HTTP/3 |
 | React Query and SWR | React Query 5.108 and SWR 2.5 | Older versions |
 | Form libraries | React Hook Form 7.93 with `@hookform/resolvers` 7.0, and TanStack Form 1.33 | Other versions and libraries |
 | [API reference](openapi.md#show-an-api-reference) | Swagger UI 5.36 and Scalar 1.88 | Other versions and tools |

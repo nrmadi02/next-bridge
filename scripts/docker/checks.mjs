@@ -1,33 +1,17 @@
-// Calls the app through nginx, as a browser and as another program. Runs in the folder of the app, with
-// the URL of nginx as argument. Every check has a name, and all of them run, also after one has failed.
+// Calls the app through a proxy, as a browser and as another program. Runs in the folder of the app, with
+// the URL and the name of the proxy as arguments: "nginx" or "Caddy".
 import assert from "node:assert/strict";
-import { request } from "node:http";
+import * as http from "node:http";
+import * as https from "node:https";
 import { setTimeout as sleep } from "node:timers/promises";
 import { pathToFileURL } from "node:url";
+import { check, finish } from "./check.mjs";
 
-const url = process.argv[2];
+const [, , url, proxy] = process.argv;
+const { request } = url.startsWith("https:") ? https : http;
 /** Shorter than the 15 seconds between two signs of life, which would also show that the caller has left. */
 const SOON = 10_000;
 const MB = 1024 * 1024;
-
-let failed = 0;
-async function check(name, action) {
-  const started = Date.now();
-  let timer;
-  const late = new Promise((_, reject) => {
-    timer = setTimeout(reject, 60_000, new Error("no result after 60 s"));
-  });
-  try {
-    await Promise.race([action(), late]);
-    console.log(`  ok      ${name} (${Date.now() - started} ms)`);
-  } catch (error) {
-    failed++;
-    console.log(`  FAILED  ${name} (${Date.now() - started} ms)\n${String(error?.stack ?? error).replace(/^/gm, "          ")}`);
-    if (error?.cause) console.log(`          cause: ${error.cause.stack ?? error.cause}`);
-  } finally {
-    clearTimeout(timer);
-  }
-}
 
 /** Sends exactly these headers. `fetch` adds some of its own. Does not wait until `body` is sent. */
 function send(method, path, headers, body = "") {
@@ -93,7 +77,7 @@ for (const [runtime, name] of [["go", "Go"], ["ts", "TypeScript"]]) {
     }
   });
 
-  await check(`${name}: a POST without Sec-Fetch-Site passes, because nginx passes the Host header on`, async () => {
+  await check(`${name}: a POST without Sec-Fetch-Site passes, because the proxy passes the Host header on`, async () => {
     const post = (origin) => send("POST", `/api/${runtime}/ticks`, { Origin: origin, "Content-Length": "0" });
     const own = await post(new URL(url).origin);
     assert.equal(own.status, 200, own.text);
@@ -102,19 +86,22 @@ for (const [runtime, name] of [["go", "Go"], ["ts", "TypeScript"]]) {
     assert.equal(JSON.parse(other.text).code, "CROSS_ORIGIN_REQUEST");
   });
 
-  await check(`${name}: an upload below the limit of nginx arrives`, async () => {
+  await check(`${name}: an upload below the limit arrives`, async () => {
     // More than 1 MB, the limit of nginx without client_max_body_size.
     const file = new File([new Uint8Array(5 * MB)], "document.bin");
     assert.deepEqual(await documents.upload({ file }), { size: 5 * MB });
   });
 
-  await check(`${name}: nginx refuses an upload above its limit`, async () => {
-    const headers = { "Content-Type": "multipart/form-data; boundary=x", "Content-Length": String(11 * MB) };
-    const { status, type, text } = await send("POST", `/api/${runtime}/documents`, headers, "--x\r\n");
-    assert.equal(status, 413, text);
-    // next-bridge would answer with JSON.
-    assert.match(type, /^text\/html/, text);
-  });
+  // Caddy has no limit. browser.mjs checks the one of the route.
+  if (proxy === "nginx") {
+    await check(`${name}: nginx refuses an upload above its limit`, async () => {
+      const headers = { "Content-Type": "multipart/form-data; boundary=x", "Content-Length": String(11 * MB) };
+      const { status, type, text } = await send("POST", `/api/${runtime}/documents`, headers, "--x\r\n");
+      assert.equal(status, 413, text);
+      // next-bridge would answer with JSON.
+      assert.match(type, /^text\/html/, text);
+    });
+  }
 
   await check(`${name}: a complete download arrives`, async () => {
     const { blob, filename } = await documents.download({ size: 3 * MB });
@@ -133,5 +120,4 @@ for (const [runtime, name] of [["go", "Go"], ["ts", "TypeScript"]]) {
   });
 }
 
-console.log(failed ? `  ${failed} checks failed` : "  all checks passed");
-process.exit(failed ? 1 : 0);
+finish();

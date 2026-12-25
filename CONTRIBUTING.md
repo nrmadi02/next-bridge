@@ -21,6 +21,7 @@ pnpm build
 | `pnpm --filter demo test` | Runs the same tests against the Go and TypeScript routes of the demo app |
 | `pnpm test:docs` | Checks the code blocks and links of the docs, and runs [their examples](examples/docs) |
 | `pnpm test:fresh-app` | Installs the package in a new Next.js app and uses it, with npm, pnpm, Yarn, and Bun |
+| `pnpm test:docker` | Builds the images of the guide, and calls the app through nginx and Caddy. Needs Docker |
 | `pnpm vuln:go` | Checks the Go modules for known vulnerabilities |
 
 ## Folders

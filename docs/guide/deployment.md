@@ -61,7 +61,7 @@ The tests of this guide run its Go examples from such a build, in another folder
 ## Docker
 
 > [!NOTE]
-> The tests build this image on Linux (amd64) for a new Next.js app, and call its routes [through nginx](#behind-a-reverse-proxy). Test it with your own app before you depend on it.
+> The tests build this image on Linux (amd64) for a new Next.js app, and call its routes [through nginx and Caddy](#behind-a-reverse-proxy). Test it with your own app before you depend on it.
 
 It needs `output: "standalone"`:
 
@@ -124,7 +124,25 @@ For an image with Alpine Linux, replace these three lines of the `Dockerfile`. B
 
 ## Behind a reverse proxy
 
-The tests call an app through nginx 1.30 with this configuration. They cover JSON, streams, uploads, and downloads:
+The tests call an app through nginx and through Caddy with these configurations. They cover JSON, streams, uploads, and downloads.
+
+### Caddy
+
+[Caddy](https://caddyserver.com) 2.11 gets a certificate for your domain by itself, and needs no settings for next-bridge. The tests use HTTPS here, also with HTTP/2 in Chromium, and with a login whose cookie is `Secure`:
+
+<!-- source: docker/Caddyfile -->
+```caddyfile
+example.com {
+	# The address of the app. Here, "app" is the name of its container.
+	reverse_proxy app:3000
+}
+```
+
+If Caddy runs on the same machine as the app, and not in a container, use `127.0.0.1:3000`. Caddy has no limit for uploads, so the [limits of the route](files.md#size-limits) apply.
+
+### nginx
+
+This is for nginx 1.30, without HTTPS:
 
 <!-- source: docker/nginx.conf -->
 ```nginx
@@ -144,15 +162,17 @@ server {
 }
 ```
 
-If nginx runs on the same machine as the app, and not in a container, use `http://127.0.0.1:3000`. HTTPS is not part of this example.
+If nginx runs on the same machine as the app, and not in a container, use `http://127.0.0.1:3000`.
+
+### Other proxies
 
 No other proxy is tested, but these points apply to every one:
 
 - **Use HTTP/1.1 or later to reach Next.js.** With HTTP/1.0, a broken download [looks complete](files.md#when-a-download-fails).
-- **Do not buffer streams.** next-bridge sends `X-Accel-Buffering: no` and `Cache-Control: no-cache, no-transform`. nginx needs no setting for it. If chunks still arrive all at once, turn off buffering and compression for the route.
+- **Do not buffer streams.** next-bridge sends `X-Accel-Buffering: no` and `Cache-Control: no-cache, no-transform`. nginx and Caddy need no setting for it. If chunks still arrive all at once, turn off buffering and compression for the route.
 - **Allow time for the first chunk.** The [signs of life](streaming.md#timeouts-and-proxies) of a stream start after it, every 15 seconds. The timeout of the proxy must be longer than that. In nginx, it is `proxy_read_timeout`, 60 seconds by default.
 - **Pass the `Host` header on, with its port.** Browsers that do not send `Sec-Fetch-Site` are checked by comparing `Origin` with `Host`. With another `Host`, their `POST` requests fail with `CROSS_ORIGIN_REQUEST`.
-- **Allow your largest upload.** The proxy has a limit of its own, besides the [limits of the route](files.md#size-limits). It refuses a larger upload itself, so the call fails with `INVALID_RESPONSE` or `NETWORK_ERROR` instead of `PAYLOAD_TOO_LARGE`.
+- **Allow your largest upload.** Many proxies have a limit of their own, besides the [limits of the route](files.md#size-limits). Such a proxy refuses a larger upload itself, so the call fails with `INVALID_RESPONSE` or `NETWORK_ERROR` instead of `PAYLOAD_TOO_LARGE`.
 
 When `next start` is asked to stop, it waits for open streams, and [their handlers are not told](limitations.md#streaming).
 

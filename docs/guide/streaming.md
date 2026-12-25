@@ -211,7 +211,7 @@ Set the status, headers, and cookies before the first chunk. Later changes have 
 
 After the first chunk, next-bridge sends a sign of life every 15 seconds, so that a quiet stream stays open. **Before the first chunk, it sends nothing.** If the first chunk takes longer than the timeout of a proxy in front of your app, the proxy ends the request. Send an early chunk if the work takes long.
 
-The response has headers that tell proxies not to buffer or change it. This is tested with nginx and no other proxy, see [Deployment](deployment.md#behind-a-reverse-proxy).
+The response has headers that tell proxies not to buffer or change it. This is tested with nginx and Caddy, and no other proxy, see [Deployment](deployment.md#behind-a-reverse-proxy).
 
 ## Static streams
 

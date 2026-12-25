@@ -7,7 +7,7 @@
 //
 //     <!-- source: shared/examples/calls.ts#input -->
 //
-//   So is every dockerfile and nginx block, and every other block with such a line. Their files are in
+//   So is every dockerfile, nginx, and caddyfile block, and every other block with such a line. Their files are in
 //   examples/docs/docker, and `pnpm test:docker` uses them. All of them must be on a page. For Alpine
 //   Linux, that test applies alpine.diff to the Dockerfile, so this script checks that it can.
 //   A block that is only a fragment says why: <!-- fragment: reason -->. `--write` updates the copies.
@@ -84,7 +84,7 @@ function checkBlocks(file, text) {
     let content = lines.slice(start + 1, closing);
     i = closing;
     const marker = /^\s*<!-- (source|fragment): (.+?) -->$/.exec(lines[start - 1] ?? "");
-    if (marker || /^(ts|tsx|typescript|js|jsx|mjs|javascript|go|golang|dockerfile|nginx)$/i.test(fence[3])) {
+    if (marker || /^(ts|tsx|typescript|js|jsx|mjs|javascript|go|golang|dockerfile|nginx|caddyfile)$/i.test(fence[3])) {
       if (!marker) {
         problems.push(`${at}: the line above the code block needs <!-- source: file#region --> or <!-- fragment: reason -->`);
       } else if (marker[1] === "fragment") {

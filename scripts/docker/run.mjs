@@ -1,21 +1,25 @@
-// Builds the image of docs/guide/deployment.md, and calls the app in it through nginx:
+// Builds the image of docs/guide/deployment.md, and calls the app in it through nginx, and through Caddy with HTTPS:
 //
 //   pnpm test:docker [debian] [alpine]
 //
-// Without an argument, it tests both. The app is new, with the packed package. It needs Docker, npm, and
-// Go. At the end, also after an error, it deletes the containers, images, and networks that have its
-// label. The images that Docker downloaded and the build cache stay, because other builds may use them.
+// Without an argument, it tests both. The app is new, with the packed package. It needs Docker, npm, Go, and
+// the Chromium of Playwright in examples/demo. At the end, also after an error, it deletes the containers,
+// images, and networks that have its label. The images that Docker downloaded and the build cache stay,
+// because other builds may use them.
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import * as http from "node:http";
+import * as https from "node:https";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { createApp, TARBALL } from "./app.mjs";
-import { docker as docs, DOCKERFILES, withTarball } from "./dockerfile.mjs";
+import { caddyfile, docker as docs, DOCKERFILES, withTarball } from "./dockerfile.mjs";
 
 const NGINX = "nginx:1.30";
+const CADDY = "caddy:2.11";
 const MINUTE = 60_000;
 
 const args = process.argv.slice(2);
@@ -89,7 +93,7 @@ for (const signal of ["SIGINT", "SIGTERM"]) {
 
 /** All that there is to see in CI. */
 function showLogs(system) {
-  for (const name of ["app", "nginx"]) {
+  for (const name of ["app", "nginx", "caddy"]) {
     const container = `${id}-${system}-${name}`;
     for (const args of [["inspect", "--format", "{{json .State}}", container], ["logs", "--timestamps", "--tail", "300", container]]) {
       console.log(`--- docker ${args.join(" ")}`);
@@ -99,11 +103,17 @@ function showLogs(system) {
   console.log("---");
 }
 
+/** The status of the answer, or the error. */
+const get = (url, ca) =>
+  new Promise((resolve) => {
+    const options = { agent: false, ca, signal: AbortSignal.timeout(10_000) };
+    (ca ? https : http).get(url, options, (response) => resolve(response.resume().statusCode)).on("error", resolve);
+  });
+
 async function testSystem(system, app) {
   const image = `${id}:${system}`;
   const network = `${id}-${system}`;
   const appContainer = `${id}-${system}-app`;
-  const nginxContainer = `${id}-${system}-nginx`;
 
   writeFileSync(join(app, "Dockerfile"), withTarball(DOCKERFILES[system](), TARBALL));
   await run("docker", ["build", "--progress", "plain", "--label", label, "--tag", image, "."], { cwd: app, timeout: 20 * MINUTE });
@@ -112,25 +122,38 @@ async function testSystem(system, app) {
     await docker("network", "create", "--label", label, network);
     // nginx.conf calls it "app".
     await docker("run", "--detach", "--label", label, "--name", appContainer, "--network", network, "--network-alias", "app", image);
-    const config = `${join(docs, "nginx.conf")}:/etc/nginx/conf.d/default.conf:ro`;
-    // Downloads the image, if it is not there.
-    await run("docker", ["run", "--detach", "--label", label, "--name", nginxContainer, "--network", network, "--publish", "127.0.0.1::80", "--volume", config, NGINX]);
-
-    const port = /:(\d+)$/m.exec(await docker("port", nginxContainer, "80/tcp"))?.[1];
-    assert.ok(port, "nginx has no port");
-    const url = `http://127.0.0.1:${port}`;
-    let last;
-    const answers = () =>
-      fetch(`${url}/client`, { signal: AbortSignal.timeout(10_000) }).then(
-        ({ ok, status }) => ((last = `status ${status}`), ok),
-        (error) => ((last = error.cause ?? error), false),
-      );
-    for (const deadline = Date.now() + MINUTE; !(await answers()); await sleep(500)) {
-      for (const container of [appContainer, nginxContainer]) {
-        assert.equal(await docker("inspect", "--format", "{{.State.Running}}", container), "true", `the container ${container} stopped`);
+    /** Starts a proxy, and waits until the app answers through it. Returns its URL, and the file with its CA. */
+    const startProxy = async (name, image, config, port) => {
+      const container = `${id}-${system}-${name}`;
+      // Downloads the image, if it is not there.
+      await run("docker", ["run", "--detach", "--label", label, "--name", container, "--network", network, "--publish", `127.0.0.1::${port}`, "--volume", `${config}:ro`, image]);
+      const published = /:(\d+)$/m.exec(await docker("port", container, `${port}/tcp`))?.[1];
+      assert.ok(published, `${name} has no port`);
+      const secure = port === 443;
+      const url = secure ? `https://localhost:${published}` : `http://127.0.0.1:${published}`;
+      const ca = join(temporary, `${system}-${name}.crt`);
+      let last;
+      const answers = async () => {
+        try {
+          if (secure) writeFileSync(ca, await docker("exec", container, "cat", "/data/caddy/pki/authorities/local/root.crt"));
+          last = await get(`${url}/client`, secure ? readFileSync(ca) : undefined);
+        } catch (error) {
+          last = error;
+        }
+        return last === 200;
+      };
+      for (const deadline = Date.now() + MINUTE; !(await answers()); await sleep(500)) {
+        for (const name of [appContainer, container]) {
+          assert.equal(await docker("inspect", "--format", "{{.State.Running}}", name), "true", `the container ${name} stopped`);
+        }
+        assert.ok(Date.now() < deadline, `the app did not answer through ${name}: ${last}`);
       }
-      assert.ok(Date.now() < deadline, `the app did not answer through nginx: ${last}`);
-    }
+      return { url, ca };
+    };
+    const nginx = await startProxy("nginx", NGINX, `${join(docs, "nginx.conf")}:/etc/nginx/conf.d/default.conf`, 80);
+    const config = join(temporary, "Caddyfile");
+    writeFileSync(config, caddyfile());
+    const caddy = await startProxy("caddy", CADDY, `${config}:/etc/caddy/Caddyfile`, 443);
 
     // All checks run, also after one has failed, because a run in CI takes long.
     let failed = 0;
@@ -151,9 +174,14 @@ async function testSystem(system, app) {
       const find = ["find", "/", "-xdev", "-type", "f", "(", "-name", "go", "-o", "-name", "gofmt", ")"];
       assert.equal(await docker("exec", "--user", "root", appContainer, ...find), "");
     });
+    const script = (name, ...args) => ["--disable-warning=ExperimentalWarning", join(import.meta.dirname, name), ...args];
     console.log(`[${system}] checks through nginx`);
-    const checks = ["--disable-warning=ExperimentalWarning", join(import.meta.dirname, "checks.mjs"), url];
-    await check("all of these", () => run(process.execPath, checks, { cwd: app }));
+    await check("all of these", () => run(process.execPath, script("checks.mjs", nginx.url, "nginx"), { cwd: app }));
+    console.log(`[${system}] checks through Caddy, with HTTPS`);
+    const env = { ...process.env, NODE_EXTRA_CA_CERTS: caddy.ca };
+    await check("all of these", () => run(process.execPath, script("checks.mjs", caddy.url, "Caddy"), { cwd: app, env }));
+    console.log(`[${system}] checks through Caddy, in Chromium`);
+    await check("all of these", () => run(process.execPath, script("browser.mjs", caddy.url)));
     assert.equal(failed, 0, "some checks failed, see above");
   } catch (error) {
     showLogs(system);

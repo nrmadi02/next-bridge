@@ -115,7 +115,7 @@ jobs:
       - run: pnpm test:fresh-app ${{ matrix.package-manager }}
 
   docker:
-    name: Docker and nginx (${{ matrix.system }})
+    name: Docker, nginx, and Caddy (${{ matrix.system }})
     runs-on: ubuntu-latest
     timeout-minutes: 40
     strategy:
@@ -135,6 +135,7 @@ jobs:
           go-version: 1.27.x
           cache-dependency-path: packages/next-bridge/*/go.sum
       - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter demo exec playwright install --with-deps chromium
       - run: pnpm test:docker ${{ matrix.system }}
 
   go:

@@ -9,7 +9,7 @@ const read = (name) => readFileSync(join(docker, name), "utf8");
 /** Replaces lines that are in the text exactly once. */
 function replaceLines(text, before, after) {
   const parts = `\n${text}`.split(`\n${before}\n`);
-  assert.equal(parts.length, 2, `the Dockerfile must have these lines exactly once:\n${before}`);
+  assert.equal(parts.length, 2, `the file must have these lines exactly once:\n${before}`);
   return parts.join(`\n${after}\n`).slice(1);
 }
 
@@ -37,3 +37,6 @@ export function withTarball(dockerfile, tarball) {
   const line = "COPY package.json package-lock.json ./";
   return replaceLines(dockerfile, line, `${line}\nCOPY ${tarball} ./`);
 }
+
+/** The certificate for "localhost" comes from Caddy itself. For another name, Caddy would ask a public CA. */
+export const caddyfile = () => replaceLines(read("Caddyfile"), "example.com {", "localhost {");
