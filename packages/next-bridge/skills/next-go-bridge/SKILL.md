@@ -22,7 +22,7 @@ The guide for the installed version is in `node_modules/next-go-bridge/docs/`, i
 | `forms.md` | Write a form, with React Hook Form, TanStack Form, or no library |
 | `calling-routes.md` | Call a route on the server, add a header or handle a 401 for all calls, use caching, or fix a call that fails in `next build` |
 | `errors.md` | Define an error, need the list of built-in codes, or send internal errors to another service |
-| `authentication.md` | Write a route that is not for everyone, a guard, or a login |
+| `authentication.md` | Write a route that is not for everyone, a guard, or a login, or check in CI that no route misses its guard |
 | `refresh-tokens.md` | Renew tokens that expire after some minutes. Copy the recipe, and do not write your own |
 | `react-query-and-swr.md` | Use React Query or SWR |
 | `streaming.md` | Send or read a response in chunks |
@@ -40,7 +40,8 @@ The guide for the installed version is in `node_modules/next-go-bridge/docs/`, i
 3. **Write the route**, as below.
 4. **Call the route** with `api`.
 5. **Check it** with `npx next typegen && npx tsc --noEmit`. The first command compiles the Go routes, reports mistakes in any route with the file and line, and generates the types. If it fails, fix that first: the types are still the old ones.
-6. **If the app has an `openapi.json`** with `"x-generated-by": "next-go-bridge"`, run `npx next-go-bridge openapi`. Do not edit that file by hand.
+6. **Check the guards** with `npx next-go-bridge routes`, after you add a route or change who may call it. It lists every operation with its method, path, guard, and file. A `-` under `GUARD` is right only for a route that is for everyone, or that checks the caller in its handler. With `--json`, a script can read the list. Handlers without next-bridge are not in it.
+7. **If the app has an `openapi.json`** with `"x-generated-by": "next-go-bridge"`, run `npx next-go-bridge openapi`. Do not edit that file by hand.
 
 ## Write a route in Go
 
