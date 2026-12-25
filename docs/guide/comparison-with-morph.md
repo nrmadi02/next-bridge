@@ -12,7 +12,7 @@ Both projects are MIT licensed, and both use the Go routes of Next.js, which are
 - **More types.** Morph can turn integers into `bigint`, times into `Date`, and `[]byte` into `Uint8Array`. next-bridge offers `number` or `string`.
 - **Schemas for other libraries.** Each Morph route has a [Standard Schema](https://morphtools.dev/docs/standard-schema) of its input and result. next-bridge has [one for the input](forms.md), which works only in the browser.
 - **Tools.** Morph has commands that create, list, and check routes, with JSON output for scripts, and it writes rules for coding agents.
-- **Benchmarks.** Morph publishes [load tests](https://morphtools.dev/docs/benchmarks). next-bridge has no measurements of the speed of requests.
+- **Benchmarks.** Morph publishes [load tests](https://morphtools.dev/docs/benchmarks). next-bridge only measures [what it adds](performance.md) to a small request.
 
 ## Where next-bridge is ahead
 

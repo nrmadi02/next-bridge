@@ -22,6 +22,7 @@ Read this page before you use next-bridge in a real project. next-bridge is in b
 | Form libraries | React Hook Form 7.93 with `@hookform/resolvers` 7.0, and TanStack Form 1.33 | Other versions and libraries |
 | [API reference](openapi.md#show-an-api-reference) | Swagger UI 5.36 and Scalar 1.88 | Other versions and tools |
 | [Client generators](openapi.md#clients-in-other-languages) | `openapi-typescript` 7.13 and `oapi-codegen` 2.9 | Other versions and generators |
+| [Speed](performance.md) | Small JSON requests, on one machine | Real apps under load, large bodies, and streams |
 | Browsers | Chromium | Firefox and Safari |
 | Editors | The Go language server, through its protocol | The Go extension of VS Code itself |
 

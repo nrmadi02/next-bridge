@@ -8,6 +8,7 @@
     "node": ">=22.18.0"
   },
   "scripts": {
+    "benchmark": "node scripts/benchmark/run.mjs",
     "build": "pnpm --filter next-go-bridge build",
     "check:docs": "node scripts/check-docs.mjs",
     "test": "pnpm --filter next-go-bridge test",

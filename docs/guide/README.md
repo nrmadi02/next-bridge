@@ -18,6 +18,7 @@
 | [Go and TypeScript](go-and-typescript.md) | What is the same in both languages, what is not, and how to move a route |
 | [OpenAPI](openapi.md) | Describe your routes for an API reference with Swagger UI or Scalar, and for clients in other languages |
 | [Deployment](deployment.md) | Build and run the app on your own server, Go versions, and security fixes |
+| [Performance](performance.md) | What next-bridge adds to the time of a request |
 | [AI agents](ai-agents.md) | Teach Claude Code, Codex, Antigravity, opencode, and others how to use next-bridge |
 | [Limitations](limitations.md) | What does not work, and what is not tested |
 | [Comparison with Morph](comparison-with-morph.md) | How next-bridge differs from a similar project |
