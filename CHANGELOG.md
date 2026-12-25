@@ -2,6 +2,16 @@
 
 next-bridge is published on npm as `next-go-bridge`.
 
+## 1.1.0-beta.7
+
+You do not have to change your code. The code of the package is the same as in 1.1.0-beta.6.
+
+### Changed
+
+- The README and the description of the package now say that next-go-bridge is for routes in Go and in TypeScript, not only for a move from TypeScript to Go
+- The [skill for AI agents](docs/guide/ai-agents.md) tells them to check the guards with `next-go-bridge routes`
+- The guide in the package has a page about [performance](docs/guide/performance.md), and [deployment](docs/guide/deployment.md) covers Caddy
+
 ## 1.1.0-beta.6
 
 You do not have to change your code.

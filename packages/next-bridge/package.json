@@ -1,6 +1,6 @@
 {
   "name": "next-go-bridge",
-  "version": "1.1.0-beta.6",
+  "version": "1.1.0-beta.7",
   "description": "Call your Next.js Route Handlers as typed functions. Use Go, TypeScript, or both in one app.",
   "license": "MIT",
   "author": "nrmadi02",
