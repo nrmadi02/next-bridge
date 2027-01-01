@@ -13,7 +13,7 @@
 </p>
 
 <p align="center">
-  <a href="https://www.npmjs.com/package/next-go-bridge"><img src="https://img.shields.io/npm/v/next-go-bridge/beta?style=flat-square&label=npm&color=171715" alt="Version on npm"></a>
+  <a href="https://www.npmjs.com/package/next-go-bridge"><img src="https://img.shields.io/npm/v/next-go-bridge?style=flat-square&label=npm&color=171715" alt="Version on npm"></a>
   <a href="https://github.com/nrmadi02/next-bridge/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/nrmadi02/next-bridge/ci.yml?branch=main&style=flat-square&label=CI&color=54865B" alt="CI status"></a>
   <a href="#requirements"><img src="https://img.shields.io/badge/Next.js-16.5%2B-171715?style=flat-square" alt="Next.js 16.5 or later"></a>
   <a href="#requirements"><img src="https://img.shields.io/badge/Go-1.26%2B-00ADD8?style=flat-square" alt="Go 1.26 or later"></a>
@@ -50,7 +50,7 @@ app/post-button.tsx(11,19): error TS2339: Property 'title' does not exist on typ
 There is no schema file to write, and no second copy of the types to maintain.
 
 > [!NOTE]
-> next-go-bridge is in beta, and routes in Go are still experimental in Next.js. Read the [project status](#project-status) before you use it in a real project.
+> Routes in Go are still experimental in Next.js. Read the [project status](#project-status) before you use it in a real project.
 
 ## Features
 
@@ -72,7 +72,7 @@ There is no schema file to write, and no second copy of the types to maintain.
 Run this in your Next.js app, or use [pnpm, Yarn, or Bun](docs/guide/quick-start.md#1-install):
 
 ```bash
-npm install next-go-bridge@beta
+npm install next-go-bridge
 npx next-go-bridge init
 ```
 
@@ -228,7 +228,7 @@ The [website](https://nrmadi.my.id/en/library/next-go-bridge) shows how a change
 
 ## Project status
 
-- **next-go-bridge is in beta.** Version 1.1 will be the first stable version. No more features are planned before it, but the API can still change.
+- **Version 1.1 is the first stable version.** A change that breaks your code now waits for the next major version, unless a change of Go routes in Next.js makes it necessary earlier. The [changelog](CHANGELOG.md) lists every such change.
 - **Routes in Go are experimental in Next.js.** They need `experimental.goRoutes`, which Next.js can change in any release. Routes in TypeScript do not depend on it.
 - **Next steps:** use it in real projects, follow the changes of Go routes in Next.js, and test managed platforms and more browsers.
 - **Not planned at the moment:** general middleware, and WebSockets. If you need one of them, please [open an issue](https://github.com/nrmadi02/next-bridge/issues).

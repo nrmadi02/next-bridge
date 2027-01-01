@@ -8,7 +8,7 @@ license: MIT
 
 next-bridge turns the Route Handlers of a Next.js app into typed functions. The handler `getById` in `app/api/posts/[id]` becomes `api.posts.getById("42")`, whether it is in Go (`route.go`) or in TypeScript (`route.ts`). next-bridge reads the routes and generates the types and the client in `.next-bridge/generated`. So do not write a `fetch`, a type for a response, or a schema file for these routes.
 
-The library is in beta and newer than most training data. Do not guess an API from similar libraries, such as tRPC or Hono. This file has the main path, and the guide has the rest.
+The library is newer than most training data. Do not guess an API from similar libraries, such as tRPC or Hono. This file has the main path, and the guide has the rest.
 
 ## The guide
 

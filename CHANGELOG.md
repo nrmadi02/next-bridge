@@ -2,6 +2,28 @@
 
 next-bridge is published on npm as `next-go-bridge`.
 
+## 1.1.0
+
+The first stable version. The code of the package is the same as in 1.1.0-beta.7, so if you use that version, you do not have to change your code.
+
+Routes in Go still depend on `experimental.goRoutes`, which Next.js can change in any release.
+
+### New since 1.0.0
+
+- [Guards](docs/guide/authentication.md#write-a-guard), which check the caller before the input is read, and [`next-go-bridge routes`](docs/guide/authentication.md#find-routes-without-a-guard), which finds the routes without one
+- [`call.schema()`](docs/guide/forms.md) for form libraries, such as React Hook Form and TanStack Form
+- [`next-go-bridge openapi`](docs/guide/openapi.md), which writes an OpenAPI 3.1 document of the routes in Go and TypeScript
+- The option [`fetch`](docs/guide/calling-routes.md#one-function-for-all-requests) of `createClient`, the types [`InferInput`, `InferOutput`, and `InferError`](docs/guide/calling-routes.md#types-for-your-own-code), and [`onInternalError`](docs/guide/errors.md#send-them-to-another-service)
+- Tested recipes for [refresh tokens](docs/guide/refresh-tokens.md) and for [deployment](docs/guide/deployment.md) with Docker, nginx, and Caddy
+- A [skill for AI agents](docs/guide/ai-agents.md), and the guide as a part of the package
+
+The versions below have the details.
+
+### Update from 1.0.0 or a beta
+
+1. Run `npm install next-go-bridge@latest`, and then `npx next-go-bridge init`.
+2. If your version is older than 1.1.0-beta.4, read what [changed in it](#110-beta4). Most apps do not have to change their code.
+
 ## 1.1.0-beta.7
 
 You do not have to change your code. The code of the package is the same as in 1.1.0-beta.6.

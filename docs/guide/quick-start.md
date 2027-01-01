@@ -10,7 +10,7 @@ You need a Next.js app, version 16.5 or later, with the App Router and Turbopack
 In the folder of your app:
 
 ```bash
-npm install next-go-bridge@beta
+npm install next-go-bridge
 npx next-go-bridge init
 ```
 
@@ -18,9 +18,9 @@ Or with another package manager:
 
 | | Install | Set up |
 |---|---|---|
-| pnpm | `pnpm add next-go-bridge@beta` | `pnpm exec next-go-bridge init` |
-| Yarn | `yarn add next-go-bridge@beta` | `yarn next-go-bridge init` |
-| Bun | `bun add next-go-bridge@beta` | `bunx next-go-bridge init` |
+| pnpm | `pnpm add next-go-bridge` | `pnpm exec next-go-bridge init` |
+| Yarn | `yarn add next-go-bridge` | `yarn next-go-bridge init` |
+| Bun | `bun add next-go-bridge` | `bunx next-go-bridge init` |
 
 This guide uses npm. In its other commands, replace `npx` in the same way, and `npm run` with `pnpm run`, `yarn run`, or `bun run`.
 
